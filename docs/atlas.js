@@ -1,10 +1,14 @@
-import {clipFor,lessons,graphData} from './film.js?v=sphere1'
+import {clipFor,lessons,graphData} from './film.js?v=span1'
 const $=s=>document.querySelector(s),canvas=$('canvas'),c=canvas.getContext('2d'),movie=$('video')
 // The same module runs at the personal homepage and at /math-atlas/.
 const asset=file=>new URL(file,import.meta.url).href
+import {pass,renderSpan} from './span.js'
 import {sample} from './columns.js'
 const slides=lessons(),{points,zones,samples,source,relations}=graphData()
 const N=slides.length,F=N+samples.length,red='#ff344b',tau=2*Math.PI
+const spanFilm=points.findIndex(p=>p.title==='Between the clamps')
+const spanLab=points.findIndex(p=>p.title==='Clamp spacing lab')
+let span=null
 const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v))
 const mix=(x,y,t)=>x+(y-x)*t
 function fade(a,b,x){const t=clamp((x-a)/(b-a));return t*t*(3-2*t)}
@@ -13,7 +17,7 @@ const inbound=points.map(()=>[]),outbound=points.map(()=>[])
 for(const edge of relations){inbound[edge.dst].push(edge);outbound[edge.src].push(edge)}
 const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
 const sheet=new Image()
-sheet.src=asset('previews.jpg?v=sphere1')
+sheet.src=asset('previews.jpg?v=span1')
 let w,h,portrait,pts,labels=[],focus=228,level=0,depth=0,phase=0,playing=true
 let zoom=1,tx=0,ty=0,cam={x:0,y:0,z:1},last=0,frame=0,hover=-1
 let gate=0,delta=0,lastWheel=0,gesture,drag,clock=0,media,origin=0,choice=0
@@ -141,7 +145,7 @@ function project(){
 const search=$('#search')
 let results=null,staged=false,medium=false
 const index=points.map(({title,zone},id)=>[
-  title,points[id].kind,points[id].label,zones[zone].title,points[id].template?.keywords||'',id<N?'concept '+slides[id].text.slice(1,3).join(' '):id<F?'simulator simulation lab':'video film bloodshot'
+  title,points[id].kind,points[id].label,zones[zone].title,points[id].template?.keywords||'',id<N?'concept '+slides[id].text.slice(1,3).join(' '):points[id].kind==='simulation'?'simulator simulation lab':'video film bloodshot'
 ].join(' ').toLowerCase())
 function filter(){
   const q=search.value.trim().toLowerCase()
@@ -499,7 +503,7 @@ function graph(u){
   if(level===0){
     const area=z<1.74?null:zones[homeZone]
     $('h1').textContent=area?.title||'Math Atlas'
-    $('#math').textContent=area?area.count+' '+area.kind:N+' concepts   ·   '+samples.length+' simulators   ·   '+(points.length-F)+' films'
+    $('#math').textContent=area?area.count+' '+area.kind:N+' concepts   ·   '+(samples.length+1)+' simulators   ·   '+(points.length-F-1)+' films'
     if(results){
       $('h1').textContent=points[results[0]]?.title||'No matches'
       $('#math').textContent=results.length+' found'
@@ -668,6 +672,13 @@ function shape(u){
 function draw(now){
   frame=0
   const dt=last?Math.min(.05,(now-last)/1000):0;last=now
+  if(span){
+    if(playing&&!document.hidden)span.t=(span.t+dt*4)%48
+    c.clearRect(0,0,w,h)
+    renderSpan(c,w,h,span)
+    if(playing)redraw()
+    return
+  }
   const goal=level?1:0,e=reduced?1:1-Math.exp(-dt*10)
   depth=mix(depth,goal,e)
   if(Math.abs(depth-goal)<.002)depth=goal
@@ -690,6 +701,36 @@ const labHint=()=>{
   if(focus===N+11)return '↑ ↓   Fixture   '+(choice+1)+' / 6'
   return '← →   Scrub   ·   Space   Pause'
 }
+function setSpan(key){
+  if(key==='m'){span.trueScale=!span.trueScale;span.heat=false}
+  else if(key==='h')span.heat=!span.heat
+  else{span.pads=Number(key);span.heat=false}
+  $('#math').textContent=span.heat?'Top and bottom layers':span.pads+' stations · '+320/(span.pads-1)+' mm apart'
+  $('footer').textContent=span.heat?'Red follows the heat. The top warms first.':'The steel stays against the table at each pad. The red gap shows lift between pads.'
+  $('#sample [value="m"]').textContent=span.trueScale?'Enlarge':'True scale'
+  for(const b of $('#sample').children)b.style.color=(span.heat?b.value==='h':Number(b.value)===span.pads)?red:'#bbb'
+  redraw()
+}
+function spanButton(value,label,action){
+  const button=document.createElement('button')
+  button.textContent=label
+  button.value=value
+  button.style.cssText='pointer-events:auto;background:#121212;color:#eee;font:14px system-ui;padding:8px 11px;border:0;cursor:pointer'
+  button.onclick=()=>{button.blur();action(value)}
+  $('#sample').append(button)
+}
+function startSpan(){
+  span={t:0,solve:pass(),pads:2,heat:false}
+  $('h1').textContent='Between the clamps'
+  $('#next').textContent=''
+  $('footer').className=''
+  $('footer').style.bottom='max(13vh,56px)'
+  $('#sample').replaceChildren()
+  for(const key of ['2','3','5','h'])spanButton(key,key==='h'?'Heat':key,setSpan)
+  spanButton('m','True scale',setSpan)
+  spanButton('back','↩ Film',()=>{if(priorClip)back();else open(spanFilm)})
+  setSpan('2')
+}
 function showMedia(row,t=0){
   media={...row}
   if(focus>=N+8&&focus<=N+10)media.file='joints-'+[150,225,300][choice]+'.mp4'
@@ -705,6 +746,10 @@ function showMedia(row,t=0){
   if(playing)movie.play().catch(e=>{if(e.name!=='AbortError')playing=false})
   if(movie.readyState>=2)reveal()
   $('#sample').replaceChildren()
+  if(focus===spanFilm){
+    spanButton('lab','Try the clamps',descend)
+    return
+  }
   if(media.file==='workshop.mp4'){
     const sound=document.createElement('button')
     sound.style.cssText='color:white;background:#191919;border:none;font:inherit;padding:8px 12px;pointer-events:auto;cursor:pointer'
@@ -728,6 +773,7 @@ function open(id,steps=false,full=false){
   search.blur()
   if(id>=points.length){region(id-points.length);return}
   const old=level
+  if(span){span=null;$('footer').style.bottom=''}
   if(old===2){$('#sample').replaceChildren();movie.pause();movie.classList.remove('active')}
   if(!level||focus!==id)phase=0
   page=0
@@ -747,13 +793,15 @@ function open(id,steps=false,full=false){
     $('footer').className=''
   }else{
     choice=id===N+11?0:1
-    showMedia(id<F?samples[id-N]:points[id])
+    if(id===spanLab)startSpan()
+    else showMedia(id<F?samples[id-N]:points[id])
   }
   const hash=id<N||medium?(medium?'links-':'lesson-')+(id+1):id<F?'sim-'+(id-N+1):'video-'+(id-F+1)
-  history.replaceState(null,'','#'+hash)
+  history.replaceState(null,'',id===spanLab&&!medium?'#clamps':'#'+hash)
   last=0;redraw()
 }
 function back(){
+  if(span){span=null;$('footer').style.bottom='';$('#sample').replaceChildren()}
   if(reader){reader.remove();reader=null;open(focus,true,true);return}
   if(!level){if(results){search.value='';filter()}else home();return}
   if(level===1&&staged&&!medium){open(focus,true);return}
@@ -762,6 +810,7 @@ function back(){
     if(priorClip){
       const prev=priorClip;priorClip=null
       open(prev.id);origin=prev.origin
+      if(prev.time!=null)movie.currentTime=prev.time
       return
     }
     if(origin){open(originLesson,staged,!returnMedium);return}
@@ -783,6 +832,9 @@ function descend(){
       const id=hit(w/2,h/2)
       open(id>=0?id:points.findIndex(p=>p.zone===near(w/2,h/2)),true)
     }
+  }else if(level===2&&focus===spanFilm){
+    priorClip={id:focus,origin,time:movie.currentTime}
+    open(spanLab)
   }else if(level===2 && !staged && points[focus].lab<samples.length){
     priorClip={id:focus,origin}
     open(N+points[focus].lab)
@@ -795,14 +847,14 @@ function descend(){
   }
 }
 function guard(){
-  if(level!==2||movie.seeking||!playing)return
+  if(span||level!==2||movie.seeking||!playing)return
   if(movie.currentTime>=media.start+media.seconds-1/60||movie.ended){
     movie.currentTime=media.start
     movie.play().catch(()=>{playing=false})
   }
 }
 function reveal(){
-  if(level===2&&!movie.seeking&&movie.currentTime>=media.start&&movie.currentTime<media.start+media.seconds)movie.classList.add('active')
+  if(!span&&level===2&&!movie.seeking&&movie.currentTime>=media.start&&movie.currentTime<media.start+media.seconds)movie.classList.add('active')
 }
 movie.onloadeddata=movie.onseeked=reveal
 movie.onended=movie.ontimeupdate=guard
@@ -814,7 +866,7 @@ movie.onplay=()=>movie.requestVideoFrameCallback?.(checkFrame)
 function toggle(){
   if(!level){descend();return}
   playing=!playing
-  if(level===2){
+  if(level===2&&!span){
     if(playing)movie.play().catch(()=>{playing=false})
     else movie.pause()
   }
@@ -827,6 +879,7 @@ function seek(sign){
     return
   }
   playing=false
+  if(span){span.t=clamp(span.t+sign*.2,0,48);redraw();return}
   if(level===2){
     movie.pause()
     movie.currentTime=media.start+(movie.currentTime-media.start+media.seconds+sign*.25)%media.seconds
@@ -891,7 +944,7 @@ canvas.onpointerdown=e=>{
   canvas.setPointerCapture(e.pointerId)
   pointers.set(e.pointerId,[e.clientX,e.clientY])
   if(pointers.size===2){gesture=gap();drag=null}
-  else drag={x:e.clientX,y:e.clientY,tx,ty,phase,yaw,pitch,moved:false}
+  else drag={time:span?.t??movie.currentTime,x:e.clientX,y:e.clientY,tx,ty,phase,yaw,pitch,moved:false}
 }
 canvas.onpointermove=e=>{
   const x=e.clientX,y=e.clientY
@@ -906,6 +959,8 @@ canvas.onpointermove=e=>{
     if(!drag.moved)return
     if(!level&&!flat&&zoom<1.36){yaw=drag.yaw+dx*.007;pitch=clamp(drag.pitch-dy*.007,-1.55,1.55)}
     else if(!level){tx=clamp(drag.tx+dx,-w*zoom,w*zoom);ty=clamp(drag.ty+dy,-h*zoom,h*zoom);cam.x=tx;cam.y=ty}
+    else if(span){playing=false;span.t=clamp(drag.time+48*dx/w,0,48)}
+    else if(level===2&&focus===spanFilm){playing=false;movie.pause();movie.currentTime=clamp(drag.time+128*dx/w,0,127.96)}
     else if(level===1){playing=false;phase=(drag.phase+dx/w+10)%1}
   }else{
     hover=hit(x,y)
@@ -933,6 +988,11 @@ addEventListener('keydown',e=>{
   if(level===1&&medium&&['ArrowUp','ArrowDown'].includes(e.key)){page=(page+(e.key==='ArrowUp'?-1:1)+pages())%pages();redraw();return}
   if(e.key==='Escape'||e.key==='-')back()
   else if(e.key==='Enter'||e.key==='+')descend()
+  else if(span&&['2','3','5','h','m'].includes(e.key.toLowerCase()))setSpan(e.key.toLowerCase())
+  else if(level===2&&focus===spanFilm&&['ArrowUp','ArrowDown'].includes(e.key)){
+    const section=Math.floor(movie.currentTime/8)
+    movie.currentTime=8*((section+(e.key==='ArrowDown'?1:15))%16)
+  }
   else if(e.key==='ArrowLeft'||e.key==='ArrowRight')seek(e.key==='ArrowRight'?1:-1)
   else if(e.code==='Space'){e.preventDefault();toggle()}
   else if(e.key==='0'){priorClip=null;origin=0;staged=false;back();search.value='';filter()}
@@ -967,6 +1027,7 @@ if(preview){
     history.replaceState(null,'',preview[0])
   }
 }
+if(location.hash==='#clamps'){region(points[spanLab].zone,true);open(spanLab)}
 const initial=location.hash.match(/^#(lesson|links|film|video|sim|area)-(\d+)$/)
 if(initial){
   const i=Number(initial[2])-1,kind=initial[1]

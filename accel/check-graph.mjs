@@ -36,7 +36,7 @@ for(const p of points.slice(firstMovie)){
   assert(p.lab>=0&&p.lab<=samples.length)
   assert(existsSync('docs/'+p.file))
 }
-console.log(zones.length,'neighborhoods,',edges.length,'films,',points.length,'points')
+console.log(zones.length,'neighborhoods,',edges.length-1,'films,',points.length,'points')
 const {source}=graphData()
 assert.equal(source,readFileSync('src/columns.blood','utf8'))
 const code=points.filter(p=>p.template?.code)
@@ -71,7 +71,11 @@ assert.equal(Math.hypot(...points[228].world),0)
 const rank=i=>i<slides.length?i:i<firstMovie?points.length+i:i
 for(const edge of relations){
   assert.ok(edge.label&&edge.properties&&rank(edge.src)<rank(edge.dst))
-  if(edge.kind==='opens')assert.equal(edge.dst,slides.length+points[edge.src].lab)
+  if(edge.kind==='opens'){
+    assert.equal(points[edge.dst].kind,'simulation')
+    if(points[edge.src].file==='between-clamps.mp4')assert.equal(points[edge.dst].properties.solver,'src/span.blood')
+    else assert.equal(edge.dst,slides.length+points[edge.src].lab)
+  }
   else assert.ok(points[edge.dst].inputs.includes(edge.src))
 }
 console.log(relations.length,'unique labeled directed edges')

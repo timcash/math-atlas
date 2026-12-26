@@ -23,6 +23,24 @@ stage_file() {
     cat >"$draft"
     if cmp -s "$draft" "$file"; then rm "$draft"; else mv "$draft" "$file"; fi
 }
+if [[ ${ATLAS_SPAN:-0} == 1 ]]; then
+    leaf="$bs/src/examples/studies/atlas_span"
+    mkdir -p "$leaf"
+    stage_file main <films/span/main.blood
+    { echo 'namespace bloodshot.atlas_span'; sed '1d;/^pub fn span_report/,$d' src/span.blood; } | stage_file physics
+    {
+        echo 'namespace bloodshot.atlas_span'
+        echo 'priv const INK: str = "'
+        cat films/span/ink.metal
+        echo '"'
+    } | stage_file ink
+    rmdir "$staging"
+    trap - EXIT
+    cd "$bs"
+    ./scripts/bloodshot verify atlas_span
+    if [[ $# -gt 0 ]]; then exec ./target/atlas_span "$@"; fi
+    exit 0
+fi
 if [[ ${ATLAS_GLOBE:-0} == 1 ]]; then
     leaf="$bs/src/examples/studies/atlas_globe"
     mkdir -p "$leaf"

@@ -59,6 +59,11 @@ pub fn export_catalog() -> u8 needs {std.sys.Stdio} {
     film_cut(3,"Inside category theory","category-sphere.mp4",0,14,12,[228,224,225,226,227])
     // Preserve public numbers of the two earlier template recordings.
     std.sys.Stdio.eprintln("position\t36")
+    film_cut(6,"Between the clamps","between-clamps.mp4",0,128,12,[0,7,8,9,51,52,263,267,270,276,278,288,301,306,308,332])
+    std.sys.Stdio.eprintln("position\t37")
+    // A live solver uses a 24 second sample only for the map preview.
+    film_cut(7,"Clamp spacing lab","between-clamps.mp4",80,24,12,[306,267,270,272,273,275,276,278,283,286,288,301,302,305,308,332])
+    std.sys.Stdio.eprintln("position\t38")
     0
 }
 priv fn catalog_sample(title:str,file:str,start:u64,seconds:u64) needs {std.sys.Stdio} {

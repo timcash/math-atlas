@@ -1,0 +1,61 @@
+namespace atlas
+
+pub struct SpanView {
+    pass:Pass=Pass {}
+    stations:u64=2
+    heat:bool=false
+    actual:bool=false
+    from_film:bool=false
+}
+pub fn span_time(mut r:SpanView,tick:u64) {
+    if tick<r.pass.tick {r.pass=Pass {}}
+    heat_pass(mut r.pass,tick)
+}
+pub fn span_view(r:SpanView,p:Lens,mut v:ui.View<Msg>) {
+    let scale=std.num.min(p.w/960.0,p.h/540.0)
+    let t=r.pass.tick.to_f32()/1920.0
+    let x=p.w*0.5-320.0*scale
+    let y=p.h*0.5+66.0*scale
+    let g=span_gap(r.pass,r.stations)
+    let count=r.stations
+    let mm=(g.peak*1000.0+0.5).to_u64()
+    let gain=if r.actual {2.0f32} else {480.0}
+    let unit=if r.heat {"Temperature rise"} else if r.actual {"Gap ×1"} else {"Gap ×240"}
+    label(mut v,901,34.0,24.0,"Between the clamps",30.0,white_ink(),false)
+    let detail=if !g.ok {"Contact solve failed"} else if r.heat {"Upper and lower layers"} else {"0.${mm/100}${mm/10%10}${mm%10} mm    ·    $count stations"}
+    label(mut v,902,34.0,70.0,detail,21.0,ice(1.0),false)
+    v.canvas("span",ui.Size {w:p.w,h:p.h}) {mut c,_ =>
+        if r.heat {
+            for i:u64 in 0..81 {
+                let u=x+8.0*i.to_f32()*scale
+                for k:u64 in 0..2 {
+                    let a=if k==0 {r.pass.top[i]} else {r.pass.base[i]}
+                    let y1=y-(if k==0 {146.0} else {68.0})*scale
+                    c.line(pt(u,y1),pt(u,y1+56.0*scale),stroke(ice(0.13+0.87*std.num.min(1.0,a.to_f32()/155.0)),7.0*scale))
+                }
+            }
+        } else {
+            c.line(pt(x-42.0*scale,y+9.0*scale),pt(p.w-x+42.0*scale,y+9.0*scale),stroke(gray(95,1.0),16.0*scale))
+            for i:u64 in 0..81 {
+                let u=x+8.0*i.to_f32()*scale
+                let a=y-gain*scale*g.w[i].to_f32()
+                if i>0 {
+                    let left=y-gain*scale*g.w[i-1].to_f32()
+                    c.line(pt(u-8.0*scale,left-6.0*scale),pt(u,a-6.0*scale),stroke(gray(163,1.0),12.0*scale))
+                    c.line(pt(u-8.0*scale,left),pt(u,a),stroke(ice(1.0),2.5*scale))
+                }
+                if i%(80/(count-1))==0 {
+                    c.line(pt(u,y-15.0*scale),pt(u,y-60.0*scale),stroke(white_ink(),6.0*scale))
+                    c.line(pt(u-13.0*scale,y-18.0*scale),pt(u+13.0*scale,y-18.0*scale),stroke(white_ink(),10.0*scale))
+                    c.line(pt(u-12.0*scale,y-60.0*scale),pt(u+12.0*scale,y-60.0*scale),stroke(white_ink(),4.0*scale))
+                }
+            }
+        }
+        if r.pass.tick<1600 {
+            c.arc(pt(x+640.0*scale*t*1.2,y-202.0*scale),2.5*scale,0.0,6.29,stroke(white_ink(),5.0*scale))
+        }
+        c.line(pt(0.0,p.h-2.0),pt(t*p.w,p.h-2.0),stroke(ice(1.0),2.0))
+    }
+    label(mut v,903,x,y+49.0*scale,"$unit    ·    ${r.pass.tick/40} s",16.0,white_ink(),false)
+    label(mut v,904,34.0,p.h-48.0,"2 / 3 / 5   Stations        H   Heat        M   Scale        ← →   Time        Space   Pause",14.0,gray(190,1.0),false)
+}

@@ -239,6 +239,10 @@ test "a film leads into its live solver and back through the same film" {
     for i in 0..CLIPS {
         enter_site(mut s,FIRST_CLIP+i)
         deeper(mut s)
+        if i==SPAN_FILM {
+            assert s.clip==SPAN_LAB && s.span.from_film
+            shallower(mut s)
+        }
         if film_lab(i)<SCENES {
             assert s.running && (s.in_lab || s.piano) && s.clip==CLIPS
             assert s.piano || s.lab.scene==film_lab(i)
@@ -285,7 +289,7 @@ test "every featured recording is linked to the same concept" {
 test "filter searches by kind and ignores unrelated points" {
     let s=State {mode:5,topics:course(),d:dataset()}
     search_map(mut s,"weld simulator")
-    assert s.found==6 && s.best>=N && s.best<FIRST_CLIP
+    assert s.found==7 && s.best>=N && s.best<FIRST_CLIP
     search_map(mut s,"motion film")
     assert s.found>0 && s.best==FIRST_CLIP+32
     search_map(mut s,"no match anywhere")
@@ -321,9 +325,9 @@ test "directed property graph covers each site and preserves relation direction"
         assert edge.src!=edge.dst && !edge.label.is_empty()
         assert g.incoming[edge.dst].contains(i) && g.outgoing[edge.src].contains(i)
         if edge.kind is .Teaches {assert edge.src<edge.dst && edge.dst<N}
-        if edge.kind is .Powers {assert edge.src<N && edge.dst>=N && edge.dst<FIRST_CLIP}
+        if edge.kind is .Powers {assert edge.src<N && edge.dst>=N && g.nodes[edge.dst].kind is .Simulation}
         if edge.kind is .Illustrates {assert edge.src<N && edge.dst>=FIRST_CLIP}
-        if edge.kind is .Opens {assert edge.src>=FIRST_CLIP && edge.dst>=N && edge.dst<FIRST_CLIP}
+        if edge.kind is .Opens {assert edge.src>=FIRST_CLIP && edge.dst>=N && g.nodes[edge.dst].kind is .Simulation}
     }
     for i in 0..PLACES {
         assert g.nodes[i].id==i && !g.nodes[i].label.is_empty()

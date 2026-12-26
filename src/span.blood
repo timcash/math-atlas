@@ -1,0 +1,123 @@
+namespace atlas
+// Longitudinal strip between pairs of edge pads. Units mm, s, K, J.
+// Top and bottom cell averages through 6 mm. Insulated boundaries.
+pub const SPAN_DT:f64=0.025
+pub const SPAN_CAP:f64=0.0039
+pub const SPAN_ALPHA:f64=0.000012
+pub struct Pass {
+    top:[f64;81]=[0.0;81]
+    base:[f64;81]=[0.0;81]
+    tick:u64=0
+    watts:f64=960.0
+}
+pub struct Gap {
+    w:[f64;81]=[0.0;81]
+    peak:f64=0.0
+    at:u64=0
+    ok:bool=false
+}
+pub fn heat_pass(mut p:Pass,end:u64) {
+    let weight:[f64;81]=[0.0;81]
+    let above:[f64;81]=[0.0;81]
+    let below:[f64;81]=[0.0;81]
+    let r=0.045*SPAN_DT/SPAN_CAP
+    while p.tick<end {
+        let center=(p.tick.to_f64()+0.5)*SPAN_DT*8.0
+        let sum=0.0f64
+        for i:u64 in 0..81 {
+            let a=(i.to_f64()*4.0-center)/12.0
+            weight[i]=std.f64.exp(-0.5*a*a)
+            sum+=weight[i]*if i==0 || i==80 {0.5} else {1.0}
+        }
+        let pulse=if p.tick<1600 {p.watts*SPAN_DT/(sum*4.0*40.0*3.0*SPAN_CAP)} else {0.0}
+        for i:u64 in 0..81 {
+            let a=if i==0 {1u64} else {i-1}
+            let b=if i==80 {79u64} else {i+1}
+            let swap=r*(p.top[i]-p.base[i])/9.0
+            above[i]=p.top[i]+pulse*weight[i]-swap+r*(p.top[a]+p.top[b]-2.0*p.top[i])/16.0
+            below[i]=p.base[i]+swap+r*(p.base[a]+p.base[b]-2.0*p.base[i])/16.0
+        }
+        for i:u64 in 0..81 {p.top[i]=above[i];p.base[i]=below[i]}
+        p.tick+=1
+    }
+}
+// Minimize sum (w[i-1]-2w[i]+w[i+1] + q[i])^2 / 2.
+// q is thermal curvature magnitude times dx^2. E I is constant.
+// Prescribe zero gap at pads. Add and drop unilateral table contacts.
+pub fn span_shape(q:[f64],stations:u64) -> Gap {
+    let g=Gap {}
+    if stations!=2 && stations!=3 && stations!=5 {return move g}
+    let stride=80/(stations-1)
+    let hold:[bool;81]=[false;81]
+    for i:u64 in 0..81 {hold[i]=i%stride==0}
+    let diag:[f64;81]=[0.0;81]
+    let one:[f64;81]=[0.0;81]
+    let two:[f64;81]=[0.0;81]
+    let rhs:[f64;81]=[0.0;81]
+    for _pass:u64 in 0..200 {
+        // LDL^T of the pentadiagonal normal matrix on free nodes.
+        for i:u64 in 1..80 {
+            if hold[i] {g.w[i]=0.0;continue}
+            let b=if i>2 && !hold[i-2] {1.0/diag[i-2]} else {0.0}
+            let a=if !hold[i-1] {(-4.0-b*diag[i-2]*one[i-1])/diag[i-1]} else {0.0}
+            two[i]=b
+            one[i]=a
+            diag[i]=if i==1 || i==79 {5.0} else {6.0}
+            rhs[i]=2.0*q[i]-q[i-1]-q[i+1]
+            if i>1 {diag[i]-=a*a*diag[i-1];rhs[i]-=a*rhs[i-1]}
+            if i>2 {diag[i]-=b*b*diag[i-2];rhs[i]-=b*rhs[i-2]}
+            if diag[i]<=0.0 {return move g}
+        }
+        let worst=1e-10f64
+        let change=0u64
+        for n:u64 in 1..80 {
+            let i=80-n
+            if hold[i] {continue}
+            g.w[i]=rhs[i]/diag[i]
+            if !hold[i+1] {g.w[i]-=one[i+1]*g.w[i+1]}
+            if i<79 && !hold[i+2] {g.w[i]-=two[i+2]*g.w[i+2]}
+            if -g.w[i]>worst {worst= -g.w[i];change=i}
+        }
+        if change>0 {hold[change]=true;continue}
+        for i:u64 in 1..80 {
+            if !hold[i] || i%stride==0 {continue}
+            let r=4.0*(g.w[i-1]+g.w[i+1])+2.0*q[i]-q[i-1]-q[i+1]
+            if i>1 {r-=g.w[i-2]}
+            if i<79 {r-=g.w[i+2]}
+            if r>worst {worst=r;change=i}
+        }
+        if change==0 {
+            g.ok=true
+            for i:u64 in 0..81 {
+                g.w[i]=std.num.max(0.0,g.w[i])
+                if g.w[i]>g.peak {g.peak=g.w[i];g.at=i}
+            }
+            break
+        }
+        hold[change]=false
+    }
+    move g
+}
+pub fn span_gap(p:Pass,stations:u64) -> Gap {
+    let q:[f64;81]=[0.0;81]
+    // Linear temperature slope between layer centers 3 mm apart.
+    for i:u64 in 1..80 {q[i]=SPAN_ALPHA*(p.top[i]-p.base[i])*16.0/3.0}
+    span_shape(q,stations)
+}
+pub fn span_report() -> u8 needs {std.sys.Stdio} {
+    let p=Pass {}
+    let maxgap:[f64;3]=[0.0;3]
+    let when:[u64;3]=[0;3]
+    for n:u64 in 0..=240 {
+        heat_pass(mut p,n*8)
+        for c:u64 in 0..3 {
+            let k=if c==2 {5u64} else {c+2}
+            let g=span_gap(p,k)
+            if !g.ok {return 1}
+            if g.peak>maxgap[c] {maxgap[c]=g.peak;when[c]=n}
+            if n%25==0 || n==240 {std.sys.Stdio.eprintln("time ${n.to_f64()*0.2} stations $k gap ${g.peak} mm x ${g.at*4} mid ${p.top[40]} / ${p.base[40]}")}
+        }
+    }
+    for c:u64 in 0..3 {std.sys.Stdio.eprintln("peak ${maxgap[c]} mm at ${when[c].to_f64()*0.2} s")}
+    0
+}

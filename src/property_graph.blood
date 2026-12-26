@@ -40,7 +40,7 @@ priv fn connect(mut g:Knowledge,a:u64,b:u64,move k:EdgeKind) {
         .Opens=>"opens"
     }}
     let attrs:Vec<Property>=[]
-    if k is .Powers {attrs.push(Property {key:"featured",value:.Flag(for id in requirements(b-N) {if id==a {break true}} else {false})})}
+    if k is .Powers && b<FIRST_CLIP {attrs.push(Property {key:"featured",value:.Flag(for id in requirements(b-N) {if id==a {break true}} else {false})})}
     g.edges.push(Relation {src:a,dst:b,kind:move k,label,properties:move attrs})
     g.incoming[b].push(j)
     g.outgoing[a].push(j)
@@ -50,11 +50,13 @@ pub fn knowledge() -> Knowledge {
     let topics=course()
     for i:u64 in 0..PLACES {
         let props:Vec<Property>=[]
-        let kind=if i>=FIRST_CLIP {NodeKind.Film} else if i>=N {NodeKind.Simulation} else if code_first(i)>0 {NodeKind.Algorithm} else {NodeKind.Concept}
+        let kind=if i==FIRST_CLIP+SPAN_LAB {NodeKind.Simulation} else if i>=FIRST_CLIP {NodeKind.Film} else if i>=N {NodeKind.Simulation} else if code_first(i)>0 {NodeKind.Algorithm} else {NodeKind.Concept}
         let title=if i<N {topics[i][0].clone()} else if i<FIRST_CLIP {route_title(i-N)} else {clip_title(i-FIRST_CLIP)}
         if i<N {
             props.push(Property {key:"symbol",value:.Text(topics[i][2].clone())})
             if code_first(i)>0 {props.push(Property {key:"line",value:.Count(code_first(i)+1)})}
+        } else if i==FIRST_CLIP+SPAN_LAB {
+            props.push(Property {key:"solver",value:.Text("src/span.blood")})
         } else if i>=FIRST_CLIP {
             props.push(Property {key:"seconds",value:.Count(clip_seconds(i-FIRST_CLIP).to_u64())})
         }
@@ -71,7 +73,11 @@ pub fn knowledge() -> Knowledge {
         for a in applications(id-N) {connect(mut g,a,id,.Powers)}
     }
     for i in 0..CLIPS {
-        for a in clip_math(i) {connect(mut g,a,FIRST_CLIP+i,.Illustrates)}
+        for a in clip_math(i) {
+            if i==SPAN_LAB {connect(mut g,a,FIRST_CLIP+i,.Powers)}
+            else {connect(mut g,a,FIRST_CLIP+i,.Illustrates)}
+        }
+        if i==SPAN_FILM {connect(mut g,FIRST_CLIP+i,FIRST_CLIP+SPAN_LAB,.Opens)}
         if film_lab(i)<SCENES {connect(mut g,FIRST_CLIP+i,N+film_lab(i),.Opens)}
     }
     move g

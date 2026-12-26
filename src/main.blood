@@ -1,7 +1,7 @@
 namespace atlas
 
 pub enum Msg {
-    Live, BodyStep(u64), Force(f64), Bundle, FixtureCase(u64), JointLab(u64), Links, HoldDown, Station, Verify, Heat, Gain, Circle, Panels(u64), Weld, Compare, Sync, LabOpen, LabSelect(u64), Restart, Tune(f64), Piano, Strike, PauseAction, System, Poll, Send, Clear, Edit(str), Filter(str)
+    SpanMode(u64), Live, BodyStep(u64), Force(f64), Bundle, FixtureCase(u64), JointLab(u64), Links, HoldDown, Station, Verify, Heat, Gain, Circle, Panels(u64), Weld, Compare, Sync, LabOpen, LabSelect(u64), Restart, Tune(f64), Piano, Strike, PauseAction, System, Poll, Send, Clear, Edit(str), Filter(str)
     Touch(u64,f32,f32,f32,f32,f32)
     Layout(u64)
     Beat(u64)
@@ -41,6 +41,7 @@ pub struct State {
     cool:u64=0
     from_lesson:bool=false
     links:IndexView=IndexView {}
+    span:SpanView=SpanView {}
     rig:Fixture=Fixture {}
     section:Joint=Joint {}
     plate:Coupon=Coupon {}
@@ -173,6 +174,16 @@ pub fn draw(s: State, mut v:ui.View<Msg>) {
             v.key(.Left,ui.Mods {},.Advance(N-1))
             v.key(.Right,ui.Mods {},.Advance(1))
             v.key(.Space,ui.Mods {},.Toggle)
+            if s.clip==SPAN_FILM {
+                v.key(.Up,ui.Mods {},.SpanMode(10))
+                v.key(.Down,ui.Mods {},.SpanMode(11))
+            }
+            if s.clip==SPAN_LAB {
+                for i in [2u64,3,5] {v.key(.Char {ch:48+i.to_u32()},ui.Mods {},.SpanMode(i))}
+                v.key(.Char {ch:'h'},ui.Mods {},.SpanMode(0))
+                v.key(.Char {ch:'m'},ui.Mods {},.SpanMode(1))
+                span_view(s.span,p,mut v)
+            }
             return
         }
         if !s.in_lab && !s.piano {v.key(.Char {ch:'q'},ui.Mods {},.Circle)}
@@ -308,6 +319,12 @@ pub fn on(mut s:State,move msg:Msg,move cmds:ui.Cmds<Msg>,inbox:std.sync.Channel
     let new_beat=false
     if msg is .Advance(_) {if !s.links.active {s.flight=0}}
     match msg {
+        .SpanMode(i) => {
+            if s.clip==SPAN_FILM {seek_clip=if i==10 {-32} else {32}}
+            else if i==0 {s.span.heat= !s.span.heat}
+            else if i==1 {s.span.actual= !s.span.actual;s.span.heat=false}
+            else {s.span.stations=i;s.span.heat=false}
+        }
         .Live => {
             let data:[f32;9]=[0.0;9]
             let op=Counters.live(1,mut data)
@@ -411,6 +428,11 @@ pub fn on(mut s:State,move msg:Msg,move cmds:ui.Cmds<Msg>,inbox:std.sync.Channel
         }
         .Advance(i) => if s.links.active {page_link(mut s,i==1)}
         else if s.detail && s.medium && pages_for(s,s.viewport_h)>1 {turn_page(mut s,i==1,s.viewport_h)}
+        else if s.clip==SPAN_LAB {
+            s.playing=false
+            let n=s.span.pass.tick
+            span_time(mut s.span,if i==1 {std.num.min(1920u64,n+8)} else if n<8 {0u64} else {n-8})
+        }
         else if s.clip<CLIPS {
             s.playing=false
             seek_clip=if i==1 {1} else {-1}
@@ -510,11 +532,12 @@ pub fn on(mut s:State,move msg:Msg,move cmds:ui.Cmds<Msg>,inbox:std.sync.Channel
                 if s.playhead>=420 {strike(mut s)}
             }
             if s.settle>0 { step(mut s.d,1); s.settle-=1 }
+            if s.clip==SPAN_LAB && s.playing && !s.links.active {span_time(mut s.span,(s.span.pass.tick+4)%1924)}
             if s.playing && s.detail && s.clip==CLIPS {advance_shape(mut s,TAU/420.0)}
         }
     }
     if old_clip!=s.clip || (s.clip<CLIPS && (was_playing!=s.playing || seek_clip!=0 || s.links.active!=hidden)) {
-        let chapter:i32=if s.clip<CLIPS {s.clip.to_i32()} else {-1}
+        let chapter:i32=if s.clip<CLIPS && s.clip!=SPAN_LAB {s.clip.to_i32()} else {-1}
         if Counters.clip(chapter,if s.playing {1} else {0},seek_clip,if s.links.active {1} else {0},clip_file(s.clip),clip_start(s.clip),clip_seconds(s.clip))==0 {s.clip=CLIPS}
     }
     if (s.system || s.meter.pending) && !s.meter.polling {
@@ -533,7 +556,7 @@ pub fn on(mut s:State,move msg:Msg,move cmds:ui.Cmds<Msg>,inbox:std.sync.Channel
     camera_status(s)
     sync_previews(mut s)
     let moving=previewing(s) || s.cool>0 || (s.detail && s.lift<1.0) || (!s.detail && s.lift>0.0)
-    if !s.pending && (moving || flying || s.goal>0.0 || (s.playing && s.detail && s.clip==CLIPS) || s.settle>0 || s.running) {
+    if !s.pending && (moving || flying || s.goal>0.0 || (s.playing && s.detail && (s.clip==CLIPS || s.clip==SPAN_LAB)) || s.settle>0 || s.running) {
         cmds.after(std.time.millis(16),.Frame)
         s.pending=true
     }

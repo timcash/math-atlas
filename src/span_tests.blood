@@ -1,0 +1,39 @@
+namespace atlas
+test "constant thermal curvature recovers the pinned parabola and contact stops penetration" {
+    let q:[f64;81]=[0.001;81]
+    q[0]=0.0
+    q[80]=0.0
+    let a=span_shape(q,2)
+    assert a.ok
+    for i:u64 in 1..80 {
+        assert (a.w[i]-0.0005*i.to_f64()*(80-i).to_f64()).abs()<1e-9
+        q[i]= -q[i]
+    }
+    let b=span_shape(q,2)
+    assert b.ok && b.peak<1e-9
+}
+test "the moving heat conserves energy and no clamped station lifts" {
+    let p=Pass {}
+    let maxw:[f64;3]=[0.0;3]
+    for t:u64 in 0..=200 {
+        heat_pass(mut p,t*8)
+        let stored=0.0f64
+        for i:u64 in 0..81 {
+            stored+=(p.top[i]+p.base[i])*if i==0 || i==80 {0.5} else {1.0}
+        }
+        assert (stored*4.0*40.0*3.0*SPAN_CAP-p.watts*t.to_f64()*0.2).abs()<1e-6
+        for j:u64 in 0..3 {
+            let count=if j==2 {5u64} else {2+j}
+            let g=span_gap(p,count)
+            assert g.ok
+            for i:u64 in 0..81 {
+                assert g.w[i]>=0.0
+                if i%(80/(count-1))==0 {assert g.w[i]==0.0}
+            }
+            maxw[j]=std.num.max(g.peak,maxw[j])
+        }
+    }
+    assert (maxw[0]-0.23991704).abs()<1e-7
+    assert (maxw[1]-0.07415941).abs()<1e-7
+    assert (maxw[2]-0.02992614).abs()<1e-7
+}

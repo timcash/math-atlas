@@ -376,23 +376,23 @@ pub fn sphere_nodes() -> Vec<GlobePoint> {
     pts.push(GlobePoint {x:0.6436549,y:0.6557789,z:0.3945407})
     pts.push(GlobePoint {x:0.4915647,y:0.7648895,z:0.416303})
     pts.push(GlobePoint {x:0.3239933,y:0.8505109,z:0.4143181})
-    pts.push(GlobePoint {x:-0.7984519,y:-0.4442407,z:-0.4063556})
-    pts.push(GlobePoint {x:-0.6844976,y:-0.5931205,z:-0.4238762})
-    pts.push(GlobePoint {x:-0.558545,y:-0.7312585,z:-0.3915207})
-    pts.push(GlobePoint {x:-0.7362419,y:-0.3906053,z:-0.5526078})
-    pts.push(GlobePoint {x:-0.6315984,y:-0.5472831,z:-0.549149})
-    pts.push(GlobePoint {x:-0.5002437,y:-0.6812446,z:-0.5344735})
-    pts.push(GlobePoint {x:-0.7934879,y:0.0733012,z:0.6041555})
-    pts.push(GlobePoint {x:-0.7947065,y:-0.0507143,z:0.6048716})
-    pts.push(GlobePoint {x:-0.7602352,y:-0.1725756,z:0.6263067})
-    pts.push(GlobePoint {x:-0.748294,y:-0.2953322,z:0.5939992})
-    pts.push(GlobePoint {x:-0.8760354,y:0.0636779,z:0.4780242})
-    pts.push(GlobePoint {x:-0.8690588,y:-0.0607288,z:0.4909672})
-    pts.push(GlobePoint {x:-0.862913,y:-0.1882853,z:0.4689667})
-    pts.push(GlobePoint {x:-0.8169065,y:-0.3070668,z:0.4882354})
-    pts.push(GlobePoint {x:-0.9424057,y:0.051727,z:0.3304478})
-    pts.push(GlobePoint {x:-0.9394756,y:-0.0716988,z:0.3350297})
-    pts.push(GlobePoint {x:-0.9143959,y:-0.1950521,z:0.3547321})
+    pts.push(GlobePoint {x:-0.8149644,y:-0.4601027,z:-0.352333})
+    pts.push(GlobePoint {x:-0.7024354,y:-0.6086637,z:-0.3689349})
+    pts.push(GlobePoint {x:-0.575995,y:-0.744598,z:-0.3373478})
+    pts.push(GlobePoint {x:-0.7676067,y:-0.416789,z:-0.4868952})
+    pts.push(GlobePoint {x:-0.6623458,y:-0.5739259,z:-0.4815673})
+    pts.push(GlobePoint {x:-0.5298148,y:-0.7074446,z:-0.4677803})
+    pts.push(GlobePoint {x:-0.8042385,y:0.072246,z:0.5898991})
+    pts.push(GlobePoint {x:-0.8080001,y:-0.020851,z:0.5888133})
+    pts.push(GlobePoint {x:-0.7817789,y:-0.1124028,z:0.6133411})
+    pts.push(GlobePoint {x:-0.7822733,y:-0.2078192,z:0.5872476})
+    pts.push(GlobePoint {x:-0.7496543,y:-0.2955889,z:0.5921534})
+    pts.push(GlobePoint {x:-0.873151,y:0.064086,z:0.4832187})
+    pts.push(GlobePoint {x:-0.8833004,y:-0.030917,z:0.4677869})
+    pts.push(GlobePoint {x:-0.8588792,y:-0.1234882,z:0.4970685})
+    pts.push(GlobePoint {x:-0.8513582,y:-0.2185001,z:0.476914})
+    pts.push(GlobePoint {x:-0.8269741,y:-0.3085307,z:0.4700241})
+    pts.push(GlobePoint {x:-0.9279357,y:-0.0380499,z:0.3707932})
     pts.push(GlobePoint {x:0.1854802,y:0.9235575,z:-0.3356168})
     pts.push(GlobePoint {x:0.0629004,y:0.9341812,z:-0.3512109})
     pts.push(GlobePoint {x:-0.0626263,y:0.9434281,z:-0.3256091})
@@ -413,11 +413,13 @@ pub fn sphere_nodes() -> Vec<GlobePoint> {
     pts.push(GlobePoint {x:0.3842223,y:0.0078431,z:-0.9232073})
     pts.push(GlobePoint {x:0.3269824,y:0.1163464,z:-0.9378411})
     pts.push(GlobePoint {x:0.2811691,y:0.2350037,z:-0.9304393})
-    pts.push(GlobePoint {x:-0.8929615,y:-0.3153094,z:0.3212473})
+    pts.push(GlobePoint {x:-0.9294306,y:-0.1336319,z:0.3439496})
     pts.push(GlobePoint {x:0.0627323,y:0.7832793,z:-0.6184967})
     pts.push(GlobePoint {x:-0.0629347,y:0.7961096,z:-0.601871})
     pts.push(GlobePoint {x:0.1911052,y:0.3239754,z:-0.9265628})
     pts.push(GlobePoint {x:-0.1850184,y:0.7655616,z:-0.6161847})
+    pts.push(GlobePoint {x:-0.9035066,y:-0.2251915,z:0.3646432})
+    pts.push(GlobePoint {x:-0.5971353,y:-0.5174206,z:-0.6129481})
     pts.push(GlobePoint {x:0.8660938,y:-0.1245255,z:0.4841229})
     pts.push(GlobePoint {x:0.795928,y:0.3634881,z:-0.4841229})
     pts.push(GlobePoint {x:0.4730607,y:0.7360968,z:0.4841229})
@@ -458,7 +460,7 @@ pub fn legend_slot(i:u64) -> ui.canvas.Pt { match i {
     16=>pt(1.0,0.39763)
     _=>pt(0.5,0.5)
 } }
-pub const CLIPS:u64=36
+pub const CLIPS:u64=38
 pub fn clip_file(i:u64) -> std.ffi.CStr { match i {
     0=>c"why-welds-bend.mp4"
     1=>c"why-welds-bend.mp4"
@@ -495,7 +497,9 @@ pub fn clip_file(i:u64) -> std.ffi.CStr { match i {
     32=>c"vectors-motion.mp4"
     33=>c"oscillations.mp4"
     34=>c"workshop.mp4"
-    _=>c"category-sphere.mp4"
+    35=>c"category-sphere.mp4"
+    36=>c"between-clamps.mp4"
+    _=>c"between-clamps.mp4"
 } }
 pub fn clip_start(i:u64) -> i32 { match i {
     0=>0
@@ -533,7 +537,9 @@ pub fn clip_start(i:u64) -> i32 { match i {
     32=>0
     33=>0
     34=>0
-    _=>0
+    35=>0
+    36=>0
+    _=>80
 } }
 pub fn clip_seconds(i:u64) -> i32 { match i {
     0=>7
@@ -571,7 +577,9 @@ pub fn clip_seconds(i:u64) -> i32 { match i {
     32=>84
     33=>21
     34=>142
-    _=>14
+    35=>14
+    36=>128
+    _=>24
 } }
 pub fn film_lab(i:u64) -> u64 { match i {
     0=>7
@@ -609,6 +617,8 @@ pub fn film_lab(i:u64) -> u64 { match i {
     32=>0
     33=>2
     34=>11
+    35=>12
+    36=>12
     _=>12
 } }
 pub fn clip_title(i:u64) -> str { match i {
@@ -647,7 +657,9 @@ pub fn clip_title(i:u64) -> str { match i {
     32=>"Vectors to motion"
     33=>"From circles to pendulums"
     34=>"Atlas workshop"
-    _=>"Inside category theory"
+    35=>"Inside category theory"
+    36=>"Between the clamps"
+    _=>"Clamp spacing lab"
 } }
 pub fn clip_math(i:u64) -> Vec<u64> { match i {
     0=>[336, 270, 269]
@@ -685,7 +697,9 @@ pub fn clip_math(i:u64) -> Vec<u64> { match i {
     32=>[242, 243, 244, 245, 246, 247, 248, 249]
     33=>[347]
     34=>[365]
-    _=>[228, 224, 225, 226, 227]
+    35=>[228, 224, 225, 226, 227]
+    36=>[0, 7, 8, 9, 51, 52, 263, 267, 270, 276, 278, 288, 301, 306, 308, 332]
+    _=>[306, 267, 270, 272, 273, 275, 276, 278, 283, 286, 288, 301, 302, 305, 308, 332]
 } }
 pub fn district_name(i:u64) -> str { match i {
     0=>"Numbers & logic"
@@ -714,8 +728,8 @@ pub fn district_count(i:u64) -> str { match i {
     3=>"12 films"
     4=>"87 concepts"
     5=>"23 concepts"
-    6=>"12 films"
-    7=>"6 simulators"
+    6=>"13 films"
+    7=>"7 simulators"
     8=>"44 concepts"
     9=>"47 concepts"
     10=>"14 concepts"
@@ -747,7 +761,15 @@ pub fn district_pt(i:u64) -> ui.canvas.Pt { match i {
     16=>pt(0.9,0.75)
     _=>pt(0.5,0.906)
 } }
+pub const SPAN_FILM:u64=36
+pub const SPAN_LAB:u64=37
 pub fn feature(id:u64) -> u64 { match id {
+    0=>36
+    7=>36
+    8=>36
+    9=>36
+    51=>36
+    52=>36
     65=>12
     73=>12
     224=>35
@@ -770,9 +792,14 @@ pub fn feature(id:u64) -> u64 { match id {
     268=>31
     269=>31
     270=>31
+    272=>37
+    273=>37
+    275=>37
     276=>31
     278=>31
     282=>28
+    283=>37
+    286=>37
     288=>31
     289=>31
     290=>27
@@ -787,6 +814,8 @@ pub fn feature(id:u64) -> u64 { match id {
     299=>26
     300=>21
     301=>21
+    302=>37
+    305=>37
     306=>22
     308=>31
     309=>31
@@ -1208,23 +1237,23 @@ pub fn addresses() -> Vec<Site> {
     points.push(Site {zone:2,x:-0.098,y:0.049643})
     points.push(Site {zone:2,x:0.0,y:0.040931})
     points.push(Site {zone:2,x:0.098,y:0.037671})
-    points.push(Site {zone:7,x:-0.098,y:-0.0425})
-    points.push(Site {zone:7,x:0.0,y:-0.036421})
-    points.push(Site {zone:7,x:0.098,y:-0.051465})
-    points.push(Site {zone:7,x:-0.098,y:0.049643})
-    points.push(Site {zone:7,x:0.0,y:0.040931})
-    points.push(Site {zone:7,x:0.098,y:0.037671})
-    points.push(Site {zone:6,x:-0.098,y:-0.085})
-    points.push(Site {zone:6,x:-0.032667,y:-0.078921})
-    points.push(Site {zone:6,x:0.032667,y:-0.093965})
-    points.push(Site {zone:6,x:0.098,y:-0.077857})
-    points.push(Site {zone:6,x:-0.098,y:-0.001569})
-    points.push(Site {zone:6,x:-0.032667,y:-0.004829})
-    points.push(Site {zone:6,x:0.032667,y:0.008691})
-    points.push(Site {zone:6,x:0.098,y:-0.007988})
-    points.push(Site {zone:6,x:-0.098,y:0.08809})
-    points.push(Site {zone:6,x:-0.032667,y:0.088431})
-    points.push(Site {zone:6,x:0.032667,y:0.07685})
+    points.push(Site {zone:7,x:-0.098,y:-0.075})
+    points.push(Site {zone:7,x:0.0,y:-0.068921})
+    points.push(Site {zone:7,x:0.098,y:-0.083965})
+    points.push(Site {zone:7,x:-0.098,y:0.007143})
+    points.push(Site {zone:7,x:0.0,y:-0.001569})
+    points.push(Site {zone:7,x:0.098,y:-0.004829})
+    points.push(Site {zone:6,x:-0.098,y:-0.075})
+    points.push(Site {zone:6,x:-0.049,y:-0.068921})
+    points.push(Site {zone:6,x:0.0,y:-0.083965})
+    points.push(Site {zone:6,x:0.049,y:-0.067857})
+    points.push(Site {zone:6,x:0.098,y:-0.076569})
+    points.push(Site {zone:6,x:-0.098,y:-0.004829})
+    points.push(Site {zone:6,x:-0.049,y:0.008691})
+    points.push(Site {zone:6,x:0.0,y:-0.007988})
+    points.push(Site {zone:6,x:0.049,y:0.00309})
+    points.push(Site {zone:6,x:0.098,y:0.003431})
+    points.push(Site {zone:6,x:-0.049,y:0.06685})
     points.push(Site {zone:3,x:-0.098,y:-0.085})
     points.push(Site {zone:3,x:-0.032667,y:-0.078921})
     points.push(Site {zone:3,x:0.032667,y:-0.093965})
@@ -1245,10 +1274,12 @@ pub fn addresses() -> Vec<Site> {
     points.push(Site {zone:11,x:-0.098,y:0.08809})
     points.push(Site {zone:11,x:-0.032667,y:0.088431})
     points.push(Site {zone:11,x:0.032667,y:0.07685})
-    points.push(Site {zone:6,x:0.098,y:0.093589})
+    points.push(Site {zone:6,x:0.0,y:0.083589})
     points.push(Site {zone:3,x:-0.032667,y:0.088431})
     points.push(Site {zone:3,x:0.032667,y:0.07685})
     points.push(Site {zone:11,x:0.098,y:0.093589})
     points.push(Site {zone:3,x:0.098,y:0.093589})
+    points.push(Site {zone:6,x:0.049,y:0.070484})
+    points.push(Site {zone:7,x:0.0,y:0.083691})
     move points
 }

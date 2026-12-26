@@ -73,10 +73,10 @@ for zone,(name,x,y) in enumerate(zones):
     # A staggered grid leaves room for moving miniatures. Lessons grow in rings.
     for n,id in enumerate(sites):
         if id>=len(slides):
-            cols=3 if len(sites)<=9 else 4
+            cols=3 if len(sites)<=9 else 5 if len(sites)==13 else 4
             rows=math.ceil(len(sites)/cols)
             dx=((n%cols)-(min(len(sites)-(n//cols)*cols,cols)-1)/2)*.196/(cols-1)
-            dy=(n//cols-(rows-1)/2)*.085+.009*math.sin(n*2.4)
+            dy=(n//cols-(rows-1)/2)*(.075 if cols==5 or len(sites)==7 else .085)+.009*math.sin(n*2.4)
         else:
             theta=n*2.399963
             r=0 if len(sites)==1 else math.sqrt((n+.55)/len(sites))
@@ -139,6 +139,8 @@ with open('src/library.blood','w') as out:
         emit(f'pub fn {fn}(i:u64) -> {kind} {{ match i {{')
         for n,v in enumerate(values):emit(f'    {n if n<len(values)-1 else "_"}=>{v}')
         emit('} }')
+    for const,name in [('SPAN_FILM','Between the clamps'),('SPAN_LAB','Clamp spacing lab')]:
+        emit(f'pub const {const}:u64={next(i for i,f in enumerate(films) if f["title"]==name)}')
     emit('pub fn feature(id:u64) -> u64 { match id {')
     for id,p in enumerate(points[:len(slides)]):
         if 'feature' in p:emit(f"    {id}=>{p['feature']}")

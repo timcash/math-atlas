@@ -1,0 +1,198 @@
+namespace bloodshot.atlas_span
+
+priv const SHOT:u64=8000000000
+priv const COUNT:u64=16
+priv fn title(i:u64) -> str {
+    match i {
+        0=>"Count the spaces"
+        1=>"Give each space a length"
+        2=>"Move at a steady speed"
+        3=>"Warm one strip"
+        4=>"Warm just the top"
+        5=>"Hold down both ends"
+        6=>"Run a weld along the strip"
+        7=>"Look through the thickness"
+        8=>"Subtract the temperatures"
+        9=>"Measure the gap"
+        10=>"Two clamp stations"
+        11=>"Add a middle station"
+        12=>"Halve the spacing again"
+        13=>"Compare the largest gaps"
+        14=>"Let the heat spread"
+        _=>"Back to the ruler"
+    }
+}
+priv fn caption(i:u64) -> str {
+    match i {
+        0=>"Two dots mark one space. Count the spaces as the line grows."
+        1=>"Eight equal steps give us the length of our steel strip."
+        2=>"The torch travels one 40 mm space every five seconds."
+        3=>"A free strip gets slightly longer as it warms."
+        4=>"The longer top layer takes the outside of the curve."
+        5=>"Each pair of pads holds one spot down. The steel between them can lift."
+        6=>"The pads stay on. The torch heats the top as it moves."
+        7=>"Red tracks heat. Watch the upper layer warm first."
+        8=>"Halfway through the pass, the top is hotter at the center."
+        9=>"Read the height from the table to the underside of the steel."
+        10=>"Follow the red gap as the torch crosses the entire span."
+        11=>"The new pad pair holds the middle at zero throughout the pass."
+        12=>"The heat input stays the same. Each span is now just 80 mm."
+        13=>"Shorter spans lift less in this elastic model."
+        14=>"The torch stops. As the layers reach the same temperature, the gap closes."
+        _=>"The same eight spaces tell us where to place the pads."
+    }
+}
+priv fn smooth(t:f32,a:f32,b:f32) -> f32 {
+    let z=std.num.clamp((t-a)/(b-a),0.0,1.0)
+    z*z*(3.0-2.0*z)
+}
+priv fn tenth(n:f64) -> str {
+    let k=(n*10.0+0.5).to_u64()
+    "${k/10}.${k%10}"
+}
+priv fn fmt(n:f64) -> str {
+    let k=(n*1000.0+0.5).to_u64()
+    "${k/1000}.${(k/100)%10}${(k/10)%10}${k%10}"
+}
+priv struct Panel {
+    rise:Vec<f64>=[]
+    gap:Vec<f64>=[]
+    peak:Vec<f64>=[]
+    high:Vec<f64>=[0.0,0.0,0.0]
+    shader:bloodshot.gpu.ShaderId
+}
+priv fn type_at(mut v:ui.View<bloodshot.PreviewMsg>,mut stage:bloodshot.Stage,key:str,line:str,x:f32,y:f32,size:f32,lit:bool,a:f32) {
+    if a<0.005 {return}
+    let color=if lit {ui.Color.srgb(255u8,53u8,66u8,a)} else {ui.Color.srgb(243u8,241u8,233u8,a)}
+    stage.type_line(mut v,key,line,x,y,bloodshot.TypeStyle.new(size,if size>27.0 {ui.FACE_SEMIBOLD} else {ui.FACE_MEDIUM},color))
+}
+priv fn between(a:f64,b:f64,f:f64) -> f64 {a+(b-a)*f}
+impl bloodshot.Painter for Panel {
+    fn draw(r:Panel,sample:bloodshot.Sample,mut stage:bloodshot.Stage,mut v:ui.View<bloodshot.PreviewMsg>) {
+        let id=std.num.min(COUNT-1,sample.t_ns/SHOT)
+        let t=bloodshot.ramp(sample.t_ns,id*SHOT,SHOT)
+        let u=smooth(t,0.09,0.82)
+        let fade=smooth(t,0.0,0.055)*(1.0-smooth(t,0.93,1.0))
+        let run=std.num.clamp((t-0.045)/0.89,0.0,1.0)
+        let frame=if id==7 {100.0*u} else if id==14 {200.0+40.0*u} else if id==8 || id==9 {100.0} else {200.0*run}
+        let n=frame.to_u64()
+        let f=frame.to_f64()-n.to_f64()
+        let k=if id==11 {1u64} else if id==12 {2u64} else {0u64}
+        let j=n*3+k
+        let peak=between(r.peak[j],r.peak[j+3],f)
+        let p=bloodshot.gpu.CustomParams.zero().vec4(0,id.to_f32(),t,u,run)
+        let value=match id {
+            0=>"${std.num.min(8u64,(u*8.0).to_u64())} / 8"
+            1=>"8 × 40 mm = 320 mm"
+            2=>"8 mm / s"
+            3=>"+${fmt(320.0*SPAN_ALPHA*100.0*u.to_f64())} mm"
+            4=>"top > bottom"
+            5=>"gap = 0 at each pad"
+            6=>"320 × 40 × 6 mm"
+            7=>"${(u*20.0+0.5).to_u64()} s"
+            8=>"ΔT"
+            9=>"gap = ${fmt(peak)} mm"
+            10=>"320 mm apart"
+            11=>"160 mm apart"
+            12=>"80 mm apart"
+            13=>"peak lift"
+            14=>"${fmt(peak)} mm"
+            _=>"8 × 40 mm"
+        }
+        if id==7 {
+            // 42 cell temperatures, three bytes per exactly representable float.
+            for h:u64 in 0..42 {
+                let temp=between(r.rise[42*n+h],r.rise[42*n+h+42],f)
+                let byte=std.num.clamp(temp+0.5,0.0,255.0).to_u64().to_f32()
+                if h%3==0 {p.p[2+h/3]=byte}
+                else {p.p[2+h/3]+=byte*if h%3==1 {256.0} else {65536.0}}
+            }
+        }
+        // Middle cell of each row at 20 seconds.
+        let top=r.rise[42*100+10]+20.0
+        let bottom=r.rise[42*100+31]+20.0
+        if id==8 {p.p[3]=top.to_f32();p.p[4]=bottom.to_f32()}
+        if (id>=9 && id<=12) || id==14 {
+            for h:u64 in 0..21 {
+                let w=between(r.gap[21*j+h],r.gap[21*j+h+63],f)
+                let b=(w*16000.0+0.5).to_u64().to_f32()
+                if h%2==0 {p.p[4+h/2]=b} else {p.p[4+h/2]+=4096.0*b}
+            }
+        }
+        if id==13 {for m:u64 in 0..3 {p.p[4+m]=r.high[m].to_f32()}}
+        v.stack("panel",ui.Box {style:v.style(ui.Style {}),w:.Fill,h:.Fill}) {mut v =>
+            stage.full_frame(r.shader.stamp(p),bloodshot.secs(sample.t_ns))
+            stage.set_cinema_grade(bloodshot.gpu.CinemaGrade {bloom_threshold:2.5,bloom_intensity:0.04,bloom_radius_px:8.0})
+            type_at(mut v,mut stage,"title",title(id),39.0,24.0,32.0,false,fade)
+            type_at(mut v,mut stage,"sub",value,41.0,66.0,20.0,true,fade)
+            type_at(mut v,mut stage,"caption",caption(id),42.0,474.0,19.0,false,fade)
+            if id==1 {type_at(mut v,mut stage,"unit","40 mm",165.0,187.0,17.0,false,fade)}
+            if id==2 {type_at(mut v,mut stage,"time","${(40.0*run+0.5).to_u64()} s",459.0,331.0,18.0,false,fade)}
+            if id==3 {
+                type_at(mut v,mut stage,"temp","+${(100.0*u+0.5).to_u64()} °C",385.0,180.0,21.0,false,fade)
+                type_at(mut v,mut stage,"scale","extension ×100",672.0,355.0,16.0,false,fade)
+            }
+            if id==4 || id==5 {type_at(mut v,mut stage,"sketch","schematic",793.0,404.0,14.0,false,fade)}
+            if id==7 || id==8 {
+                type_at(mut v,mut stage,"top","Top",80.0,218.0,18.0,false,fade)
+                type_at(mut v,mut stage,"bottom","Bottom",80.0,303.0,18.0,false,fade)
+            }
+            if id==8 {
+                type_at(mut v,mut stage,"a","${tenth(top)} °C",666.0,212.0,22.0,true,fade)
+                type_at(mut v,mut stage,"b","${tenth(bottom)} °C",558.0,297.0,22.0,false,fade)
+                type_at(mut v,mut stage,"diff","ΔT ≈ ${tenth(top-bottom)} °C",433.0,375.0,23.0,true,fade*smooth(t,0.46,0.67))
+            }
+            if (id>=9 && id<=12) || id==14 {
+                type_at(mut v,mut stage,"scale","gap ×240",795.0,404.0,15.0,false,fade)
+                if id>=10 && id<=12 {
+                    type_at(mut v,mut stage,"gap","${fmt(peak)} mm",411.0,398.0,22.0,true,fade)
+                    type_at(mut v,mut stage,"clock","${(frame*0.2+0.5).to_u64()} s",90.0,402.0,16.0,false,fade)
+                }
+            }
+            if id==13 {
+                for m:u64 in 0..3 {
+                    let y=189.0+m.to_f32()*83.0
+                    let pads=if m==2 {5u64} else {m+2}
+                    type_at(mut v,mut stage,"pair$m","$pads stations",114.0,y,18.0,false,fade)
+                    type_at(mut v,mut stage,"mm$m","${fmt(r.high[m])} mm",731.0,y,19.0,true,fade*smooth(t,0.2+0.18*m.to_f32(),0.34+0.18*m.to_f32()))
+                }
+            }
+        }
+    }
+}
+priv fn story() -> bloodshot.Scene<Panel> fails {bloodshot.Error} {
+    let shaders=bloodshot.gpu.ShaderTable {}
+    let shader=shaders.add(bloodshot.gpu.CustomShaderSpec {id:0u32,name:"Panel",entry:"span_ink",msl:INK})?
+    let r=Panel {shader}
+    let model=Pass {}
+    for n:u64 in 0..242 {
+        heat_pass(mut model,n*8)
+        for h:u64 in 0..21 {r.rise.push(model.top[4*h])}
+        for h:u64 in 0..21 {r.rise.push(model.base[4*h])}
+        for k:u64 in 0..3 {
+            let g=span_gap(model,if k==2 {5u64} else {k+2})
+            if !g.ok || g.peak>0.255 {fail bloodshot.err(bloodshot.ErrorKind.Host,"Contact or packing failure")}
+            for h:u64 in 0..21 {r.gap.push(g.w[4*h])}
+            r.peak.push(g.peak)
+            if n<=200 {r.high[k]=std.num.max(r.high[k],g.peak)}
+        }
+    }
+    let seq=bloodshot.Seq.new()
+    let cuts:Vec<u64>=[]
+    for i:u64 in 0..COUNT {
+        seq.seek(i*SHOT)
+        let _=seq.beat(title(i))
+        if i>0 {cuts.push(i*SHOT)}
+    }
+    seq.seek(COUNT*SHOT)
+    bloodshot.Scene<Panel> {
+        title:"Between the clamps",duration_ns:COUNT*SHOT,rig:move r,shaders:move shaders,cuts:move cuts
+        tl:seq.compile_timeline()?,audio:[],spec:bloodshot.CanvasSpec {fps:bloodshot.Fps(30u32),..bloodshot.CanvasSpec.hd1080p60()}
+    }
+}
+pub fn main() -> u8 {
+    provide {bloodshot.FilmHost} {
+        try {bloodshot.run_cli(story()?)}
+        catch {e=>{std.sys.Stdio.eprintln(e.detail);1u8}}
+    }
+}

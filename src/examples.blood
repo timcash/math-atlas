@@ -19,6 +19,7 @@ pub fn show_clip(mut s:State,i:u64) {
     s.flight=0
     s.drag=0
     s.playing=true
+    if i==SPAN_LAB {s.span=SpanView {}}
     s.clip=i
     s.lift=1.0
     s.scroll=0.0
@@ -34,6 +35,14 @@ pub fn deeper(mut s:State) {
         return
     }
     if s.medium && s.detail {s.medium=false;s.cool=16;s.scroll=0.0;s.playing=true;s.angle=0.0;s.tick=0;return}
+    if s.clip==SPAN_FILM {
+        s.clip=SPAN_LAB
+        s.span=SpanView {from_film:true}
+        s.playing=true
+        s.cool=18
+        s.scroll=0.0
+        return
+    }
     if s.staged && s.clip<CLIPS {return}
     if s.clip<CLIPS {
         let i=s.clip
@@ -60,6 +69,14 @@ pub fn deeper(mut s:State) {
     if uses_topic(scene,s.focus) {start_route(mut s,scene)}
 }
 pub fn shallower(mut s:State) {
+    if s.clip==SPAN_LAB && s.span.from_film {
+        s.clip=SPAN_FILM
+        s.span.from_film=false
+        s.playing=true
+        s.cool=18
+        s.scroll=0.0
+        return
+    }
     if s.return_site<PLACES && s.parent_clip==CLIPS && (s.in_lab || s.piano || s.clip<CLIPS) {
         let id=s.return_site
         if s.in_lab || s.piano {back_to_map(mut s)}

@@ -14,7 +14,7 @@ try{
     const hash=s=>p.waitForFunction(s=>location.hash==='#'+s,s)
     const click=async(x,y)=>{await p.waitForTimeout(720);await p.mouse.click(width*x,height*y)}
     await p.goto(base)
-    await p.waitForFunction(()=>document.querySelector('#math').textContent.includes('36 films'))
+    await p.waitForFunction(()=>document.querySelector('#math').textContent.includes('37 films'))
     await p.mouse.move(width*.47,height*.47)
     await p.mouse.down()
     await p.mouse.move(width*.63,height*.55,{steps:8})

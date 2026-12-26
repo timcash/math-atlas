@@ -2,6 +2,12 @@
 
 [Explore the graph](https://timcash.github.io/) · [Watch the narrated workshop · 2m 22s](https://timcash.github.io/math-atlas/workshop.mp4) · [Open the workshop in the Atlas](https://timcash.github.io/#template-workshop-6)
 
+## Between the clamps
+
+[Watch the film](https://timcash.github.io/#video-37) · [Run the clamp spacing lab](https://timcash.github.io/#clamps) · [Model and numerical checks](films/span/README.md)
+
+Count eight equal spaces, move the torch one space every five seconds and see where a strip lifts while its pads stay down. The 16 illustrated chapters loop back to the ruler. Use **↑ ↓** to revisit a chapter. Press **Enter** for the live experiment. Pause with **Space**, switch between **2**, **3** and **5** stations, and use **M** for true scale or **H** for heat. The red gap starts enlarged 240×.
+
 ## Explore the sphere
 
 Drag to rotate. Scroll or pinch toward a point to bring it into focus. [Category theory](https://timcash.github.io/#area-18) stays at the center as the other neighborhoods orbit it. On the map, **2** returns to the sphere, **6** switches to the flat layout and **B** changes edge bundling.
@@ -108,15 +114,15 @@ The course, catalog, simulation code, storage type and workshop script live in B
 
 ## Find simulations and movies
 
-[Open the graph](https://timcash.github.io/math-atlas/). The starting view has 18 neighborhoods. Select [Welding lab](https://timcash.github.io/math-atlas/atlas.html#area-8) for the six welding simulators or [Weld films](https://timcash.github.io/math-atlas/atlas.html#area-7) for the path from a moving heat source to weld distortion. **Motion lab** has the other six simulators. **Physics films** and **Experiments** include the piano, learning, geometric algebra and earlier weld recordings.
+[Open the graph](https://timcash.github.io/math-atlas/). The starting view has 18 neighborhoods. Select [Welding lab](https://timcash.github.io/math-atlas/atlas.html#area-8) for the seven welding simulators or [Weld films](https://timcash.github.io/math-atlas/atlas.html#area-7) for the path from a moving heat source to weld distortion. **Motion lab** has the other six simulators. **Physics films** and **Experiments** include the piano, learning, geometric algebra and earlier weld recordings.
 
 Type **Geometric product**, **Springback** or **Diffusion length** in the search field. The map filters as you type and centers the strongest match. Combine terms like **weld simulator** or **motion film**. Clear the field to restore the whole map.
 
-Scroll or pinch over a point. Its neighborhood dot gains a title, then a lightweight animated symbol. Zoom again for a larger construction with direct inputs on the left and outputs on the right. The wave marks a simulation and the triangle marks a recording. The next step opens a looping lesson. Of 84 lessons linked to recordings, six open the source reader first. Try [Geometric product](https://timcash.github.io/math-atlas/atlas.html#links-247) for the path to [Vectors to motion](https://timcash.github.io/math-atlas/atlas.html#video-33), or [Springback](https://timcash.github.io/math-atlas/atlas.html#links-343) for six fixture comparisons.
+Scroll or pinch over a point. Its neighborhood dot gains a title, then a lightweight animated symbol. Zoom again for a larger construction with direct inputs on the left and outputs on the right. The wave marks a simulation and the triangle marks a recording. The next step opens a looping lesson. Of 97 lessons linked to recordings or experiments, six open the source reader first. Try [Geometric product](https://timcash.github.io/math-atlas/atlas.html#links-247) for the path to [Vectors to motion](https://timcash.github.io/math-atlas/atlas.html#video-33), or [Springback](https://timcash.github.io/math-atlas/atlas.html#links-343) for six fixture comparisons.
 
 Selecting a neighborhood centers the previews. Selecting a simulator or film on the sphere shows its links first. Zoom once more to run it. Direct media links open immediately. **Escape** or zooming out retraces the path. **0** resets the map. **Left / right** scrub a focused example. **Space** resumes its loop.
 
-Try [Heat to welding](https://timcash.github.io/math-atlas/atlas.html#video-32) and zoom in again or press **Enter** to enter the plate experiment. The Mac app runs the 12 solvers locally and plays the 36 film entries offline. The browser runs interactive replays of precomputed results. Try **C** to compare free and held frames of the plate, or **↑ ↓** to select heat input on a joint or switch fixture cases. The [plate controls and validation report](https://timcash.github.io/math-atlas/plate.html) remain available.
+Try [Heat to welding](https://timcash.github.io/math-atlas/atlas.html#video-32) and zoom in again or press **Enter** to enter the plate experiment. The Mac app runs 13 simulations locally and plays 37 film entries offline. The browser computes the clamp spacing lab live and uses interactive replays for the other simulations. Try **C** to compare free and held frames of the plate, or **↑ ↓** to select heat input on a joint or switch fixture cases. The [plate controls and validation report](https://timcash.github.io/math-atlas/plate.html) remain available.
 
 The [map generator](films/map.py) builds both catalogs. A [preview generator](films/previews.py) samples 16 frames per application into one shared image. Zooming does not launch dozens of simulations or video decoders. Bundles use the concept dependencies, four featured prerequisites per simulator, film inputs and film-to-lab routes. **I** opens the complete input list in the native app.
 

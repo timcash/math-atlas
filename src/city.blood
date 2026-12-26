@@ -311,7 +311,7 @@ pub fn city(s:State,p:Lens,mut v:ui.View<Msg>) {
     }
     let wide=s.zoom<1.8 || zone==DISTRICTS
     label(mut v,4190,30.0,22.0,if wide {"Math Atlas"} else {district_name(zone)},28.0,gray(250,1.0),false)
-    label(mut v,4191,31.0,62.0,if wide {"$N concepts    $SCENES simulators    $CLIPS films"} else {district_count(zone)},12.0,gray(176,1.0),true)
+    label(mut v,4191,31.0,62.0,if wide {"$N concepts    ${SCENES+1} simulators    ${CLIPS-1} films"} else {district_count(zone)},12.0,gray(176,1.0),true)
     if p.w>780.0 {label(mut v,4192,30.0,p.h-41.0,if s.globe && s.zoom<1.36 {"Drag to rotate    ·    Scroll to zoom"} else {"Scroll to zoom    ·    Drag to pan"},12.0,gray(160,1.0),false)}
 }
 
