@@ -1,0 +1,44 @@
+#!/bin/bash
+# Build an isolated Bloodshot film with the current Math Atlas equations.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+pin=d3585dc2473cb2bb86b89c405bec1aa82001fc01
+bs="$PWD/build/bloodshot"
+if [[ ! -d "$bs/.git" ]]; then
+    git init -q "$bs"
+    git -C "$bs" fetch --depth 1 https://github.com/anomalyco/bloodshot.git "$pin"
+    git -C "$bs" checkout -q --detach FETCH_HEAD
+fi
+[[ $(git -C "$bs" rev-parse HEAD) == "$pin" ]] || { echo "Expected Bloodshot $pin at $bs" >&2; exit 1; }
+if [[ ! -d "$bs/pkg/ui" ]]; then "$bs/scripts/bloodshot" setup; fi
+leaf="$bs/src/examples/studies/atlas_weld"
+mkdir -p "$leaf"
+staging=$(mktemp -d "$bs/.atlas-stage.XXXXXX")
+trap 'rmdir "$staging" 2>/dev/null || true' EXIT
+# Bloodshot 0.1 builds films inside its own workspace. Keep the solvers
+# single-sourced, importing only the equations and their small shared types.
+stage_file() {
+    local file="$leaf/$1.blood"
+    local draft="$staging/$1"
+    cat >"$draft"
+    if cmp -s "$draft" "$file"; then rm "$draft"; else mv "$draft" "$file"; fi
+}
+stage_file main <films/weld/main.blood
+{
+    echo 'namespace bloodshot.atlas_weld'
+    grep -E '^(@derive\(Copy\) pub struct W3 |priv fn xyz\()' src/welding.blood
+    grep '^pub const HEAT_CAP:' src/thermal.blood
+    sed '1d;/^pub fn joint_report/,$d' src/joint.blood
+    sed '1d;/^pub fn fixture_report/,$d' src/springback.blood
+} | stage_file physics
+{
+    echo 'namespace bloodshot.atlas_weld'
+    echo 'priv const PLATE: str = "'
+    cat films/weld/plate.metal
+    echo '"'
+} | stage_file plate
+rmdir "$staging"
+trap - EXIT
+cd "$bs"
+./scripts/bloodshot verify atlas_weld
+if [[ $# -gt 0 ]]; then exec ./target/atlas_weld "$@"; fi

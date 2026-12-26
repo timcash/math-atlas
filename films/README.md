@@ -1,0 +1,46 @@
+# Why welds bend
+
+[Watch the film](https://timcash.github.io/math-atlas/film.html). Click the image or press Space to pause, F for fullscreen and ← or → to change chapters. The chapter index and links to the Math Atlas graph are below the film. Each linked lesson has a **Watch animation** shortcut back to the relevant chapter.
+
+[Bloodshot](https://github.com/anomalyco/bloodshot/tree/d3585dc2473cb2bb86b89c405bec1aa82001fc01) owns the timeline, frame sampling, type, compositing, grading and native movie writer. The [Blood film](weld/main.blood) prepares the physics once at startup. A [Metal shader](weld/plate.metal) renders signed distance fields with an orthographic camera. The scene is silent. It contains no recorded interface.
+
+## Build on Apple silicon
+
+Use macOS 15+ with the Xcode command line tools, Git and FFmpeg. Run these commands in the Math Atlas root.
+
+```sh
+./films/bloodshot.sh
+./films/bloodshot.sh --still target/arc.png --at 38.8s
+./films/bloodshot.sh --preview
+./films/render.sh
+```
+
+The first build fetches a pinned Bloodshot revision into the ignored directory `build/bloodshot`. Its setup checks the hashes of the Blood 0.0.23 downloads. The build stages the existing [section equations](../src/joint.blood), [fixture histories](../src/springback.blood) and their shared constants and vector type in the Bloodshot workspace. Editing the original Blood sources changes the next film build. It leaves the Mac app and its compiler installation alone.
+
+`bloodshot.sh` runs the default frame check. Extra arguments go to the compiled film in the Bloodshot checkout. The preview has Bloodshot's own transport controls. The rendered video is clean. To make a single chapter, use an absolute path for the MP4 or a path relative to the checkout.
+
+```sh
+./films/bloodshot.sh --fps 60 --shutter-samples 2 --from 28s --to 35s -o target/springback.mp4
+```
+
+`render.sh` writes eight 1080p60 shots with two shutter samples and concatenates them without re-encoding in `build/weld-film/Why-Welds-Bend.mp4`. Each shot runs in a separate process. It checks Mac memory pressure before starting each one. Retry an interrupted render in the same folder or pass a new folder as the first argument for another cut. For the smaller web copy, use the following command with a fresh destination.
+
+```sh
+ffmpeg -i build/weld-film/Why-Welds-Bend.mp4 -threads 4 -c:v libx264 -preset fast -crf 19 \
+  -force_key_frames 'expr:gte(t,n_forced*7)' -pix_fmt yuv420p -movflags +faststart -an web.mp4
+```
+
+## Reading the pictures
+
+| Start | Lesson | What drives the shot |
+|---|---|---|
+| 0 s | [Diffusion length](https://timcash.github.io/math-atlas/joints.html#lesson-337) | The fins sample a Gaussian temperature profile. Its variance grows as σ₀² + 2kt/(ρc). The bracket marks ±σ. Height encodes temperature rise. |
+| 7 s | [Thermal expansion](https://timcash.github.io/math-atlas/joints.html#lesson-277) | Free length change αLΔT in a 240 mm bar. Axial growth alone is shown at 60×. |
+| 14 s | [Signed bow](https://timcash.github.io/math-atlas/joints.html#lesson-333) | A uniform strip bends to first yield. End rise is κL²/8 for small slopes. |
+| 21 s | [First yield](https://timcash.github.io/math-atlas/joints.html#lesson-340) | As curvature doubles, the red outer regions cross the ideal 355 MPa yield limit. A white line locates the neutral axis. |
+| 28 s | [Springback](https://timcash.github.io/math-atlas/joints.html#lesson-343) | The grip moment is removed. The loaded and unloaded equilibria give 6.390 and 1.997 mm of rise. The separate red profile exaggerates height 4×. |
+| 35 s | [Line energy](https://timcash.github.io/math-atlas/joints.html#lesson-309) | The torch illustrates passage over a bonded butt joint at 225 J/mm. The number is the peak cell temperature at that instant in the modeled transverse slice. Sparks, seam texture and glow are illustrative. |
+| 42 s | [Plastic return](https://timcash.github.io/math-atlas/joints.html#lesson-322) | The central 24 mm of the section separates into 12 columns and 4 layers for inspection. Red encodes absolute plastic strain during cooling. Values are mirrored about the symmetric seam and packed at 12 bits per cell for display. |
+| 49 s | [Release history](https://timcash.github.io/math-atlas/joints.html#lesson-346) | The ideal grips open at 1,200 s. The steel rises 0.142 mm at its ends. The red profile magnifies that rise 180×. |
+
+The strip and bonded joint are separate experiments. The film interpolates grip motion between solved equilibria and compresses cooling time. It does not calculate the speed of release. The [benchmark notes](../FIXTURES.md) distinguish the closed-form beam check from the uncalibrated weld prediction. The model omits melting, clamp contact mechanics and buckling.

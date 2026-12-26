@@ -1,3 +1,4 @@
+import {chapters} from './film.js'
 const $ = id => document.getElementById(id)
 const {runs,slides,links} = await fetch('joints.json').then(r=>r.json())
 const player = $('movie')
@@ -134,6 +135,10 @@ function show(id,scroll=false) {
       $('tools').scrollIntoView()
     }))
   })
+  const clip=chapters.findIndex(([lesson])=>lesson===id+1)
+  if (clip>=0) $('cases').append(button('▶ Watch animation',()=>{
+    location.href='film.html#'+(clip+1)
+  }))
   if (links[3]?.includes(id)) $('cases').append(button('↗ Fixture tests',()=>{
     const fixture=({333:2,334:5,335:6,343:2,344:4,345:2,346:5})[id]||1
     location.href='fixtures.html#case-'+fixture

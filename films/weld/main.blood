@@ -1,0 +1,155 @@
+/// From heat diffusion to permanent weld distortion.
+namespace bloodshot.atlas_weld
+
+priv const SHOT:u64=7000000000
+priv fn heading(id:u64) -> str {
+    match id {
+        0=>"Heat diffusion"
+        1=>"Thermal expansion"
+        2=>"Curvature"
+        3=>"Yielding"
+        4=>"Springback"
+        5=>"Weld heating"
+        6=>"Plastic strain"
+        _=>"Residual bow"
+    }
+}
+priv struct Rig {
+    renderer:bloodshot.gpu.ShaderId
+    bend:Fixture
+    weld:Fixture
+    layers:Vec<f64>
+}
+priv fn step01(t:f32,a:f32,b:f32) -> f32 {
+    let x=std.num.clamp((t-a)/(b-a),0.0,1.0)
+    x*x*(3.0-2.0*x)
+}
+priv fn digits(n:f64) -> str {
+    let k=(n.abs()*1000.0+0.5).to_u64()
+    "${k/1000}.${(k/100)%10}${(k/10)%10}${k%10}"
+}
+priv fn mm(n:f64) -> str {"${digits(n)} mm"}
+priv fn tag(mut v:ui.View<bloodshot.PreviewMsg>,mut stage:bloodshot.Stage,key:str,s:str,x:f32,y:f32,alpha:f32) {
+    if alpha<0.01 {return}
+    let color=ui.Color.srgb(228u8,228u8,228u8,alpha)
+    stage.type_line(mut v,key,s,x,y,bloodshot.TypeStyle.new(14.0,ui.FACE_MEDIUM,color))
+}
+impl bloodshot.Painter for Rig {
+    fn draw(r:Rig,sample:bloodshot.Sample,mut stage:bloodshot.Stage,mut v:ui.View<bloodshot.PreviewMsg>) {
+        let id=std.num.min(7u64,sample.t_ns/SHOT)
+        let t=bloodshot.ramp(sample.t_ns,id*SHOT,SHOT)
+        let u=step01(t,0.04,0.86)
+        let p=bloodshot.gpu.CustomParams.zero().vec4(0,id.to_f32(),t,u,0.0)
+        let value=""
+        let desc=""
+        let left=120.0f32
+        let x=675.0f32
+        let y=459.0f32
+        if id==0 {
+            let width=std.f64.sqrt(64.0+2.0*JOINT_K/HEAT_CAP*64.0*u.to_f64())
+            p.p[3]=width.to_f32()
+            x=432.0
+            y=424.0
+            value="2σ = ${(width*2.0+0.5).to_u64()} mm"
+            desc=""
+        } else if id==1 {
+            let heat=300.0*u.to_f64()
+            let stretch=JOINT_LEN*JOINT_ALPHA*heat
+            p.p[3]=stretch.to_f32()
+            value="ΔL = ${mm(stretch)}   ·   60×"
+            desc="ΔT = ${(heat+0.5).to_u64()} °C"
+            y=391.0
+        } else if id<=4 {
+            let opening=if id==4 {step01(t,0.26,0.58)} else {0.0}
+            let load=if id==2 {0.5*u} else if id==3 {0.5+0.5*u} else {1.0}
+            let held=reading(r.bend,2,159)
+            let free=reading(r.bend,2,160)
+            let bow_now=held.offset*load.to_f64()+(free.offset-held.offset)*opening.to_f64()
+            p.p[3]=bow_now.to_f32()
+            p.p[4]=load*2.0
+            p.p[5]=opening
+            value="b = ${mm(bow_now)}   ·   4×"
+            desc=if id==2 {"b = κL² / 8"} else if id==3 {"Yield   ${JOINT_FY.to_u64()} MPa"} else {"κᵣ = κ − M / EI"}
+        } else {
+            let instant=if id==5 {60.0*step01(t,0.08,0.92)} else if id==6 {80.0+60.0*step01(t,0.08,0.92)} else {140.0}
+            let n=instant.to_u64()
+            let a=reading(r.weld,2,n)
+            let b=reading(r.weld,2,n+1)
+            let temp=a.hot+(b.hot-a.hot)*(instant.to_f64()-n.to_f64())
+            let lift=if id==7 {step01(t,0.40,0.62)} else {0.0}
+            let retained=reading(r.weld,2,160).offset
+            p.p[3]=retained.to_f32()*lift
+            p.p[4]=temp.to_f32()
+            p.p[5]=lift
+            if id==5 {
+                value="${(temp+0.5).to_u64()} °C"
+                desc="225 J/mm"
+                left=75.0
+                y=474.0
+                x=457.0
+            } else if id==6 {
+                // Two unsigned 12-bit magnitudes per lossless float integer.
+                let base=(n-80)*24
+                let peak=0.0f64
+                for k:u64 in 0..24 {
+                    let v0=r.layers[base+k]
+                    let strain=v0+(r.layers[base+k+24]-v0)*(instant.to_f64()-n.to_f64())
+                    peak=std.num.max(peak,strain)
+                    let code=(std.num.min(1.0,strain/0.005)*4095.0+0.5).to_u64()
+                    if k%2==0 {p.p[4+k/2]=code.to_f32()}
+                    else {p.p[4+k/2]+=4096.0*code.to_f32()}
+                }
+                value="max |εₚ|   ${digits(peak*100.0)} %"
+                desc="${(temp+0.5).to_u64()} °C"
+                x=700.0
+            } else {
+                value="b = ${mm(retained*lift.to_f64())}   ·   180×"
+                desc="b = κL² / 8"
+            }
+        }
+        let root=v.style(ui.Style {})
+        v.stack("scene",ui.Box {style:root,w:.Fill,h:.Fill}) {mut v =>
+            stage.full_frame(r.renderer.stamp(p),bloodshot.secs(sample.t_ns))
+            stage.set_cinema_grade(bloodshot.gpu.CinemaGrade {bloom_threshold:1.5,bloom_intensity:0.05,bloom_radius_px:16.0})
+            let fade=(if id==0 {1.0} else {step01(t,0.0,0.07)})*(1.0-step01(t,0.92,1.0))
+            let style=bloodshot.TypeStyle.new(35.0,ui.FACE_SEMIBOLD,ui.Color.srgb(248u8,248u8,248u8,fade)).tracking(-0.032)
+            stage.type_line(mut v,"title",heading(id),39.0,28.0,style)
+            tag(mut v,mut stage,"value",value,x,y,fade)
+            if !desc.is_empty() {tag(mut v,mut stage,"formula",desc,left,y,fade)}
+        }
+    }
+}
+priv fn sequence() -> bloodshot.Scene<Rig> fails {bloodshot.Error} {
+    let shaders=bloodshot.gpu.ShaderTable {}
+    let renderer=shaders.add(bloodshot.gpu.CustomShaderSpec {id:0u32,name:"Atlas steel",entry:"atlas_steel",msl:PLATE})?
+    let seq=bloodshot.Seq.new()
+    let cuts:Vec<u64>=[]
+    for i:u64 in 0..8 {
+        seq.seek(i*SHOT)
+        let _=seq.beat(heading(i))
+        if i>0 {cuts.push(i*SHOT)}
+    }
+    seq.seek(8*SHOT)
+    // Store the central 24 mm of the section through cooling. The other
+    // half mirrors these six fibers across the seam in each of four layers.
+    let layers:Vec<f64>=[]
+    let j=fixture_joint(1,2)
+    for i:u64 in 80..142 {
+        joint_to(mut j,fixture_tick(i))
+        for z:u64 in 0..4 {
+            for k:u64 in 0..6 {layers.push(j.fibers[z*60+30+k].plastic.abs())}
+        }
+    }
+    let rig=Rig {renderer,bend:fixture_run(0),weld:fixture_run(1),layers:move layers}
+    if !j.ok || !rig.bend.ok || !rig.weld.ok {fail bloodshot.err(bloodshot.ErrorKind.Host,"Fixture failed equilibrium")}
+    bloodshot.Scene<Rig> {
+        title:"Why welds bend",duration_ns:8*SHOT,rig:move rig,shaders:move shaders,cuts:move cuts
+        tl:seq.compile_timeline()?,audio:[],spec:bloodshot.CanvasSpec {fps:bloodshot.Fps(30u32),..bloodshot.CanvasSpec.hd1080p60()}
+    }
+}
+pub fn main() -> u8 {
+    provide {bloodshot.FilmHost} {
+        try {bloodshot.run_cli(sequence()?)}
+        catch {e=>{std.sys.Stdio.eprintln(e.detail);1u8}}
+    }
+}

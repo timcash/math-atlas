@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#000000">
+<title>Why welds bend · Math Atlas</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<style>
+*{box-sizing:border-box}
+body{background:#000;color:#eee;margin:0;font:16px/1.55 system-ui,sans-serif;color-scheme:dark}
+video{display:block;width:100%;height:100vh;height:100dvh;object-fit:contain;cursor:pointer}
+main{width:min(92%,960px);margin:0 auto;padding:36px 0 60px}
+nav,header,footer{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+a,button{color:inherit;text-underline-offset:5px;text-decoration-color:#777}
+button{padding:0;border:0;background:none;font:inherit;cursor:pointer;text-align:left}
+button:hover,a:hover,time{color:#ff475b}
+time,nav,footer{font:13px/1.4 ui-monospace,monospace}
+time{margin-right:18px}
+h1{font-size:clamp(30px,5vw,48px);letter-spacing:-.04em;font-weight:500;margin:.4em 0}
+ol{list-style:none;padding:0;margin:32px 0}
+li{display:grid;grid-template-columns:1fr 1.6fr auto;align-items:baseline;gap:20px;padding:19px 0;border-top:1px solid #333}
+li a{font-size:14px}
+p{color:#bbb;max-width:76ch;margin:0}
+footer{border-top:1px solid #333;margin-top:28px;padding-top:20px}
+@media(max-width:700px){li{grid-template-columns:1fr auto;gap:12px}li p{grid-row:2;grid-column:span 2;font-size:15px}}
+</style>
+</head>
+<body>
+<video src="why-welds-bend.mp4" playsinline muted loop controls preload="auto" aria-label="Why welds bend. Click to pause. Press F for fullscreen. Scroll down for chapters and math lessons."></video>
+<main>
+<nav><a href="index.html">← Math Atlas</a><a href="fixtures.html#case-2">Try the fixture →</a></nav>
+<header><h1>Why welds bend</h1><button id="fullscreen">Fullscreen ↗</button></header>
+<p>Click the picture or press Space to pause. Use the arrow keys to change chapters and F for fullscreen.</p>
+<ol></ol>
+<p>The steel strip and the bonded plates are drawn to scale. The separate red profiles magnify height 4× for bending and 180× for the weld. The grips impose ideal end rotations. These are model predictions for heated steel, without melting or physical calibration.</p>
+<footer><a href="why-welds-bend.mp4">Open MP4</a><a href="https://github.com/timcash/math-atlas/blob/main/films/README.md">Bloodshot source ↗</a></footer>
+</main>
+<script type="module">
+import {chapters} from './film.js'
+const movie=document.querySelector('video')
+movie.controls=false
+function show(i,play=true){
+  const chapter=(i+chapters.length)%chapters.length
+  history.replaceState(null,'','#'+(chapter+1))
+  movie.currentTime=chapter*7+(play?0:.7)
+  if(play) movie.play().catch(()=>{movie.controls=true})
+}
+function fullscreen(){
+  if(document.fullscreenElement) document.exitFullscreen()
+  else if(movie.requestFullscreen) movie.requestFullscreen().catch(()=>{movie.controls=true})
+  else movie.webkitEnterFullscreen?.()
+}
+function toggle(){ if(movie.paused) movie.play(); else movie.pause() }
+movie.onclick=toggle
+document.getElementById('fullscreen').onclick=()=>{movie.scrollIntoView();fullscreen()}
+document.addEventListener('keydown',e=>{
+  if(e.target.closest('a,button')||e.altKey||e.metaKey||e.ctrlKey)return
+  if(e.code==='Space'){e.preventDefault();toggle()}
+  if(e.key.toLowerCase()==='f') fullscreen()
+  if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
+    e.preventDefault()
+    show(Math.floor(movie.currentTime/7)+(e.key==='ArrowLeft'?-1:1))
+  }
+})
+chapters.forEach(([lesson,name,text],i)=>{
+  const li=document.createElement('li')
+  const btn=document.createElement('button')
+  const stamp=document.createElement('time')
+  stamp.textContent='0:'+String(7*i).padStart(2,'0')
+  btn.append(stamp,name)
+  btn.onclick=()=>{btn.blur();movie.scrollIntoView();show(i)}
+  const p=document.createElement('p')
+  p.textContent=text
+  const link=document.createElement('a')
+  link.href='joints.html#lesson-'+lesson
+  link.textContent='Math →'
+  link.setAttribute('aria-label',name+' lesson')
+  li.append(btn,p,link)
+  document.querySelector('ol').append(li)
+})
+if(!movie.readyState) await new Promise(resolve=>movie.addEventListener('loadedmetadata',resolve,{once:true}))
+show(Number(location.hash.match(/^#([1-8])$/)?.[1]||1)-1,!matchMedia('(prefers-reduced-motion: reduce)').matches)
+</script>
+</body>
+</html>

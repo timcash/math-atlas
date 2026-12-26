@@ -4,6 +4,10 @@
 
 A local Apple silicon app for exploring a directed graph of mathematical concepts. The lessons, physics, training and UI are written in Blood. A native Objective-C bridge handles the acceleration lab. The Blood UI package provides native macOS windowing, type and Metal rendering. The signed app bundle runs offline on this Mac without a compiler, browser, web server or WebAssembly runtime.
 
+## Why welds bend
+
+[Watch the fullscreen film](https://timcash.github.io/math-atlas/film.html). Eight seven-second chapters connect diffusion, thermal expansion, curvature, yielding and springback to a heated joint. Scroll below the picture to open each lesson. The [Bloodshot build](films/README.md) compiles the same Blood solver as the Mac lab and renders a separate film with Metal.
+
 ## What happens when the grips open?
 
 Press **F** for [six fixture tests](https://timcash.github.io/math-atlas/fixtures.html). Choose **1–6** to compare strips, top and bottom heat, symmetric heating, a lap joint or a T-joint. **Space** pauses. **← / →** step between adjacent samples. **I** opens the linked math slides and **R** restarts. The [fixture notes](FIXTURES.md) distinguish closed-form springback and symmetry checks from uncalibrated welding predictions.
