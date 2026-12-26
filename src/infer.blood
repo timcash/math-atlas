@@ -135,3 +135,63 @@ pub fn main() -> u8 {
         0u8
     }
 }
+
+// One inference makes sixteen 32×32 preview masks in the existing 128²
+// input. The network is pointwise, so no information crosses tile edges.
+pub fn preview(path:str,policy:i64) -> Vec<f32> needs {ML,atlas.movie.Mac,std.sys.Stdio,std.sys.Clock} {
+    let pool=atlas.movie.Mac.push()
+    defer atlas.movie.Mac.pop(pool)
+    let name=ML.text(ML.alloc(ML.string()),path,path.len(),4)
+    defer ML.release(name)
+    let config=ML.init(ML.alloc(ML.config()))
+    defer ML.release(config)
+    ML.units(config,policy)
+    let model=ML.open(ML.model(),ML.path(ML.url(),name),config,0)
+    if model.raw==0 {return []}
+    let shape=ML.dims(ML.list())
+    for n in [1i64,4,128,128] {ML.add(shape,ML.num(ML.number(),n))}
+    let tensor=ML.tensor(ML.alloc(ML.array()),shape,65568,0)
+    defer ML.release(tensor)
+    if !dense(tensor,4) || ML.data(tensor)==0 {return []}
+    let dict=ML.entry(ML.dict(),ML.wrap(ML.feature(),tensor),ML.key(ML.string(),c"geometry"))
+    let provider=ML.input(ML.alloc(ML.provider()),dict,0)
+    defer ML.release(provider)
+    if provider.raw==0 {return []}
+    let key=ML.key(ML.string(),c"mask")
+    let planes=Vec.filled<f32>(65536,0.0)
+    let pred=Vec.filled<f32>(16384,0.0)
+    let start=std.sys.Clock.now()
+    for t:u64 in 0..16 {
+        let theta=1.25*t.to_f32()/15.0
+        let (s,c)=std.f32.sin_cos(theta)
+        let (sn,cs)=std.f32.sin_cos(theta-1.25/15.0)
+        for i:u64 in 0..1024 {
+            let x=((i%32).to_f32()+0.5)/16.0
+            let y=((i/32).to_f32()+0.5)/32.0
+            let input=atlas.learn.features(x,y,atlas.learn.inside(x,y,sn,cs),s,c)
+            for j:u64 in 0..4 {planes[j*16384+t*1024+i]=input[j]}
+        }
+    }
+    let _=ML.write(ML.data(tensor),planes,65536*4)
+    let begin=std.sys.Clock.now()
+    let output=ML.predict(model,provider,0)
+    if output.raw==0 {return []}
+    let matrix=ML.result(ML.get(output,key))
+    if !dense(matrix,1) || ML.data(matrix)==0 {return []}
+    let _=ML.read(mut pred,ML.data(matrix),16384*4)
+    let end=std.sys.Clock.now()
+    let hit=0u64
+    let total=0u64
+    for t:u64 in 0..16 {
+        let (sn,cs)=std.f32.sin_cos(1.25*t.to_f32()/15.0)
+        for i:u64 in 0..1024 {
+            let truth=atlas.learn.inside(((i%32).to_f32()+0.5)/16.0,((i/32).to_f32()+0.5)/32.0,sn,cs)
+            let estimate=pred[t*1024+i]>=0.5
+            if truth && estimate {hit+=1}
+            if truth || estimate {total+=1}
+        }
+    }
+    std.sys.Stdio.eprintln("16 wedge previews / policy $policy / input ${(begin-start)/1000} µs / predict + read ${(end-begin)/1000} µs / IoU $hit/$total")
+    if total==0 || hit*100<total*90 {return []}
+    move pred
+}

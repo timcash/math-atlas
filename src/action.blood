@@ -2,14 +2,6 @@ namespace atlas
 
 // A planar, single-key teaching model in metres, kg and seconds.
 // Generalized coordinates are the two hinge angles and one string mode.
-// I is e1 e2. R = cos(theta/2) - I sin(theta/2). This expands R v reverse(R).
-@derive(Copy) pub struct Arm {x:f64,y:f64}
-pub fn turn(x:f64,y:f64,angle:f64) -> Arm {
-    let (s,c)=std.f64.sin_cos(0.5*angle)
-    Arm {x:(c*c-s*s)*x-2.0*c*s*y,y:2.0*c*s*x+(c*c-s*s)*y}
-}
-pub fn wedge(r:Arm,f:Arm) -> f64 {r.x*f.y-r.y*f.x}
-
 pub struct Action {
     tick:u64=0
     force:f64=2.6

@@ -1,0 +1,213 @@
+namespace atlas
+
+// I is e1 e2. R = cos(theta/2) - I sin(theta/2). This expands R v reverse(R).
+@derive(Copy) pub struct Arm {x:f64,y:f64}
+pub fn turn(x:f64,y:f64,angle:f64) -> Arm {
+    let (s,c)=std.f64.sin_cos(0.5*angle)
+    Arm {x:(c*c-s*s)*x-2.0*c*s*y,y:2.0*c*s*x+(c*c-s*s)*y}
+}
+pub fn wedge(r:Arm,f:Arm) -> f64 {r.x*f.y-r.y*f.x}
+
+// Right-handed plane. Length in m, time in s, mass in kg.
+// The orientation is the even multivector c - s I. Composition is the
+// geometric product of two rotors. Spin is positive counterclockwise.
+@derive(Copy) pub struct Rotor {c:f64=1.0,s:f64=0.0}
+pub fn rotate_by(q:Rotor,v:Arm) -> Arm {
+    let a=q.c*q.c-q.s*q.s
+    let b=2.0*q.s*q.c
+    Arm {x:a*v.x-b*v.y,y:b*v.x+a*v.y}
+}
+pub fn compose(q:Rotor,t:f64) -> Rotor {
+    let (s,c)=std.f64.sin_cos(0.5*t)
+    let x=q.c*c-q.s*s
+    let y=q.s*c+q.c*s
+    let norm=std.f64.sqrt(x*x+y*y)
+    Rotor {c:x/norm,s:y/norm}
+}
+pub fn xy(x:f64,y:f64) -> Arm {Arm {x,y}}
+pub fn plus(a:Arm,b:Arm) -> Arm {xy(a.x+b.x,a.y+b.y)}
+pub fn minus(a:Arm,b:Arm) -> Arm {xy(a.x-b.x,a.y-b.y)}
+pub fn mul2(a:Arm,t:f64) -> Arm {xy(a.x*t,a.y*t)}
+pub fn inner2(a:Arm,b:Arm) -> f64 {a.x*b.x+a.y*b.y}
+pub fn length2(a:Arm) -> f64 {std.f64.sqrt(inner2(a,a))}
+pub fn perp(a:Arm) -> Arm {xy(-a.y,a.x)}
+
+pub struct Body {
+    p:Arm
+    vel:Arm=Arm {x:0.0,y:0.0}
+    rot:Rotor=Rotor {}
+    spin:f64=0.0
+    im:f64=0.0
+    ii:f64=0.0
+}
+// Attach any number of circular contact shapes in body space.
+@derive(Copy) pub struct Circle {
+    id:u64
+    offset:Arm=Arm {x:0.0,y:0.0}
+    radius:f64
+    bounce:f64=1.0
+    friction:f64=0.0
+}
+// A zero stiffness denotes a rigid centre-to-centre distance constraint.
+@derive(Copy) pub struct Link {
+    a:u64,b:u64,rest:f64
+    stiffness:f64=0.0
+    damping:f64=0.0
+}
+pub struct World {
+    bodies:Vec<Body>=[]
+    circles:Vec<Circle>=[]
+    links:Vec<Link>=[]
+    gravity:Arm=Arm {x:0.0,y:0.0}
+    ticks:u64=0
+    impacts:u64=0
+    last_j:f64=0.0
+    last_n:Arm=Arm {x:0.0,y:0.0}
+    contact:Arm=Arm {x:0.0,y:0.0}
+}
+pub const HZ:u64=480
+pub fn add_body(mut w:World,b:Body) -> u64 {
+    let id=w.bodies.len()
+    w.bodies.push(b.clone())
+    id
+}
+pub fn puck(mut w:World,p:Arm,mass:f64,r:f64) -> u64 {
+    assert mass>0.0 && r>0.0
+    let id=add_body(mut w,Body {p,im:1.0/mass,ii:2.0/(mass*r*r)})
+    w.circles.push(Circle {id,radius:r})
+    id
+}
+// An impulse j delivered at a world-space displacement r from the centre.
+pub fn kick(mut b:Body,r:Arm,j:Arm) {
+    b.vel=plus(b.vel,mul2(j,b.im))
+    b.spin+=wedge(r,j)*b.ii
+}
+pub fn point_speed(b:Body,r:Arm) -> Arm {plus(b.vel,mul2(perp(r),b.spin))}
+pub fn kinetic(b:Body) -> f64 {
+    let tr=if b.im>0.0 {inner2(b.vel,b.vel)/b.im} else {0.0}
+    let rot=if b.ii>0.0 {b.spin*b.spin/b.ii} else {0.0}
+    0.5*(tr+rot)
+}
+priv fn inverse_at(b:Body,r:Arm,n:Arm) -> f64 {
+    let d=wedge(r,n)
+    b.im+d*d*b.ii
+}
+priv fn collide(mut w:World,ca:Circle,cb:Circle) {
+    if ca.id==cb.id {return}
+    let a=w.bodies[ca.id].clone()
+    let b=w.bodies[cb.id].clone()
+    let pa=plus(a.p,rotate_by(a.rot,ca.offset))
+    let pb=plus(b.p,rotate_by(b.rot,cb.offset))
+    let d=minus(pb,pa)
+    let rr=ca.radius+cb.radius
+    if inner2(d,d)>rr*rr {return}
+    let l=length2(d)
+    let n=if l>1e-12 {mul2(d,1.0/l)} else {xy(1.0,0.0)}
+    let hit=plus(pa,mul2(n,ca.radius-0.5*(rr-l)))
+    let ra=minus(hit,a.p)
+    let rb=minus(hit,b.p)
+    let denom=inverse_at(a,ra,n)+inverse_at(b,rb,n)
+    if denom<1e-12 {return}
+    let v=inner2(minus(point_speed(b,rb),point_speed(a,ra)),n)
+    if v<0.0 {
+        let j= -(1.0+std.num.min(ca.bounce,cb.bounce))*v/denom
+        kick(mut a,ra,mul2(n,-j))
+        kick(mut b,rb,mul2(n,j))
+        let mu=std.f64.sqrt(ca.friction*cb.friction)
+        if mu>0.0 {
+            let t=perp(n)
+            let speed=inner2(minus(point_speed(b,rb),point_speed(a,ra)),t)
+            let it=inverse_at(a,ra,t)+inverse_at(b,rb,t)
+            let jt=std.num.clamp(-speed/std.num.max(it,1e-12),-mu*j,mu*j)
+            kick(mut a,ra,mul2(t,-jt))
+            kick(mut b,rb,mul2(t,jt))
+        }
+        if j>0.00001 {
+            w.impacts+=1
+            w.last_j=j
+            w.last_n=n
+            w.contact=hit
+        }
+    }
+    let correction=0.85*std.num.max(0.0,rr-l-1e-8)/denom
+    a.p=minus(a.p,mul2(n,correction*a.im))
+    b.p=plus(b.p,mul2(n,correction*b.im))
+    a.rot=compose(a.rot,-correction*a.ii*wedge(ra,n))
+    b.rot=compose(b.rot,correction*b.ii*wedge(rb,n))
+    w.bodies[ca.id]=move a
+    w.bodies[cb.id]=move b
+}
+priv fn forces(mut w:World,h:f64) {
+    for i:u64 in 0..w.bodies.len() {
+        if w.bodies[i].im>0.0 {
+            w.bodies[i].vel=plus(w.bodies[i].vel,mul2(w.gravity,h))
+        }
+    }
+    for i:u64 in 0..w.links.len() {
+        let link=w.links[i]
+        if link.stiffness<=0.0 {continue}
+        let a=w.bodies[link.a].clone()
+        let b=w.bodies[link.b].clone()
+        let d=minus(b.p,a.p)
+        let len=length2(d)
+        if len<1e-12 {continue}
+        let n=mul2(d,1.0/len)
+        let f=link.stiffness*(len-link.rest)+link.damping*inner2(minus(b.vel,a.vel),n)
+        w.bodies[link.a].vel=plus(a.vel,mul2(n,h*a.im*f))
+        w.bodies[link.b].vel=minus(b.vel,mul2(n,h*b.im*f))
+    }
+}
+priv fn constrain(mut w:World,positions:bool) {
+    for i:u64 in 0..w.links.len() {
+        let link=w.links[i]
+        if link.stiffness>0.0 {continue}
+        let a=w.bodies[link.a].clone()
+        let b=w.bodies[link.b].clone()
+        let d=minus(b.p,a.p)
+        let len=length2(d)
+        let inv=a.im+b.im
+        if inv==0.0 || len<1e-12 {continue}
+        let n=mul2(d,1.0/len)
+        if positions {
+            // RATTLE position correction acts along the original rod.
+            // Include its impulse in velocity to avoid draining swing energy.
+            let dt=1.0/HZ.to_f64()
+            let old=minus(d,mul2(minus(b.vel,a.vel),dt))
+            let error=len*len-link.rest*link.rest
+            let dot=inner2(d,old)
+            let root=dot+std.f64.sqrt(std.num.max(0.0,dot*dot-inner2(old,old)*error))
+            let dp=if root>1e-12 {mul2(old,error/(root*inv))} else {mul2(n,(len-link.rest)/inv)}
+            w.bodies[link.a].vel=plus(a.vel,mul2(dp,a.im/dt))
+            w.bodies[link.b].vel=minus(b.vel,mul2(dp,b.im/dt))
+            w.bodies[link.a].p=plus(a.p,mul2(dp,a.im))
+            w.bodies[link.b].p=minus(b.p,mul2(dp,b.im))
+        } else {
+            let dv=mul2(n,inner2(minus(b.vel,a.vel),n)/inv)
+            w.bodies[link.a].vel=plus(a.vel,mul2(dv,a.im))
+            w.bodies[link.b].vel=minus(b.vel,mul2(dv,b.im))
+        }
+    }
+}
+// Symmetric force kicks around the drift. Project residual constraint
+// errors with bounded Gauss-Seidel iterations. No per-tick allocation.
+pub fn simulate(mut w:World) {
+    let dt=1.0/HZ.to_f64()
+    forces(mut w,dt*0.5)
+    for b in mut w.bodies {
+        b.p=plus(b.p,mul2(b.vel,dt))
+        if b.spin!=0.0 {b.rot=compose(b.rot,b.spin*dt)}
+    }
+    for _ in 0..4 {
+        constrain(mut w,true)
+        for i:u64 in 0..w.circles.len() {
+            for j:u64 in 0..i {
+                let ca=w.circles[j]
+                let cb=w.circles[i]
+                collide(mut w,ca,cb)
+            }
+        }
+    }
+    forces(mut w,dt*0.5)
+    for _ in 0..4 {constrain(mut w,false)}
+    w.ticks+=1
+}

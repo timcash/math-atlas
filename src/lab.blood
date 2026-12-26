@@ -1,0 +1,136 @@
+namespace atlas
+
+pub const LAB_FRAMES:u64=420
+pub struct Lab {
+    scene:u64=0
+    world:World=World {}
+    setting:f64=0.0
+    frame:u64=0
+}
+pub fn lab_title(i:u64) -> str {
+    match i {0=>"Turning an impulse",1=>"A glancing collision",2=>"Coupled pendulums",_=>"Newton’s cradle"}
+}
+pub fn lab_for(i:u64) -> u64 {
+    for j:u64 in 0..5 {if uses_topic(j,i) {return j}}
+    0
+}
+pub fn lab_default(i:u64) -> f64 {
+    match i {0=>0.85,1=>0.80,2=>0.50,_=>0.0}
+}
+pub fn parameter(scene:u64,u:f64) -> f64 {
+    match scene {
+        0=>(2.0*u-1.0)*1.6
+        1=>(2.0*u-1.0)*0.97
+        2=>3.0*u
+        _=>1.0+(u*2.0+0.5).to_u64().to_f64()
+    }
+}
+pub fn setting_text(i:u64,u:f64) -> str {
+    let value=parameter(i,u)
+    match i {
+        0=>"Lever arm   ${number(value)} m"
+        1=>"Offset   ${number(value)} m"
+        2=>"Spring   ${number(value)} N/m"
+        _=>"Balls released   ${value.to_u64()}"
+    }
+}
+pub fn time_span(i:u64) -> f64 {match i {0=>4.0,1=>3.0,2=>9.0,_=>4.0}}
+pub fn lab_setup(i:u64,u:f64) -> Lab {
+    let w=World {}
+    let value=parameter(i,u)
+    if i==0 {
+        // Symmetric dumbbell constrained to a fixed central bearing, I = 2.
+        let id=add_body(mut w,Body {p:xy(0.0,0.0),ii:0.5})
+        for sign in [-1.0f64,1.0] {
+            w.circles.push(Circle {id,radius:0.215,offset:xy(sign*1.6,0.0)})
+        }
+    } else if i==1 {
+        let id=puck(mut w,xy(-4.1,value),1.0,0.53)
+        w.bodies[id].vel=xy(2.0,0.0)
+        let _=puck(mut w,xy(0.0,0.0),1.0,0.53)
+    } else {
+        w.gravity=xy(0.0,-9.81)
+        let pair=i==2
+        let count:u64=if pair {2} else {5}
+        let r=if pair {0.315} else {0.43}
+        for j:u64 in 0..count {
+            let x=if pair {4.0*j.to_f64()-2.0} else {(j.to_f64()-2.0)*0.861}
+            let anchor=xy(x,1.47)
+            let fixed=add_body(mut w,Body {p:anchor})
+            let theta=if pair && j==0 {-0.56} else if !pair && j<value.to_u64() {-0.75} else {0.0}
+            let bob=puck(mut w,plus(anchor,turn(0.0,-2.55,theta)),1.0,r)
+            w.links.push(Link {a:fixed,b:bob,rest:2.55})
+        }
+        if pair && value>0.0 {
+            w.links.push(Link {a:1,b:3,rest:4.0,stiffness:value})
+        }
+    }
+    Lab {scene:i,setting:u,world:move w}
+}
+pub fn lab_seek(mut lab:Lab,frame:u64) {
+    let end=std.num.min(frame,LAB_FRAMES)
+    lab_sample(mut lab,end.to_f64()/LAB_FRAMES.to_f64())
+}
+pub fn lab_sample(mut lab:Lab,phase:f64) {
+    let u=std.num.clamp(phase,0.0,1.0)
+    let ticks=(time_span(lab.scene)*u*HZ.to_f64()+0.5).to_u64()
+    if ticks<lab.world.ticks {
+        let fresh=lab_setup(lab.scene,lab.setting)
+        lab=move fresh
+    }
+    while lab.world.ticks<ticks {
+        if lab.scene==0 && lab.world.ticks==HZ/2 {
+            let r=xy(parameter(0,lab.setting),0.0)
+            kick(mut lab.world.bodies[0],r,xy(0.0,3.0))
+        }
+        simulate(mut lab.world)
+    }
+    lab.frame=(u*LAB_FRAMES.to_f64()+0.5).to_u64()
+}
+
+pub fn lab_open(mut s:State,i:u64) {
+    s.flight=0
+    s.lab=lab_setup(i,lab_default(i))
+    s.in_lab=true
+    s.piano=false
+    s.playing=false
+    s.running=true
+    s.drag=0
+}
+pub fn tune(mut l:Lab,u:f64) {
+    let frame=l.frame
+    let value=std.num.clamp(u,0.0,1.0)
+    let t=if l.scene==3 {(parameter(3,value)-1.0)*0.5} else if (value-0.5).abs()<0.014 {0.5} else {value}
+    if t==l.setting {return}
+    l=lab_setup(l.scene,t)
+    lab_seek(mut l,frame)
+}
+pub fn lab_touch(mut s:State,kind:u64,x:f32,y:f32,w:f32,h:f32) {
+    let k=std.num.min(w/1280.0,h/720.0)
+    if k<=0.0 {return}
+    let a=(x-w*0.5)/k+640.0
+    let b=(y-h*0.5)/k+360.0
+    if kind==0 || kind==2 {s.drag=0; return}
+    if kind==1 {
+        if b<90.0 && a>=744.0 && a<1240.0 {
+            lab_open(mut s,((a-744.0)/124.0).to_u64())
+            return
+        }
+        if b>=570.0 && b<634.0 && a>905.0 {s.drag=4}
+        else if b>=634.0 && b<676.0 && a>=45.0 && a<1235.0 {s.drag=5; s.running=false}
+        else if b<570.0 && b>150.0 {
+            if s.lab.scene==0 && (a-640.0).abs()<172.0 && (b-360.0).abs()<120.0 {s.drag=6}
+            else if s.lab.scene==1 && a<550.0 {s.drag=7}
+            else {s.running= !s.running}
+        }
+    }
+    if kind==1 || kind==3 {
+        if s.drag==6 {tune(mut s.lab,0.5+(a-640.0).to_f64()/(2.0*1.6*94.0))}
+        if s.drag==7 {tune(mut s.lab,0.5+(360.0-b).to_f64()/(2.0*0.97*61.0))}
+        if s.drag==4 {tune(mut s.lab,((a-939.0)/286.0).to_f64())}
+        if s.drag==5 {
+            let u=std.num.clamp((a-55.0)/1170.0,0.0,1.0)
+            lab_seek(mut s.lab,(u*420.0+0.5).to_u64())
+        }
+    }
+}

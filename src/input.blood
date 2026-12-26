@@ -31,10 +31,33 @@ pub fn seek(mut s:State,x:f32,w:f32) {
 }
 pub fn touch(mut s:State,kind:u64,x:f32,y:f32,w:f32,h:f32,dy:f32) {
     let p=lens(s,w,h)
+    if s.flight>0 {
+        if kind==1 && s.flight>=48 && s.flight<70 {
+            let k=std.num.min(w/1280.0,h/720.0)
+            let u=(x-w*0.5)/k+640.0
+            let b=(y-h*0.5)/k+360.0
+            if u>=90.0 && u<440.0 && b>=180.0 && b<600.0 {
+                prerequisite(mut s,((b-180.0)/105.0).to_u64())
+            }
+        }
+        return
+    }
+    if (s.in_lab || s.piano) && kind==1 {
+        let k=std.num.min(w/1280.0,h/720.0)
+        let u=(x-w*0.5)/k+640.0
+        let b=(y-h*0.5)/k+360.0
+        if u>=328.0 && u<944.0 && b>=131.0 && b<157.0 {
+            prerequisite(mut s,((u-328.0)/154.0).to_u64())
+            return
+        }
+    }
+    if s.in_lab {lab_touch(mut s,kind,x,y,w,h);return}
     if s.piano {if kind==1 {strike(mut s)}; return}
     let planar=s.mode==0 || s.mode==4
     if kind==4 {
         if s.detail {
+            let scene=lab_for(s.focus)
+            if dy< -1.0 && uses_topic(scene,s.focus) {start_route(mut s,scene);return}
             if dy>0.0 {s.detail=false; s.playing=false}
         } else {
             zoom(mut s,p,x,y,std.f32.exp(std.num.clamp(-dy*0.004,-0.62,0.62)))
@@ -46,6 +69,20 @@ pub fn touch(mut s:State,kind:u64,x:f32,y:f32,w:f32,h:f32,dy:f32) {
         s.y=y
         s.moved=false
         s.drag=0
+        if y>=h-104.0 && y<h-69.0 {
+            from_topic(mut s,x,w)
+            if s.flight>0 {
+        if kind==1 && s.flight>=48 && s.flight<70 {
+            let k=std.num.min(w/1280.0,h/720.0)
+            let u=(x-w*0.5)/k+640.0
+            let b=(y-h*0.5)/k+360.0
+            if u>=90.0 && u<440.0 && b>=180.0 && b<600.0 {
+                prerequisite(mut s,((b-180.0)/105.0).to_u64())
+            }
+        }
+        return
+    }
+        }
         if y>=h-63.0 {
             if x<62.0 {s.focus=(s.focus+249)%N}
             else if x<101.0 {s.playing= !s.playing; return}
@@ -55,13 +92,19 @@ pub fn touch(mut s:State,kind:u64,x:f32,y:f32,w:f32,h:f32,dy:f32) {
             s.tick=0
             return
         }
+        if (!s.detail && x>w-464.0 && x<=w-353.0 && y>=65.0 && y<105.0) ||
+            (s.detail && x>w-160.0 && y>=65.0 && y<105.0) {
+            let scene=lab_for(s.focus)
+            start_route(mut s,scene)
+            return
+        }
         if y<65.0 && x>bar_start(w)-12.0 {
             if s.detail {s.detail=false; return}
             layout(mut s,std.num.min(4,((x+12.0-bar_start(w))/80.0).to_u64()))
             return
         }
         if !s.detail && x<360.0 && y<126.0 {s.detail=true; s.tick=0; return}
-        if !s.detail && x>w-353.0 && x<=w-258.0 && y<105.0 {s.piano=true;strike(mut s);return}
+        if !s.detail && x>w-353.0 && x<=w-258.0 && y<105.0 {start_route(mut s,4);return}
         if !s.detail && x>w-258.0 && x<=w-146.0 && y<105.0 {s.system=true; s.playing=false;return}
         if !s.detail && x>w-146.0 && y<105.0 {
             if x>w-62.0 { zoom(mut s,p,w*0.5,h*0.5,1.38) }

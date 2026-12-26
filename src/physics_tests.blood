@@ -1,0 +1,128 @@
+namespace atlas
+
+priv fn close2(a:f64,b:f64,tol:f64) -> bool {(a-b).abs()<tol}
+
+test "an offset impulse updates linear and angular momentum independently" {
+    let b=Body {p:xy(0.0,0.0),im:0.5,ii:0.25}
+    kick(mut b,xy(-2.0,0.0),xy(0.0,4.0))
+    assert b.vel.y==2.0 && b.spin== -2.0
+    kick(mut b,xy(2.0,0.0),xy(0.0,4.0))
+    assert b.vel.y==4.0 && b.spin==0.0
+    let q=Rotor {}
+    for _ in 0..12000 {q=compose(q,TAU/16000.0)}
+    let v=rotate_by(q,xy(2.0,0.0))
+    assert close2(v.y,-2.0,1e-9) && v.x.abs()<1e-9
+}
+test "oblique elastic contact conserves energy and both momentum components" {
+    for u in [0.0f64,0.5,0.81,1.0] {
+        let l=lab_setup(1,u)
+        lab_seek(mut l,420)
+        let a=l.world.bodies[0]
+        let b=l.world.bodies[1]
+        assert l.world.impacts==1
+        assert close2(a.vel.x+b.vel.x,2.0,1e-9)
+        assert close2(a.vel.y+b.vel.y,0.0,1e-9)
+        assert close2(kinetic(a)+kinetic(b),2.0,1e-9)
+        assert inner2(a.vel,b.vel).abs()<1e-9
+    }
+}
+test "friction causes spin and an inelastic impact dissipates energy" {
+    let l=lab_setup(1,0.8)
+    for c in mut l.world.circles {c.friction=0.4; c.bounce=0.4}
+    lab_seek(mut l,420)
+    assert l.world.bodies[0].spin.abs()>0.01
+    assert kinetic(l.world.bodies[0])+kinetic(l.world.bodies[1])<2.0
+}
+test "a circle on a fixed bearing receives angular impulse from a free body" {
+    let w=World {}
+    let hub=add_body(mut w,Body {p:xy(0.0,0.0),ii:1.0})
+    w.circles.push(Circle {id:hub,radius:0.3,offset:xy(0.0,1.0)})
+    let ball=puck(mut w,xy(-1.0,1.0),1.0,0.3)
+    w.bodies[ball].vel=xy(1.0,0.0)
+    for _ in 0..240 {simulate(mut w)}
+    assert w.bodies[hub].spin< -0.99 && w.bodies[hub].p.x==0.0
+    assert w.bodies[ball].vel.x.abs()<1e-6
+}
+priv fn pendulum_energy(w:World) -> f64 {
+    let total=0.0f64
+    for link in w.links {
+        let a=w.bodies[link.a]
+        let b=w.bodies[link.b]
+        if link.stiffness==0.0 {
+            total+=kinetic(b)+9.81*(b.p.y-a.p.y+link.rest)
+        } else {
+            let dx=length2(minus(b.p,a.p))-link.rest
+            total+=0.5*link.stiffness*dx*dx
+        }
+    }
+    total
+}
+test "the spring transfers energy while rods hold length" {
+    let l=lab_setup(2,0.49)
+    let e=pendulum_energy(l.world)
+    lab_seek(mut l,180)
+    assert kinetic(l.world.bodies[3])>0.2
+    lab_seek(mut l,420)
+    assert (pendulum_energy(l.world)/e-1.0).abs()<0.001
+    assert close2(length2(minus(l.world.bodies[0].p,l.world.bodies[1].p)),2.55,1e-8)
+    let uncoupled=lab_setup(2,0.0)
+    lab_seek(mut uncoupled,420)
+    assert kinetic(uncoupled.world.bodies[3])<1e-12
+}
+test "cradle transmits one, two or three moving balls and can rewind" {
+    for u in [0.0f64,0.5,1.0] {
+        let l=lab_setup(3,u)
+        let e=pendulum_energy(l.world)
+        lab_seek(mut l,166)
+        let y=l.world.bodies[9].p.y
+        assert y> -0.9
+        let moving=0u64
+        for i in 0..5 {
+            if l.world.bodies[2*i+1].p.y> -0.9 {moving+=1}
+        }
+        assert moving==parameter(3,u).to_u64()
+        lab_seek(mut l,420)
+        assert (pendulum_energy(l.world)/e-1.0).abs()<0.01
+        lab_seek(mut l,166)
+        assert l.world.bodies[9].p.y==y
+    }
+}
+
+test "all twenty simulation edges navigate both ways through live input" {
+    let s=State {d:dataset(),topics:course()}
+    for i:u64 in 0..5 {
+        let ids=requirements(i)
+        for j:u64 in 0..4 {
+            let id=ids[j]
+            assert id<N && !purpose(i,j).is_empty()
+            for prior in 0..j {assert ids[prior]!=id}
+            s.focus=id
+            let slot=0u64
+            for scene in 0..i {if uses_topic(scene,id) {slot+=1}}
+            let x=1280.0-245.0-100.0*(slot+1).to_f32()+10.0
+            touch(mut s,1,x,628.0,1280.0,720.0,0.0)
+            assert s.flight==1
+            assert (i==4 && s.piano) || (i<4 && s.in_lab && s.lab.scene==i)
+            s.flight=0
+            touch(mut s,1,341.0+j.to_f32()*154.0,143.0,1280.0,720.0,0.0)
+            assert s.detail && s.focus==id && !s.in_lab && !s.piano && !s.running
+        }
+    }
+}
+test "timeline seek and dragging a push through the pivot reverse spin" {
+    let s=State {d:dataset(),topics:course()}
+    lab_open(mut s,0)
+    touch(mut s,1,640.0,651.0,1280.0,720.0,0.0)
+    assert !s.running && s.lab.frame==210
+    let speed=s.lab.world.bodies[0].spin
+    assert speed>1.67
+    touch(mut s,1,640.0,360.0,1280.0,720.0,0.0)
+    assert s.lab.world.bodies[0].spin==0.0
+    touch(mut s,3,534.72,360.0,1280.0,720.0,0.0)
+    assert close2(s.lab.world.bodies[0].spin,-speed,0.00001)
+    assert s.lab.frame==210 && !s.running
+    lab_open(mut s,1)
+    touch(mut s,1,285.0,360.0,1280.0,720.0,0.0)
+    lab_seek(mut s.lab,400)
+    assert s.lab.world.bodies[0].vel.x.abs()<0.001
+}

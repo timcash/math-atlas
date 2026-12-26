@@ -1,0 +1,37 @@
+namespace atlas
+pub const REEL:u64=1030
+// The return path exactly retraces the camera, so the reel loops cleanly.
+pub fn reel_sample(mut f:Film,frame:u64) {
+    let u=f.phase
+    if frame==0 {
+        layout(mut f.state,1)
+        f.state.focus=246
+        f.state.lab=lab_setup(0,0.85)
+    }
+    let t=if u<0.40 {u/0.40} else if u<0.85 {1.0} else {(1.0-u)/0.15}
+    if t<0.60 {
+        let v=ease(t.to_f32(),0.0,0.58).to_f64()
+        f.state.d[1]= -1.1+2.3*v
+        f.state.d[2]=0.27-0.64*v
+        f.state.d[7]=0.48+0.49*v
+        step(mut f.state.d,0)
+    }
+    // Scrub the same motion with an equal and opposite moment arm.
+    if u>=0.40 && u<0.85 {
+        let phase=(u-0.40)/0.45
+        let value=0.85-0.70*ease(phase.to_f32(),0.42,0.63).to_f64()
+        if value!=f.state.lab.setting {f.state.lab=lab_setup(0,value)}
+        // Scrub back to the rest pose before returning to the map.
+        let end=1.0-ease(phase.to_f32(),0.86,1.0).to_f64()
+        lab_sample(mut f.state.lab,phase*end)
+    }
+}
+pub fn reel_view(f:Film,p:Lens,mut v:ui.View<Msg>) {
+    let u=f.phase
+    let t=if u<0.40 {u/0.40} else if u<0.85 {1.0} else {(1.0-u)/0.15}
+    if t>=1.0 {
+        lab_view(f.state,p,mut v)
+    } else {
+        flight_view(f.state,p,0,t.to_f32(),mut v)
+    }
+}

@@ -1,0 +1,215 @@
+namespace atlas
+
+// Each row adds one terminal vertex to the course DAG. These edges drive
+// both the incoming links on the lab and the outgoing links on lessons.
+pub fn requirements(scene:u64) -> [u64;4] {
+    match scene {
+        0=>[244,245,246,249]
+        1=>[62,69,73,242]
+        2=>[52,63,67,249]
+        3=>[64,73,215,249]
+        _=>[62,244,245,249]
+    }
+}
+pub fn purpose(i:u64,j:u64) -> str {
+    match i*4+j {
+        0=>"The lever and impulse span an area."
+        1=>"Its sign sets the direction of spin."
+        2=>"Multiply rotors to compose turns."
+        3=>"Rotate the arm at constant length."
+        4=>"Velocity has a speed and direction."
+        5=>"Split motion into two components."
+        6=>"Measure the closing speed."
+        7=>"Set the contact direction n."
+        8=>"Find the spring length."
+        9=>"Scale extension by stiffness."
+        10=>"Hold each rod at a fixed length."
+        11=>"Place the bob on its circular arc."
+        12=>"Add the momenta of all five balls."
+        13=>"Project velocity onto the impact line."
+        14=>"Set the initial release angle."
+        15=>"Rotate each rod about its hinge."
+        16=>"Draw the force at the key."
+        17=>"Turn a push into torque."
+        18=>"Keep track of the turning plane."
+        _=>"Rotate the hammer toward the string."
+    }
+}
+pub fn uses_topic(i:u64,topic:u64) -> bool {
+    for d in requirements(i) {if d==topic {return true}}
+    false
+}
+pub fn route_name(i:u64) -> str {
+    match i {0=>"Rotor",1=>"Impact",2=>"Spring",3=>"Cradle",_=>"Piano"}
+}
+pub fn route_title(i:u64) -> str {
+    if i==4 {"Piano action"} else {lab_title(i)}
+}
+pub fn routes(s:State,p:Lens,mut v:ui.View<Msg>) {
+    let slot=0u64
+    for i:u64 in 0..5 {
+        if uses_topic(i,s.focus) {
+            let x=p.w-245.0-100.0*(slot+1).to_f32()
+            label(mut v,960+i,x,p.h-95.0,"↗  ${route_name(i)}",13.0,ice(1.0),false)
+            slot+=1
+        }
+    }
+}
+pub fn start_route(mut s:State,i:u64) {
+    if i==4 {
+        s.in_lab=false
+        s.piano=true
+        strike(mut s)
+    } else {lab_open(mut s,i)}
+    s.flight=1
+    s.running=true
+    s.drag=0
+}
+pub fn from_topic(mut s:State,x:f32,w:f32) {
+    let slot=0u64
+    for i:u64 in 0..5 {
+        if uses_topic(i,s.focus) {
+            let left=w-245.0-100.0*(slot+1).to_f32()
+            if x>=left-7.0 && x<left+93.0 {start_route(mut s,i);return}
+            slot+=1
+        }
+    }
+}
+pub fn prerequisite(mut s:State,j:u64) {
+    let id=requirements(if s.piano {4} else {s.lab.scene})[j]
+    s.focus=id
+    s.detail=true
+    s.in_lab=false
+    s.piano=false
+    s.flight=0
+    s.running=false
+    s.drag=0
+    s.tick=0
+    s.angle=TAU/6.0
+}
+pub fn credits(s:State,p:Lens,mut v:ui.View<Msg>) {
+    let k=std.num.min(p.w/1280.0,p.h/720.0)
+    let q=Bench {k,x:p.w*0.5-640.0*k,y:p.h*0.5-360.0*k}
+    let ids=requirements(if s.piano {4} else {s.lab.scene})
+    for j:u64 in 0..4 {
+        let name=s.topics[ids[j]][0]
+        note(mut v,q,870+j,334.0+154.0*j.to_f32(),137.0,"↖ $name",12.0,gray(212,1.0),false)
+    }
+}
+pub fn ease(t:f32,start:f32,end:f32) -> f32 {
+    let u=std.num.clamp((t-start)/(end-start),0.0,1.0)
+    u*u*(3.0-2.0*u)
+}
+priv fn glide(a:ui.canvas.Pt,b:ui.canvas.Pt,t:f32) -> ui.canvas.Pt {
+    pt(a.x+(b.x-a.x)*t,a.y+(b.y-a.y)*t)
+}
+pub fn shade(mut v:ui.View<Msg>,p:Lens,alpha:f32) {
+    v.canvas("veil",ui.Size {w:p.w,h:p.h}) {mut c,_ =>
+        let col=gray(12,alpha)
+        c.tri_solid(pt(0.0,0.0),pt(p.w,0.0),pt(0.0,p.h),col,0)
+        c.tri_solid(pt(p.w,p.h),pt(0.0,p.h),pt(p.w,0.0),col,0)
+    }
+}
+// Preserve the projection and exact node positions until the four incoming
+// links separate. The destination dial moves to the simulation pivot.
+pub fn flight_view(s:State,p:Lens,i:u64,t:f32,mut v:ui.View<Msg>) {
+    let m=ease(t,0.02,0.44)
+    let spread=ease(t,0.26,0.51)
+    let close=ease(t,0.74,0.985)
+    let k=std.num.min(p.w/1280.0,p.h/720.0)
+    let q=Bench {k,x:p.w*0.5-640.0*k,y:p.h*0.5-360.0*k}
+    let ids=requirements(i)
+    let focus=if uses_topic(i,s.focus) {s.focus} else {ids[3]}
+    let center=pos(s,p,focus)
+    let zoom=1.0+2.6*m
+    let target=glide(center,pos2(q,810.0,366.0),m)
+    let cam=Lens {w:p.w,h:p.h,x:target.x+(p.x-center.x)*zoom,y:target.y+(p.y-center.y)*zoom,rx:p.rx*zoom,ry:p.ry*zoom}
+    if spread<1.0 {
+        graph_layer(s,cam,true,mut v)
+        if spread>0.0 {shade(mut v,p,spread)}
+    }
+    let reveal=ease(t,0.89,1.0)
+    if reveal>0.0 {
+        if i==4 {piano_view(s,p,mut v)} else {lab_view(s,p,mut v)}
+        if !s.film {credits(s,p,mut v)}
+        shade(mut v,p,1.0-reveal)
+    }
+    let alpha=ease(t,0.20,0.39)*(1.0-close)
+    let origin=glide(target,pos2(q,640.0,360.0),close)
+    let rad=(10.0+164.0*spread+14.0*close)*k
+    let h=if t<0.26 {"01    /    MATHEMATICS"} else if t<0.61 {if i==0 {"02    /    GEOMETRIC ALGEBRA"} else {"02    /    DEPENDENCIES"}} else {"03    /    ${route_name(i)}"}
+    let title=if t<0.26 {"Math Atlas"} else if t<0.61 {"Follow the dependencies"} else {route_title(i)}
+    let fade=1.0-ease(t,0.73,0.885)
+    note(mut v,q,800,53.0,36.0,h,14.0,ice(fade),true)
+    note(mut v,q,801,51.0,59.0,title,38.0,gray(250,fade),false)
+    if !s.film && t<0.89 {
+        let hint=if s.running {"Space   /   Inspect dependencies"} else {"Select a lesson   /   Space to run"}
+        note(mut v,q,805,53.0,663.0,hint,13.0,gray(218,fade),true)
+    }
+    if t<0.20 {return}
+    for j:u64 in 0..4 {
+        let id=ids[j]
+        let y=199.0+105.0*j.to_f32()
+        let end=pos2(q,414.0-520.0*close,y+20.0)
+        let start=glide(pos(s,cam,id),end,spread)
+        let edge=pt(origin.x-rad,origin.y)
+        let a=glide(start,edge,0.40)
+        let b=glide(start,edge,0.76)
+        let col=if id==focus {ice(alpha)} else {gray(207,alpha)}
+        v.canvas("dependency$j",ui.Size {w:p.w,h:p.h}) {mut c,_ =>
+            let mid=pt((a.x+b.x)*0.5,b.y)
+            let pen=stroke(col,1.4*k)
+            c.quad_bezier(start,pt(a.x,start.y),mid,pen)
+            c.quad_bezier(mid,pt(b.x,origin.y),edge,pen)
+            c.arc(start,4.0*k,0.0,6.284,stroke(col,7.8*k))
+            c.arc(start,11.0*k,0.0,6.284,stroke(col,1.0*k))
+        }
+        let opacity=spread*fade
+        note(mut v,q,840+j,110.0-520.0*close,y+49.0,purpose(i,j),13.0,gray(197,opacity),false)
+        note(mut v,q,810+j,110.0-520.0*close,y-6.0,s.topics[id][0],21.0,gray(249,opacity),false)
+        note(mut v,q,820+j,110.0-520.0*close,y+24.0,s.topics[id][2],15.0,ice(opacity),false)
+    }
+    let theta=1.25*ease(t,0.36,0.69)*(1.0-close)
+    let a=pt(origin.x+rad*0.80,origin.y)
+    let b=pt(origin.x+rad*0.80*std.f32.cos(theta),origin.y-rad*0.80*std.f32.sin(theta))
+    let d=pt(a.x+b.x-origin.x,b.y)
+    v.canvas("turn",ui.Size {w:p.w,h:p.h}) {mut c,_ =>
+        let light=ice(spread*(1.0-reveal))
+        c.arc(origin,rad,0.0,6.284,stroke(gray(185,alpha),1.1*k))
+        for j:u64 in 0..72 {
+            let (sn,cs)=std.f32.sin_cos(j.to_f32()*6.283185/72.0)
+            let r=rad+if j%6==0 {13.0*k} else {5.0*k}
+            c.line(pt(origin.x+cs*rad,origin.y+sn*rad),pt(origin.x+cs*r,origin.y+sn*r),stroke(gray(198,spread*(1.0-reveal)),k))
+        }
+        c.tri_solid(origin,a,d,ice(0.15*alpha),0)
+        c.tri_solid(origin,d,b,ice(0.15*alpha),0)
+        c.line(a,d,stroke(ice(alpha*0.6),1.2*k))
+        c.line(b,d,stroke(ice(alpha*0.6),1.2*k))
+        c.line(origin,a,stroke(gray(232,spread*(1.0-reveal)),3.5*k))
+        c.line(origin,b,stroke(light,4.0*k))
+        c.arc(b,8.0*k,0.0,6.284,stroke(light,15.9*k))
+        c.arc(origin,4.0*k,0.0,6.284,stroke(gray(253,spread*(1.0-reveal)),7.9*k))
+    }
+    if s.previews.len()==16384 && theta>0.01 {
+        // Soft stippling is predictive. The outline always uses exact GA.
+        let tile=(theta*12.0+0.5).to_u64()
+        for band:u64 in 0..4 {
+            v.canvas("mask$band",ui.Size {w:p.w,h:p.h}) {mut c,_ =>
+                for j:u64 in band*256..(band+1)*256 {
+                    let prob=s.previews[tile*1024+j]
+                    if prob>0.28 {
+                        let x=origin.x+rad*0.80*((j%32).to_f32()+0.5)/16.0
+                        let y=origin.y-rad*0.80*((j/32).to_f32()+0.5)/32.0
+                        c.arc(pt(x,y),k,0.0,6.284,stroke(ice(prob*alpha*0.85),1.9*k))
+                    }
+                }
+            }
+        }
+    }
+    if i==0 {
+        note(mut v,q,851,1008.0,464.0,"a ∧ b",23.0,ice(spread*fade),false)
+        note(mut v,q,852,1008.0,496.0,"ORIENTED AREA",12.0,gray(212,spread*fade),true)
+    }
+    let formula=match i {0=>"ΔL = r ∧ J",1=>"v′₂ = (v₁ · n) n",2=>"F = −k (ℓ − ℓ₀)",3=>"p = m v",_=>"τ = r ∧ F"}
+    note(mut v,q,830,725.0,594.0,formula,31.0,ice(spread*fade),false)
+}

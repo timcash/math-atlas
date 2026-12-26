@@ -1,7 +1,7 @@
 namespace atlas
 
 pub enum Msg {
-    Piano, Strike, PauseAction, System, Poll, Send, Clear, Edit(str)
+    LabOpen, LabSelect(u64), Restart, Tune(f64), Piano, Strike, PauseAction, System, Poll, Send, Clear, Edit(str)
     Touch(u64,f32,f32,f32,f32,f32)
     Layout(u64)
     Beat(u64)
@@ -10,6 +10,10 @@ pub enum Msg {
 }
 
 pub struct State {
+    previews:Vec<f32>=[]
+    flight:u64=0
+    lab:Lab=Lab {}
+    in_lab:bool=false
     piano:bool=false
     action:Action=Action {}
     running:bool=false
@@ -105,10 +109,27 @@ pub fn draw(s: State, mut v:ui.View<Msg>) {
         v.key(.Char {ch:'p'},ui.Mods {},.Piano)
         v.key(.Right,ui.Mods {},.Advance(1))
         v.key(.Left,ui.Mods {},.Advance(249))
+        v.key(.Char {ch:'l'},ui.Mods {},.LabOpen)
+        if s.flight>0 {
+            v.key(.Space,ui.Mods {},.PauseAction)
+            flight_view(s,p,if s.piano {4} else {s.lab.scene},s.flight.to_f32()/93.0,mut v)
+            return
+        }
+        if s.in_lab {
+            v.key(.Space,ui.Mods {},.PauseAction)
+            v.key(.Char {ch:'r'},ui.Mods {},.Restart)
+            v.key(.Up,ui.Mods {},.Tune(1.0))
+            v.key(.Down,ui.Mods {},.Tune(-1.0))
+            for i:u64 in 0..4 {v.key(.Char {ch:49+i.to_u32()},ui.Mods {},.LabSelect(i))}
+            lab_view(s,p,mut v)
+            credits(s,p,mut v)
+            return
+        }
         if s.piano {
             v.key(.Space,ui.Mods {},.Strike)
             v.key(.Enter,ui.Mods {},.PauseAction)
             piano_view(s,p,mut v)
+            credits(s,p,mut v)
             return
         }
         v.key(.Space,ui.Mods {},.Toggle)
@@ -122,6 +143,7 @@ pub fn draw(s: State, mut v:ui.View<Msg>) {
         }
         if s.detail { detail(s,p,mut v) } else { graph(s,p,mut v) }
         hud(s,p,mut v)
+        routes(s,p,mut v)
     }
     v.on_input { move e =>
         let x=e.x
@@ -160,13 +182,24 @@ pub fn on(mut s:State,move msg:Msg,move cmds:ui.Cmds<Msg>,inbox:std.sync.Channel
     let old_detail=s.detail
     let new_beat=false
     match msg {
-        .Piano => {s.piano=true; strike(mut s)}
+        .LabOpen => {let i=lab_for(s.focus);start_route(mut s,i)}
+        .LabSelect(i) => lab_open(mut s,i)
+        .Tune(t) => {
+            let u=s.lab.setting+t*if s.lab.scene==3 {0.5} else {0.05}
+            tune(mut s.lab,u)
+        }
+        .Restart => {lab_seek(mut s.lab,0); s.running=true}
+        .Piano => start_route(mut s,4)
         .Strike => strike(mut s)
         .PauseAction => {
-            if s.playhead>=420 {strike(mut s)} else {s.running= !s.running}
+            if s.flight>0 {
+                s.running= !s.running
+                if !s.running {s.flight=62}
+            } else if s.in_lab {s.running= !s.running} else if s.playhead>=420 {strike(mut s)} else {s.running= !s.running}
         }
         .System => {
             s.system= !s.system
+            s.flight=0
             s.running=false
             s.playing=false
             s.drag=0
@@ -190,7 +223,7 @@ pub fn on(mut s:State,move msg:Msg,move cmds:ui.Cmds<Msg>,inbox:std.sync.Channel
                 if s.meter.prompt.len()>3000 {s.meter.status="Keep the question under 3,000 bytes."}
                 else {
                     if s.meter.lines.len()>=8 {s.meter.lines=s.meter.lines.slice(2,8)}
-                    let text=question(s.meter,if s.piano {"Piano action, angular impulse and geometric algebra rotors"} else {s.topics[s.focus][0]})
+                    let text=question(s.meter,if s.in_lab {lab_title(s.lab.scene)} else if s.piano {"Piano action, angular impulse and geometric algebra rotors"} else {s.topics[s.focus][0].clone()})
                     stop.store(false,.Release)
                     if inbox.try_send(move text) is .Ok(_) {
                         s.meter.lines.push(s.meter.prompt.trim())
@@ -204,7 +237,10 @@ pub fn on(mut s:State,move msg:Msg,move cmds:ui.Cmds<Msg>,inbox:std.sync.Channel
         .Clear => if !s.meter.pending {s.meter.lines.clear();s.meter.status="";s.meter.prompt=""}
         .Touch(kind,x,y,w,h,dy) => touch(mut s,kind,x,y,w,h,dy)
         .Layout(m) => layout(mut s,m)
-        .Advance(i) => if s.piano {
+        .Advance(i) => if s.in_lab {
+            let next=(s.lab.scene+if i==1 {1} else {3})%4
+            lab_open(mut s,next)
+        } else if s.piano {
             s.action.force=std.num.clamp(s.action.force+if i==1 {0.4} else {-0.4},0.45,4.0)
             strike(mut s)
         } else {s.focus=(s.focus+i)%N; s.tick=0}
@@ -212,7 +248,7 @@ pub fn on(mut s:State,move msg:Msg,move cmds:ui.Cmds<Msg>,inbox:std.sync.Channel
         .Product => {s.detail=true; s.focus=246; s.tick=0; s.playing=false; s.angle=TAU/6.0}
         .Toggle => s.playing = !s.playing
         .Open => s.detail = !s.detail
-        .Back => if s.system {s.system=false} else if s.piano {s.piano=false; s.running=false; s.detail=false} else if s.detail {s.detail=false} else {reset(mut s)}
+        .Back => if s.system {s.system=false} else if s.in_lab {s.flight=0;s.in_lab=false; s.running=false; s.drag=0} else if s.piano {s.flight=0;s.piano=false; s.running=false} else if s.detail {s.detail=false} else {reset(mut s)}
         .Reset => {
             if s.detail {s.angle=TAU*0.25; s.playing=false}
             else {reset(mut s)}
@@ -230,7 +266,14 @@ pub fn on(mut s:State,move msg:Msg,move cmds:ui.Cmds<Msg>,inbox:std.sync.Channel
         .Full => cmds.fullscreen()
         .Frame => {
             s.pending=false
-            if s.running && s.piano {
+            if s.running && s.flight>0 {
+                s.flight+=1
+                if s.flight>=93 {s.flight=0}
+            } else if s.running && s.in_lab {
+                let f=(s.lab.frame+1)%LAB_FRAMES
+                lab_seek(mut s.lab,f)
+            }
+            else if s.running && s.piano {
                 s.playhead+=1
                 advance(mut s.action,action_time(s.playhead.to_f64()/420.0))
                 if s.playhead>=420 {s.running=false}

@@ -27,9 +27,53 @@ Press **G**. For unit vectors a and b in a Euclidean plane, the scalar term is c
 
 The overview starts paused. Color follows the focused concept and its direct links. Zooming reveals neighborhoods and individual points. All 250 concepts share the same 623 dependencies across layouts. Eight geometric algebra lessons and six conformal geometry lessons have dedicated interactive displays. The remaining lessons use a shared view with explanations, an operation and up to seven neighbors on each side. Some captions describe a construction to imagine. The dependency list is curated and does not prove every prerequisite is present.
 
+## Geometric algebra and physics
+
+Press **G**, then **L**. The camera follows the geometric product from the map, unfolds the four prerequisite links and settles on a rotating arm. Press **Space** during the move to hold the dependency diagram. Select a lesson on the left or press Space again to continue. Each simulation also has four clickable lesson links above the drawing. On a linked lesson you can click a cyan destination near the timeline or zoom farther in. Escape exits the experiment. Press P for the piano.
+
+| Scene | Experiment | Direct mathematical inputs |
+| --- | --- | --- |
+| 1 · Rotor | Drag the point of impulse across the pivot | Exterior product, bivectors, geometric product, rotors |
+| 2 · Impact | Drag the incoming trajectory vertically | Vectors, projections, dot products, unit vectors |
+| 3 · Spring | Reduce the stiffness to zero to decouple the pendulums | Distance, scalar multiplication, vector length, rotors |
+| 4 · Cradle | Release one, two or three balls | Adding vectors, dot products, measuring an angle, rotors |
+| P · Piano | Change the initial force | Vectors, exterior product, bivectors, rotors |
+
+Inside the four lab scenes use **← →** or **1–4** to switch, **↑ ↓** or the cyan slider to change the input, **Space** to pause and **R** to restart. Drag the timeline to replay a moment. Changing the input while paused recalculates the same instant. The animation is retimed for teaching. The simulation clock above the controls shows physical time.
+
+For example, pause the rotor after 0.5 s and move the impulse to the right. The point of application is r = (1.12, 0) m and the impulse is J = (0, 3) N·s. Their wedge gives a signed angular impulse of 3.36 N·m·s. Dividing by the moment of inertia of 2 kg·m² gives 1.68 rad/s. At the pivot it falls to zero. Move equally far left and it becomes −1.68 rad/s. A rotor R updates the arm by a′ = R a R̃, preserving its length.
+
+### Build a new experiment
+
+The independent planar solver in `src/physics.blood` uses metres, kilograms and seconds. Create bodies, add circular collision shapes or distance links, apply impulses and step the world. For example, the following launches a solid disc and gives it clockwise spin.
+
+```blood
+let w=World {}
+let id=puck(mut w,xy(0.0,0.0),1.0,0.5)
+kick(mut w.bodies[id],xy(0.0,0.25),xy(1.0,0.0))
+for _ in 0..HZ {simulate(mut w)}
+```
+
+An inverse mass of zero fixes translation. Zero inverse inertia locks rotation. A body can carry several local circle offsets. A Link with positive stiffness is a spring with optional damping. Zero stiffness on a Link means a rigid rod, so the uncoupled demo omits the spring entirely. The solver uses 480 steps per second, projected rod constraints and contact impulses with optional restitution and friction. It targets small scenes. Contact checks are pairwise and discrete, so objects can tunnel at high speeds. The piano retains its separate 2,400 Hz action model and shares the plane algebra.
+
+Define initial conditions and timing in `src/lab.blood`, draw from that state in `src/lab_view.blood` and register prerequisites and their physical meaning in `src/routes.blood`. The same mapping drives the two directions of navigation. The five simulations are endpoints attached to the 250-lesson graph. Their 20 direct links are separate from the 623 lesson edges. The links identify the main mathematical tools, not an exhaustive mechanics syllabus.
+
+### Reproduce the reel
+
+The native app and the Blood exporter share the dependency zoom and solver. The 16-second silent reel rotates the sphere, increases edge bundling, isolates the geometric algebra concepts, and scrubs the lever arm through zero. The final movement rewinds the timeline to return to the map. The model is optional. To render the learned stippled fill with the supplied weights, run from the repository root.
+
+```sh
+mkdir -p build
+xcrun coremlcompiler compile ../AtlasMask.mlmodel build
+ATLAS_MASK="$PWD/build/AtlasMask.mlmodelc" ../atlas-film reel ~/Movies/atlas-flight.mp4 1080 60 16
+../atlas-film rotor,impact,pendulums,cradle ~/Movies/atlas-labs.mp4 1080 60 7
+```
+
+Set `ATLAS_CPU_ONLY=1` to compare Core ML policies. Without `ATLAS_MASK` the renderer draws exact geometry alone. The model only contributes the soft stippled fill to the reel. The live app, collision decisions, rotor, outlines and equations remain analytic. See [the profile](PROFILE.md) for timings and limitations.
+
 ## One piano key
 
-Press **P** to try the silent piano mechanism. **Space** or a click strikes again. **Left** and **Right** adjust the force and restart. **Return** pauses or resumes. **M** opens the tutor with the piano selected. **Escape** from the piano returns to the map.
+Press **P** to try the silent piano mechanism. **Space** or a click strikes again. **Left** and **Right** adjust the force and restart. **Return** pauses or resumes. **M** opens the tutor with the piano selected. **Escape** from the piano returns to the previous lesson or map.
 
 1. Start with the default 2.6 N. The finger pushes 0.25 m to the left of the pivot. The initial turning effect is 0.65 N·m. In the plane this is the signed coefficient of the bivector τ = r ∧ F.
 2. The jack pushes up on the hammer until it slips away. Each arm rotates with a planar rotor, r′ = R r R̃. Watch the gap open while the hammer keeps moving.
@@ -85,7 +129,7 @@ Arguments after the filename are height (720, 1080, 1440 or 2160), FPS (24, 30 o
 
 The Blood timeline samples exact rational frame times. The CPU evaluates geometry, Metal draws it offscreen, and Blood reads BGRA pixels directly into a locked Core Video buffer. AVFoundation requires a hardware encoder. The renderer waits for writer capacity, drains temporary objects every frame and checks system memory pressure every 30 frames. Monitor disk space on long exports. MP4 output uses a temporary sibling and a hard link for safe publication on APFS.
 
-For a new custom shot, follow `src/product.blood`, assign a shot key and add it to `plan`, `sample` and `Film.draw` in `src/movie.blood`. Keep geometry independent of the interactive clock. The force and piano simulations are sequential. Other shots use direct time sampling.
+For a new custom shot, follow `src/product.blood`, assign a shot key and add it to `plan`, `sample` and `Film.draw` in `src/movie.blood`. Keep geometry independent of the interactive clock. Force, piano and lab shots maintain state between samples. Other shots use direct time sampling.
 
 ## System and tutor
 

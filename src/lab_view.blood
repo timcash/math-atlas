@@ -1,0 +1,277 @@
+namespace atlas
+
+priv fn screen(q:Bench,a:Arm) -> ui.canvas.Pt {
+    pt(q.x+q.k*a.x.to_f32(),q.y-q.k*a.y.to_f32())
+}
+priv fn wire2(mut c:ui.canvas.Ctx,q:Bench,a:Arm,b:Arm,tone:ui.Color,width:f32) {
+    c.line(screen(q,a),screen(q,b),stroke(tone,q.k*width))
+}
+priv fn ball(mut c:ui.canvas.Ctx,q:Bench,a:Arm,r:f64,lit:bool) {
+    let tone=if lit {ice(1.0)} else {gray(228,1.0)}
+    let p=screen(q,a)
+    let radius=q.k*r.to_f32()
+    if lit {c.arc(p,radius*1.12,0.0,6.284,stroke(ice(0.08),0.23*radius))}
+    for j:u64 in 0..20 {
+        let t=j.to_f32()/20.0
+        let h=pt(p.x-radius*t*0.32,p.y-radius*t*0.46)
+        let v=(1.0-0.88*t)*radius
+        let bright=(31.0+124.0*t*t).to_u8()
+        c.arc(h,v*0.5,0.0,6.284,stroke(gray(bright,1.0),v))
+    }
+    if lit {c.arc(p,radius*0.5,0.0,6.284,stroke(ice(0.52),radius))}
+    c.arc(p,radius*0.99,0.0,6.284,stroke(tone,radius*0.046))
+    c.arc(p,radius*0.84,3.66,4.54,stroke(gray(255,0.72),radius*0.043))
+}
+priv fn dotted(mut c:ui.canvas.Ctx,q:Bench,a:Arm,b:Arm,color:ui.Color) {
+    let span=minus(b,a)
+    let count=(length2(span)*8.0+1.0).to_u64()
+    for i:u64 in 0..count {
+        let m=plus(a,mul2(span,i.to_f64()/count.to_f64()))
+        wire2(mut c,q,m,plus(m,mul2(span,0.48/count.to_f64())),color,0.012)
+    }
+}
+priv fn dial(mut c:ui.canvas.Ctx,q:Bench) {
+    let o=xy(0.0,0.0)
+    for i:u64 in 0..72 {
+        let t=TAU*i.to_f64()/72.0
+        let len=if i%6==0 {0.13} else {0.04}
+        wire2(mut c,q,turn(1.90,0.0,t),turn(1.90+len,0.0,t),gray(150,0.74),0.012)
+    }
+    c.arc(screen(q,o),1.6*q.k,0.0,6.284,stroke(gray(100,0.7),0.011*q.k))
+}
+priv fn wheel(mut c:ui.canvas.Ctx,q:Bench,l:Lab) {
+    let o=xy(0.0,0.0)
+    let b=l.world.bodies[0]
+    let radius=parameter(0,l.setting)
+    let tip=rotate_by(b.rot,xy(1.6,0.0))
+    let back=mul2(tip,-1.0)
+    let accent=ice(1.0)
+    let sweep=b.spin*std.num.max(0.0,l.world.ticks.to_f64()/HZ.to_f64()-0.5)
+    let last=xy(1.60,0.0)
+    for i:u64 in 1..=64 {
+        let t=i.to_f64()/64.0
+        let next=turn(1.60,0.0,sweep*t)
+        if sweep.abs()>0.001 {
+            c.tri_solid(screen(q,o),screen(q,last),screen(q,next),ice(0.07),0)
+            wire2(mut c,q,last,next,ice(0.25+0.72*t.to_f32()),0.026)
+        }
+        last=next
+    }
+    dotted(mut c,q,xy(-1.6,0.0),xy(1.6,0.0),gray(220,0.7))
+    wire2(mut c,q,back,tip,gray(49,1.0),0.16)
+    wire2(mut c,q,back,o,gray(200,1.0),0.064)
+    wire2(mut c,q,o,tip,accent,0.064)
+    ball(mut c,q,tip,0.215,true)
+    ball(mut c,q,back,0.215,false)
+    ball(mut c,q,o,0.102,false)
+    let mark=xy(radius,0.0)
+    let j=xy(radius,1.03)
+    let alpha=if l.world.ticks<HZ*3/4 {1.0} else {0.55}
+    arrow(mut c,screen(q,mark),screen(q,j),ice(alpha),0.029*q.k)
+    c.arc(screen(q,mark),0.065*q.k,0.0,6.284,stroke(ice(alpha),0.024*q.k))
+    wire2(mut c,q,xy(0.0,-0.21),xy(radius,-0.21),ice(0.7),0.016)
+    for x in [0.0f64,radius] {
+        wire2(mut c,q,xy(x,-0.27),xy(x,-0.15),ice(0.7),0.016)
+    }
+}
+priv fn scattering(mut c:ui.canvas.Ctx,q:Bench,l:Lab) {
+    let w=l.world
+    let d=parameter(1,l.setting)
+    let a=w.bodies[0]
+    let b=w.bodies[1]
+    let origin=xy(0.0,0.0)
+    let start=xy(-4.1,d)
+    let at=if w.impacts==0 {a.p} else {mul2(w.last_n,-1.06)}
+    dotted(mut c,q,start,xy(4.7,d),gray(146,0.62))
+    wire2(mut c,q,start,at,ice(0.74),0.027)
+    if w.impacts>0 {
+        wire2(mut c,q,at,a.p,gray(192,0.86),0.03)
+        wire2(mut c,q,origin,b.p,ice(0.86),0.03)
+        c.arc(screen(q,at),q.k*0.53,0.0,6.284,stroke(gray(178,0.46),0.013*q.k))
+        c.arc(screen(q,origin),q.k*0.53,0.0,6.284,stroke(gray(178,0.46),0.013*q.k))
+        dotted(mut c,q,mul2(w.last_n,-1.81),mul2(w.last_n,1.84),ice(0.72))
+    }
+    for i:u64 in 0..2 {
+        let body=w.bodies[i]
+        let lit=if w.impacts==0 {i==0} else {i==1}
+        let col=if lit {ice(1.0)} else {gray(246,1.0)}
+        ball(mut c,q,body.p,0.53,lit)
+        let speed=length2(body.vel)
+        if speed>0.02 {
+            let n=mul2(body.vel,1.0/speed)
+            arrow(mut c,screen(q,plus(body.p,mul2(n,0.58))),screen(q,plus(body.p,mul2(n,0.78+0.47*speed))),col,q.k*0.031)
+        }
+    }
+}
+priv fn pendulums(mut c:ui.canvas.Ctx,q:Bench,l:Lab,pass:u64) {
+    let pair=l.scene==2
+    let w=l.world
+    if pass==0 {
+        wire2(mut c,q,xy(-3.6,1.55),xy(3.6,1.55),gray(57,1.0),0.16)
+        wire2(mut c,q,xy(-3.65,1.63),xy(3.65,1.63),gray(195,1.0),0.021)
+        if pair && l.setting>0.0 {
+            let a=w.bodies[1].p
+            let b=w.bodies[3].p
+            let d=minus(b,a)
+            let t=mul2(perp(d),1.0/length2(d))
+            let last=a
+            for i:u64 in 1..=70 {
+                let angle=i.to_f64()*TAU/5.0
+                let next=plus(plus(a,mul2(d,i.to_f64()/70.0)),mul2(t,0.099*std.f64.sin(angle)))
+                wire2(mut c,q,last,next,gray(224,0.87),0.022)
+                last=next
+            }
+        }
+        return
+    }
+    let i=pass-1
+    let a=w.bodies[2*i].p
+    let b=w.bodies[2*i+1]
+    let energy=kinetic(b)+9.81*(b.p.y+1.08)
+    let lit=if pair {i==1} else {energy>0.3}
+    let col=if lit {ice(1.0)} else {gray(226,1.0)}
+    let angle=if pair {0.65} else {0.75}
+    if pair || i==0 || i==4 {
+        let left=if pair || i==0 {-angle} else {0.0}
+        let right=if pair || i==4 {angle} else {0.0}
+        let start=plus(a,turn(0.0,-2.55,left))
+        for j:u64 in 1..=52 {
+            let point=plus(a,turn(0.0,-2.55,left+(right-left)*j.to_f64()/52.0))
+            if j%2==0 {wire2(mut c,q,start,point,gray(188,0.6),0.013)}
+            start=point
+        }
+    }
+    dotted(mut c,q,a,plus(a,xy(0.0,-2.55)),gray(120,0.55))
+    wire2(mut c,q,a,b.p,gray(46,1.0),0.071)
+    wire2(mut c,q,a,b.p,col,0.024)
+    ball(mut c,q,a,0.075,false)
+    ball(mut c,q,b.p,w.circles[i].radius,lit)
+    if pair {
+        let left=xy(a.x-1.42,-1.73)
+        let right=xy(a.x+1.42,-1.73)
+        wire2(mut c,q,left,right,gray(66,1.0),0.045)
+        wire2(mut c,q,left,plus(left,xy(2.84*std.num.clamp(energy/6.55,0.0,1.0),0.0)),col,0.045)
+    }
+}
+
+priv fn tab_name(i:u64) -> str {
+    match i {0=>"01  ROTOR",1=>"02  IMPACT",2=>"03  SPRING",_=>"04  CRADLE"}
+}
+priv fn insight(l:Lab) -> str {
+    let w=l.world
+    match l.scene {
+        0=>if parameter(0,l.setting).abs()<0.005 {"The impulse passes through the pivot. There is no turning effect."} else if w.ticks<HZ/2 {"A vertical impulse will act at the marked point on the arm."} else {"Move the push outward to spin faster. Move it across the pivot to reverse the spin."}
+        1=>if w.impacts==0 {"Only the velocity along the line of centers transfers to the second ball."} else if parameter(1,l.setting).abs()<0.005 {"A head-on hit transfers all the motion. The first ball stops."} else {"The first ball keeps its sideways motion. The two outgoing velocities are perpendicular."}
+        2=>if l.setting==0.0 {"Without a spring, the second pendulum stays still."} else {"The spring passes energy between the pendulums. Each bar tracks motion and height together."}
+        _=>"The moving balls pass momentum down the line. Count how many swing out at the other end."
+    }
+}
+pub fn lab_view(s:State,p:Lens,mut v:ui.View<Msg>) {
+    let l=s.lab
+    let i=l.scene
+    let w=l.world
+    let k=std.num.min(p.w/1280.0,p.h/720.0)
+    let q=Bench {k,x:(p.w-1280.0*k)*0.5,y:(p.h-720.0*k)*0.5}
+    let scale:f32=match i {0=>94.0,1=>61.0,_=>103.0}
+    let stage=Bench {k:k*scale,x:p.w*0.5,y:p.h*0.5}
+    let white=gray(246,1.0)
+    let dim=gray(166,1.0)
+    let blue=ice(1.0)
+    let duration=number(w.ticks.to_f64()/HZ.to_f64())
+    let progress=l.frame.to_f32()/LAB_FRAMES.to_f32()
+    let eq=match i {0=>"ΔL = r ∧ J      ·      a′ = R a R̃",1=>"v′₂ = (v₁ · n) n",2=>"F = −k (ℓ − ℓ₀)",_=>"p = m v      ·      Σ pₓ ≈ constant at impact"}
+    v.canvas("lab",ui.Size {w:p.w,h:p.h}) {mut c,_ =>
+        for j:u64 in 0..23 {
+            let x=90.0+50.0*j.to_f32()
+            c.line(pos2(q,x,158.0),pos2(q,x,558.0),stroke(gray(97,if j==11 {0.41} else {0.14}),k))
+        }
+        for j:u64 in 0..9 {
+            let y=160.0+50.0*j.to_f32()
+            c.line(pos2(q,55.0,y),pos2(q,1225.0,y),stroke(gray(97,if j==4 {0.41} else {0.14}),k))
+        }
+        if i==0 {dial(mut c,stage)}
+    }
+    v.canvas("mechanism",ui.Size {w:p.w,h:p.h}) {mut c,_ =>
+        match i {
+            0=>wheel(mut c,stage,l)
+            1=>scattering(mut c,stage,l)
+            _=>pendulums(mut c,stage,l,0)
+        }
+    }
+    if i>=2 {
+        v.canvas("arm1",ui.Size {w:p.w,h:p.h}) {mut c,_ =>pendulums(mut c,stage,l,1)}
+        v.canvas("arm2",ui.Size {w:p.w,h:p.h}) {mut c,_ =>pendulums(mut c,stage,l,2)}
+        if i==3 {
+            v.canvas("arm3",ui.Size {w:p.w,h:p.h}) {mut c,_ =>pendulums(mut c,stage,l,3)}
+            v.canvas("arm4",ui.Size {w:p.w,h:p.h}) {mut c,_ =>pendulums(mut c,stage,l,4)}
+            v.canvas("arm5",ui.Size {w:p.w,h:p.h}) {mut c,_ =>pendulums(mut c,stage,l,5)}
+        }
+    }
+    v.canvas("controls",ui.Size {w:p.w,h:p.h}) {mut c,_ =>
+        if !s.film {
+            let x=756.0+124.0*i.to_f32()
+            c.line(pos2(q,x,68.0),pos2(q,x+80.0,68.0),stroke(white,1.6*k))
+            let t=939.0+286.0*l.setting.to_f32()
+            c.line(pos2(q,939.0,615.0),pos2(q,1225.0,615.0),stroke(gray(91,1.0),2.0*k))
+            c.line(pos2(q,939.0,615.0),pos2(q,t,615.0),stroke(blue,2.0*k))
+            c.arc(pos2(q,t,615.0),3.2*k,0.0,6.284,stroke(blue,6.4*k))
+        }
+        for j:u64 in 0..=90 {
+            let x=55.0+j.to_f32()*13.0
+            let h=if j%10==0 {7.0} else {3.0}
+            c.line(pos2(q,x,651.0-h),pos2(q,x,651.0+h),stroke(gray(101,1.0),k))
+        }
+        let t=55.0+1170.0*progress
+        c.line(pos2(q,55.0,651.0),pos2(q,1225.0,651.0),stroke(gray(105,1.0),k))
+        c.line(pos2(q,55.0,651.0),pos2(q,t,651.0),stroke(white,1.7*k))
+        c.line(pos2(q,t,642.0),pos2(q,t,660.0),stroke(white,3.0*k))
+    }
+    note(mut v,q,701,55.0,27.0,"MATH ATLAS     /     PHYSICS LAB     /     0${i+1}",12.0,dim,true)
+    note(mut v,q,702,53.0,50.0,lab_title(i),38.0,white,false)
+    note(mut v,q,703,55.0,105.0,eq,23.0,blue,false)
+    if !s.film {
+        for j:u64 in 0..4 {
+            note(mut v,q,710+j,756.0+j.to_f32()*124.0,43.0,tab_name(j),13.0,if j==i {white} else {dim},true)
+        }
+    }
+    let measure=match i {
+        0=>"SPIN   ${number(w.bodies[0].spin)} rad/s"
+        1=>"IMPULSE   ${number(w.last_j)} N·s"
+        2=>"SPRING LENGTH   ${number(length2(minus(w.bodies[1].p,w.bodies[3].p)))} m"
+        _=>"CONTACTS   ${w.impacts}"
+    }
+    note(mut v,q,704,943.0,109.0,measure,15.0,white,true)
+    if i==0 {
+        let push=parameter(0,l.setting).to_f32()
+        note(mut v,q,709,652.0+94.0*push,247.0,"J",17.0,blue,true)
+        if push.abs()>0.45 {note(mut v,q,7100,636.0+47.0*push,388.0,"r",16.0,blue,true)}
+        note(mut v,q,705,135.0,319.0,"IMPULSE    J",13.0,dim,true)
+        note(mut v,q,706,135.0,345.0,"3 N·s   ↑",26.0,blue,false)
+        note(mut v,q,707,940.0,319.0,"ANGULAR IMPULSE",13.0,dim,true)
+        let dl=if w.ticks<=HZ/2 {0.0} else {3.0*parameter(0,l.setting)}
+        note(mut v,q,708,940.0,345.0,"${number(dl)} N·m·s",24.0,white,false)
+    } else if i==1 {
+        if w.impacts>0 {
+            let n=w.last_n
+            note(mut v,q,708,646.0-117.0*n.x.to_f32(),352.0+117.0*n.y.to_f32(),"n",17.0,blue,true)
+        }
+        note(mut v,q,705,95.0,186.0,"BALL 1    ${number(length2(w.bodies[0].vel))} m/s",14.0,if w.impacts==0 {blue} else {dim},true)
+        note(mut v,q,706,945.0,186.0,"BALL 2    ${number(length2(w.bodies[1].vel))} m/s",14.0,if w.impacts==0 {dim} else {blue},true)
+    } else if i==2 {
+        for j:u64 in 0..2 {
+            let b=w.bodies[2*j+1]
+            let energy=kinetic(b)+9.81*(b.p.y+1.08)
+            note(mut v,q,705+j,289.0+412.0*j.to_f32(),507.0,"E${j+1}   ${number(energy)} J",13.0,if j==0 {dim} else {blue},true)
+        }
+    }
+    note(mut v,q,720,55.0,587.0,insight(l),17.0,white,false)
+    note(mut v,q,721,939.0,584.0,setting_text(i,l.setting),15.0,blue,true)
+    if !s.film && i<2 {
+        let hint=if i==0 {"Drag across the pivot"} else {"Drag the incoming path up or down"}
+        note(mut v,q,724,55.0,613.0,hint,12.0,dim,true)
+    }
+    let footer=if s.film {"PLANAR MECHANICS     /     480 PHYSICS STEPS PER SECOND"} else {"← →  Scene      ↑ ↓  Adjust      Space  Pause / play      R  Restart      Drag timeline to seek      Esc  Back"}
+    note(mut v,q,722,55.0,677.0,footer,12.0,dim,true)
+    let state=if s.film || s.running {"TIME"} else {"PAUSED"}
+    note(mut v,q,723,1075.0,677.0,"$state   $duration s",13.0,white,true)
+}

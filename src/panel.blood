@@ -123,7 +123,7 @@ pub fn panel(s:State,mut v:ui.View<Msg>) {
             }
         }
         v.row("agent",ui.Box {align:.Center,gap:12.0}) {mut v =>
-            let focus_name=if s.piano {"Piano action"} else {s.topics[s.focus][0]}
+            let focus_name=if s.in_lab {lab_title(s.lab.scene)} else if s.piano {"Piano action"} else {s.topics[s.focus][0].clone()}
             v.text_box("scope","CODEX    /    READ ONLY    /    $focus_name",.Fill,.Hug,focus)
             if !m.status.is_empty() {v.text("state",m.status,cap)}
             if !m.pending {v.button_box("clear","Clear",.Fixed(74.0),.Fixed(29.0),btn,.Clear)}

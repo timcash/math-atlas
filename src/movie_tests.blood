@@ -32,3 +32,18 @@ test "quarter turn at frame 105, no duplicated final sample and exact CMTime end
     let end=pts(420,60)
     assert end.value==420 && end.scale==60 && end.flags==1 && end.epoch==0
 }
+test "the GA reel selects the right graph node and demonstrates the sign of the wedge" {
+    let .Some(j)=plan(["reel,rotor,impact,pendulums,cradle,piano","lab.mp4"]) else {assert false; return}
+    let rate=timeline.Timebase.from_fps(timeline.Fps(60u32))
+    let f=atlas.Film {state:atlas.State {d:atlas.dataset(),topics:atlas.course(),film:true}}
+    atlas.sample(mut f,j.shots[0],0,960,rate)
+    assert f.state.focus==246 && f.state.mode==1
+    atlas.sample(mut f,j.shots[0],500,960,rate)
+    assert f.state.lab.world.bodies[0].spin>1.6
+    atlas.sample(mut f,j.shots[0],720,960,rate)
+    assert f.state.lab.world.bodies[0].spin< -1.6
+    for i:u64 in 1..5 {
+        atlas.sample(mut f,j.shots[i],0,960,rate)
+        assert f.state.lab.scene==i-1 && f.state.lab.world.ticks==0
+    }
+}
