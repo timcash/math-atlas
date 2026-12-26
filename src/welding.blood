@@ -239,7 +239,7 @@ pub fn weld_stage(s:State,p:Lens,q:Bench,mut v:ui.View<Msg>) {
     note(mut v,q,624,925.0,43.0,counter,15.0,dim,true)
     note(mut v,q,625,925.0,76.0,metric,17.0,blue,true)
     note(mut v,q,626,52.0,600.0,caption,18.0,white,false)
-    note(mut v,q,627,52.0,665.0,if s.film {"SIMULATION    /    GEOMETRY ONLY"} else {"Space   Pause / play     ← →   Seek     R   Restart     Esc   Back"},13.0,dim,true)
+    note(mut v,q,627,52.0,665.0,"SIMULATION    /    GEOMETRY ONLY",13.0,dim,true)
     note(mut v,q,628,990.0,665.0,"PASS    ${(100.0*travel).to_u64()} %",13.0,dim,true)
     v.canvas("pass",size) {mut c,_ =>
         c.line(pos2(q,53.0,642.0),pos2(q,1226.0,642.0),stroke(gray(86,1.0),k))

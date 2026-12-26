@@ -4,6 +4,12 @@
 
 A local Apple silicon app for exploring a directed graph of mathematical concepts. The lessons, physics, training and UI are written in Blood. A native Objective-C bridge handles the acceleration lab. The Blood UI package provides native macOS windowing, type and Metal rendering. The signed app bundle runs offline on this Mac without a compiler, browser, web server or WebAssembly runtime.
 
+## Zoom from a symbol into a film
+
+[Open the graph](https://timcash.github.io/math-atlas/atlas.html). Scroll over **s²** for the diffusion model. Scroll in again for the seven-second heat diffusion film. Reverse the gesture or press Escape to retrace your path. The map keeps its position. Try **Δb** for the residual bow example. The animated sections are schematic. Read dimensions from the rendered examples and the solver.
+
+Eight films have 30 lesson links. In the Mac app, **I** opens the incoming and outgoing connections for a lesson, film or simulation. **L** opens a linked simulation even when a film is available. The Mac app plays the bundled movie offline using AVFoundation. The browser has the same lesson graph and film links, with the interactive physics solvers in the Mac app. On a phone, tap a symbol, then the shape. Pinch inward to return.
+
 ## Why welds bend
 
 [Watch the fullscreen film](https://timcash.github.io/math-atlas/film.html). Eight seven-second chapters connect diffusion, thermal expansion, curvature, yielding and springback to a heated joint. Scroll below the picture to open each lesson. The [Bloodshot build](films/README.md) compiles the same Blood solver as the Mac lab and renders a separate film with Metal.
@@ -69,7 +75,7 @@ The training film slows down the optimizer updates for visibility. The rollout c
 
 ## Neural lab
 
-Open Math Atlas and press **N**. The camera follows the geometric algebra links into a side-by-side demonstration of a 3D spinning mass attached to a spring. Press **A** to turn correction on or off, **← →** to change bodies, **Space** to pause and **R** to retrain. Select one of the four prerequisite names above the drawing to return to its lesson. Press Escape to go back.
+Open Math Atlas and press **N**. The camera follows the geometric algebra links into a side-by-side demonstration of a 3D spinning mass attached to a spring. Press **A** to turn correction on or off, **↑ ↓** to select one of the 58 visible bodies, **← →** to scrub the buffered rollout, **Space** to pause and **R** to retrain. Select one of the four prerequisite names above the drawing to return to its lesson. Press Escape to go back.
 
 Blood runs the 480 Hz reference on the left. The right side uses a warmed Core ML residual network over 4,096 trajectories and an FP32 residual addition. The bright marker is the selected body, the short line is a rotated axis, and the ellipse is the instantaneous orbit implied by position and momentum. The graph below tracks component RMS across the entire population. It compares every eight ticks. With synchronization on, the CPU replaces the predicted batch after every 480 ticks. Wall-clock playback varies with the display and computer load.
 
@@ -104,7 +110,7 @@ The delivered report is a snapshot of this M3 Pro. Device placement and timing c
 
 ## First visit
 
-Press **C**. The two rays on the left enclose 45°. Drag horizontally to rotate their image. The output on the right keeps the angle despite the change of size and direction. Press **C** again, then **Right**. Doubling just the horizontal coordinates takes 45° to about 26.6°. Drag to try other starting directions.
+Press **C**. The two rays on the left enclose 45°. Drag horizontally to rotate their image. The output on the right keeps the angle despite the change of size and direction. Press **Esc** and select the Unequal stretch lesson. Doubling just the horizontal coordinates takes 45° to about 26.6°. Drag to try other starting directions.
 
 Press **G**. For unit vectors a and b in a Euclidean plane, the scalar term is cos θ and the signed area coefficient is sin θ. Drag horizontally to change θ or vertically to tilt the view. Press **Right** and **0**. At a quarter turn the geometric product is the unit bivector I, so its square is −1.
 
@@ -115,14 +121,13 @@ Press **G**. For unit vectors a and b in a Euclidean plane, the scalar term is c
 | 1, 2, 3, 4, 5 | Nested rings, sphere, projected 3-sphere, pyramid, clustered forces |
 | N | Open the Neural Engine comparison |
 | Drag map | Pan rings or forces, rotate the other projections |
-| Scroll, or click − and + | Zoom the map. Scroll toward a point at maximum zoom to enter it |
-| Drag Bundle | Vary the route from direct chords to shared paths |
-| Click point | Focus it. Click again to open |
-| Return / Escape | Toggle the lesson / return to the map |
-| Click a neighboring concept | Follow a prerequisite or consequence in the dependency view |
-| Left / Right, or drag the timeline | Select a concept |
-| Space | Play or pause. Advance one explanation every seven seconds |
-| Click the middle of a multi-step lesson | Cycle its explanation |
+| Scroll in / out | Move between the graph, lesson and application |
+| B | Cycle between direct chords and bundled paths |
+| Click point | Open a lesson |
+| Return / Escape | Descend / ascend one level |
+| I | Explore connections, including films and simulations |
+| Left / Right | Scrub the focused example and pause. On the map, select a concept |
+| Space | Pause or resume the focused loop |
 | 0 | Recenter the map, or set the experiment angle to 90° |
 | Control + Command + F | Toggle full screen |
 
@@ -130,7 +135,7 @@ The overview starts paused. Color follows the focused concept and its direct lin
 
 ## Geometric algebra and physics
 
-Press **G**, then **L**. The camera follows the geometric product from the map, unfolds the four prerequisite links and settles on a rotating arm. Press **Space** during the move to hold the dependency diagram. Select a lesson on the left or press Space again to continue. Use **I** to explore the full list of connections. On a linked lesson you can click a red destination near the timeline or zoom farther in. Escape exits the experiment. Press P for the piano.
+Press **G**, then **L** to move from the geometric product to a rotating arm. Use **I** to explore dependencies. Escape exits the experiment. Press P for the piano.
 
 | Scene | Experiment | Direct mathematical inputs |
 | --- | --- | --- |
@@ -140,7 +145,7 @@ Press **G**, then **L**. The camera follows the geometric product from the map, 
 | 4 · Cradle | Release one, two or three balls | Adding vectors, dot products, measuring an angle, rotors |
 | P · Piano | Change the initial force | Vectors, exterior product, bivectors, rotors |
 
-Inside the four lab scenes use **← →** or **1–4** to switch, **↑ ↓** or the red slider to change the input, **Space** to pause and **R** to restart. Drag the timeline to replay a moment. Changing the input while paused recalculates the same instant. The animation is retimed for teaching. The simulation clock above the controls shows physical time.
+Inside the four lab scenes use **1–4** to switch, **← →** to scrub, **↑ ↓** or the red slider to change the input, **Space** to pause and **R** to restart. Drag the timeline to replay a moment. Changing the input while paused recalculates the same instant. The animation is retimed for teaching. The simulation clock above the controls shows physical time.
 
 For example, pause the rotor after 0.5 s and move the impulse to the right. The point of application is r = (1.12, 0) m and the impulse is J = (0, 3) N·s. Their wedge gives a signed angular impulse of 3.36 N·m·s. Dividing by the moment of inertia of 2 kg·m² gives 1.68 rad/s. At the pivot it falls to zero. Move equally far left and it becomes −1.68 rad/s. A rotor R updates the arm by a′ = R a R̃, preserving its length.
 
@@ -174,7 +179,7 @@ Set `ATLAS_CPU_ONLY=1` to compare Core ML policies. Without `ATLAS_MASK` the ren
 
 ## One piano key
 
-Press **P** to try the silent piano mechanism. **Space** or a click strikes again. **Left** and **Right** adjust the force and restart. **Return** pauses or resumes. **M** opens the tutor with the piano selected. **Escape** from the piano returns to the previous lesson or map.
+Press **P** to try the silent piano mechanism. Click to strike again. **Up** and **Down** adjust the force and restart. **Left** and **Right** scrub the strike. **Space** or **Return** pauses or resumes. **M** opens the tutor with the piano selected. **Escape** from the piano returns to the previous lesson or map.
 
 1. Start with the default 2.6 N. The finger pushes 0.25 m to the left of the pivot. The initial turning effect is 0.65 N·m. In the plane this is the signed coefficient of the bivector τ = r ∧ F.
 2. The jack pushes up on the hammer until it slips away. Each arm rotates with a planar rotor, r′ = R r R̃. Watch the gap open while the hammer keeps moving.

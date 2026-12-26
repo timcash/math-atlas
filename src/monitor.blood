@@ -5,6 +5,7 @@ namespace atlas
 // Native read-only counters. The single Mach allocation per sample is released
 // in the same scope. No subprocess, shell, sudo or persistent monitoring daemon.
 pub extern service Counters {
+    fn clip(chapter:i32,play:i32,step:i32,hidden:i32) -> i32 = "atlas_clip"
     fn host() -> u32 = "mach_host_self"
     fn task() -> u32 = "mach_task_self"
     fn drop_port(task:u32,name:u32) -> i32 = "mach_port_deallocate"

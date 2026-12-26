@@ -13,10 +13,19 @@ pub fn nearest(s:State,p:Lens,x:f32,y:f32,range:f32) -> u64 {
 
 pub fn zoom(mut s:State,p:Lens,x:f32,y:f32,ratio:f32) {
     let current=if s.goal>0.0 {s.goal} else {s.zoom}
-    let z=std.num.clamp(current*ratio,0.52,15.0)
-    if z>=14.99 && ratio>1.0 {
-        let hit=nearest(s,p,x,y,70.0)
-        if hit<N {s.focus=hit; s.detail=true; s.tick=0; return}
+    let z=std.num.clamp(current*ratio,0.52,8.0)
+    if ratio>1.0 {
+        let hit=nearest(s,p,x,y,if s.zoom<2.0 {32.0} else {78.0})
+        if hit<N {
+            s.focus=hit
+            if z>=5.0 {open_lesson(mut s,hit);return}
+            let a=pos(s,p,hit)
+            s.anchor_x=a.x-p.w*0.5
+            s.anchor_y=a.y-p.h*0.528
+            s.goal=z
+            smooth_zoom(mut s)
+            return
+        }
     }
     s.goal=z
     s.anchor_x=x-p.w*0.5
@@ -35,12 +44,6 @@ pub fn smooth_zoom(mut s:State) {
     if z==s.goal {s.goal=0.0}
 }
 
-pub fn bar_start(w:f32) -> f32 { w-418.0 }
-pub fn seek(mut s:State,x:f32,w:f32) {
-    let u=std.num.clamp((x-155.0)/std.num.max(1.0,w-315.0),0.0,1.0)
-    s.focus=(u*(N-1).to_f32()+0.5).to_u64()
-    s.tick=0
-}
 pub fn touch(mut s:State,kind:u64,x:f32,y:f32,w:f32,h:f32,dy:f32) {
     if s.links.active {
         let q=backplate(lens(s,w,h))
@@ -53,7 +56,20 @@ pub fn touch(mut s:State,kind:u64,x:f32,y:f32,w:f32,h:f32,dy:f32) {
         return
     }
     let p=lens(s,w,h)
-    if kind==1 && !s.in_lab && !s.piano && x>w-554.0 && x<w-439.0 && y<60.0 {toggle_index(mut s);return}
+    // Preserve the plate inspection camera once inside the lab.
+    if kind==4 && s.in_lab && s.lab.scene==7 && !s.links.active && (dy<0.0 || s.plate.scale>1.001) {
+        s.plate.scale=std.num.clamp(s.plate.scale*std.f64.exp(-dy.to_f64()*0.003),1.0,2.5)
+        return
+    }
+    if kind==4 && (s.detail || s.in_lab || s.piano || s.clip<CLIPS) {
+        if s.cool>0 || (s.lift<1.0 && s.detail && dy<0.0) {return}
+        if s.scroll*dy<0.0 {s.scroll=0.0}
+        s.scroll+=dy
+        if s.scroll>=24.0 {shallower(mut s)}
+        else if s.scroll<= -36.0 && s.detail && s.clip==CLIPS {deeper(mut s)}
+        return
+    }
+    if s.clip<CLIPS {if kind==1 {s.playing= !s.playing};return}
     if (s.in_lab || s.piano) && kind==1 {
         let q=backplate(p)
         let u=(x-q.x)/q.k
@@ -113,8 +129,7 @@ pub fn touch(mut s:State,kind:u64,x:f32,y:f32,w:f32,h:f32,dy:f32) {
             sample_heat(mut s.plate,std.num.clamp((u-53.0)/1174.0,0.0,1.0).to_f64())
             return
         }
-        if kind==4 {s.plate.scale=std.num.clamp(s.plate.scale*std.f64.exp(-0.003*dy.to_f64()),0.42,2.5)}
-        else if kind==1 {s.drag=7;s.x=x;s.y=y;s.moved=false}
+        if kind==1 {s.drag=7;s.x=x;s.y=y;s.moved=false}
         else if kind==3 && s.drag==7 {
             let dx=x-s.x
             let delta=y-s.y
@@ -132,98 +147,40 @@ pub fn touch(mut s:State,kind:u64,x:f32,y:f32,w:f32,h:f32,dy:f32) {
     if s.in_lab && s.lab.scene>=5 {if kind==1 {s.running= !s.running};return}
     if s.in_lab {lab_touch(mut s,kind,x,y,w,h);return}
     if s.piano {if kind==1 {strike(mut s)}; return}
+    if !s.detail && s.lift==0.0 && ((kind==4 && dy< -2.0 && s.cool==0) || kind==1) {
+        let id=example_at(s,p,x,y)
+        if id<N {open_lesson(mut s,id);s.symbol=true;return}
+    }
     let planar=s.mode==0 || s.mode==4
     if kind==4 {
-        if s.detail {
-            let scene=lab_for(s.focus)
-            if dy< -1.0 && uses_topic(scene,s.focus) {start_route(mut s,scene);return}
-            if dy>0.0 {s.detail=false; s.playing=false}
-        } else {
-            zoom(mut s,p,x,y,std.f32.exp(std.num.clamp(-dy*0.004,-0.62,0.62)))
-        }
+        if s.cool==0 && s.lift==0.0 {zoom(mut s,p,x,y,std.f32.exp(std.num.clamp(-dy*0.006,-0.62,0.62)))}
         return
     }
     if kind==1 {
         s.x=x
         s.y=y
         s.moved=false
-        s.drag=0
-        if y>=h-104.0 && y<h-69.0 {
-            from_topic(mut s,x,w)
-            if s.flight>0 {return}
-        }
-        if y>=h-63.0 {
-            if x<62.0 {s.focus=(s.focus+N-1)%N}
-            else if x<101.0 {s.playing= !s.playing; return}
-            else if x<143.0 {s.focus=(s.focus+1)%N}
-            else if x<w-149.0 {s.drag=2; seek(mut s,x,w)}
-            else {s.detail= !s.detail}
-            s.tick=0
-            return
-        }
-        if !s.detail && x>w-663.0 && x<=w-554.0 && y>=16.0 && y<59.0 {start_route(mut s,8);return}
-        if !s.detail && x>w-862.0 && x<=w-770.0 && y>=65.0 && y<105.0 {start_route(mut s,7);return}
-        if !s.detail && x>w-770.0 && x<=w-666.0 && y>=65.0 && y<105.0 {compare_circle(mut s);return}
-        if !s.detail && x>w-666.0 && x<=w-565.0 && y>=65.0 && y<105.0 {start_route(mut s,6);return}
-        if !s.detail && x>w-565.0 && x<=w-464.0 && y>=65.0 && y<105.0 {start_route(mut s,5);return}
-        if (!s.detail && x>w-464.0 && x<=w-353.0 && y>=65.0 && y<105.0) ||
-            (s.detail && x>w-160.0 && y>=65.0 && y<105.0) {
-            let scene=lab_for(s.focus)
-            start_route(mut s,scene)
-            return
-        }
-        if y<65.0 && x>bar_start(w)-12.0 {
-            if s.detail {s.detail=false; return}
-            layout(mut s,std.num.min(4,((x+12.0-bar_start(w))/80.0).to_u64()))
-            return
-        }
-        if !s.detail && x<360.0 && y<126.0 {s.detail=true; s.tick=0; return}
-        if !s.detail && x>w-353.0 && x<=w-258.0 && y<105.0 {start_route(mut s,4);return}
-        if !s.detail && x>w-258.0 && x<=w-146.0 && y<105.0 {s.system=true; s.playing=false;return}
-        if !s.detail && x>w-146.0 && y<105.0 {
-            if x>w-62.0 { zoom(mut s,p,w*0.5,h*0.5,1.38) }
-            else if x<w-107.0 { zoom(mut s,p,w*0.5,h*0.5,0.72) }
-            else { reset(mut s) }
-            return
-        }
-        if !s.detail && y>h-108.0 && x>w-244.0 {
-            s.drag=3
-            s.d[7]=std.num.clamp((x-w+152.0)/119.0,0.0,1.0).to_f64()
-            step(mut s.d,0)
-            return
-        }
         s.drag=1
         return
     }
     if kind==2 {
-        if s.drag==1 && !s.moved && s.detail && (s.focus<242 || s.focus>=250) {
-            if !experiment(s.focus) && (x<w*0.27 || x>w*0.73) && y>=h*0.29 && y<h*0.69 {
+        if s.drag==1 && !s.moved && s.detail {
+            if clip_for(s.focus)==CLIPS && !experiment(s.focus) && (s.focus<242 || s.focus>=250) && (x<w*0.27 || x>w*0.73) && y>=h*0.29 && y<h*0.69 {
                 let list=neighbors(s,if x<w*0.5 {0} else {1})
                 let count=std.num.min(7,list.len())
                 let row=((y/h-0.29)*count.to_f32()/0.40).to_u64()
-                if row<count {s.focus=list[row]; s.playing=false}
-            } else {s.tick=(s.tick+1)%3}
+                if row<count {open_lesson(mut s,list[row])}
+            } else {s.playing= !s.playing}
         }
         if s.drag==1 && !s.moved && !s.detail {
             let hit=nearest(s,p,x,y,14.0)
-            if hit<N {
-                if hit==s.focus {s.detail=true}
-                s.tick=0
-                s.focus=hit
-                s.playing=false
-            }
+            if hit<N {open_lesson(mut s,hit)}
         }
         s.drag=0
         return
     }
     if kind==0 {s.drag=0; return}
     if kind!=3 || s.drag==0 {return}
-    if s.drag==2 {seek(mut s,x,w); return}
-    if s.drag==3 {
-        s.d[7]=std.num.clamp((x-w+152.0)/119.0,0.0,1.0).to_f64()
-        step(mut s.d,0)
-        return
-    }
     let dx=x-s.x
     let delta=y-s.y
     if !s.moved && dx.abs()+delta.abs()<2.0 {return}
@@ -232,7 +189,7 @@ pub fn touch(mut s:State,kind:u64,x:f32,y:f32,w:f32,h:f32,dy:f32) {
     s.y=y
     if s.detail {
         s.playing=false
-        s.angle+=dx.to_f64()*0.011
+        advance_shape(mut s,dx.to_f64()*0.011)
         s.tilt=std.num.clamp(s.tilt-delta*0.004,0.2,1.0)
     } else if planar {
         s.px+=dx

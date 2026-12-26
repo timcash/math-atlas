@@ -90,5 +90,4 @@ pub fn conformal(s:State,p:Lens,mut v:ui.View<Msg>) {
     let width=v.measure_text(op,ui.Font.sized(18.0*k,ui.FACE_MEDIUM))
     label(mut v,809,cx-width*0.5,y-40.0*k,op,18.0*k,ice(1.0),false)
     label(mut v,810,36.0*k,p.h-(if s.film {72.0*k} else {141.0}),s.topics[s.focus][3+s.tick%3],17.0*k,gray(230,1.0),false)
-    if !s.film {label(mut v,811,30.0,p.h-96.0,"Drag to turn    /    Click for next explanation",11.0,gray(176,1.0),true)}
 }

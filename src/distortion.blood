@@ -266,7 +266,7 @@ priv fn heat_hud(mut v:ui.View<Msg>,s:State,q:Bench,size:ui.Size,close:f32) {
         else if u<0.815 {"Cooling leaves unequal shrinkage across the thickness. The plate is drawn at true scale."}
         else if b.hold.mode==0 {"The dashed center section measures the rise of the edges. The 3D plate remains at true scale."}
         else {"The edges sit ${number(b.hold.free)} mm above the center. Repeat the same pass with four clamps."}
-    note(mut v,q,1222,53.0,668.0,if s.film {line} else {"Space  Play / pause    Drag  Seek    C  Clamp / release    X  Position    V  Checks    G  Plot scale    ↑ ↓  Power    R  Replay"},if s.film {18.0} else {15.0},white,false)
+    note(mut v,q,1222,53.0,668.0,line,if s.film {18.0} else {15.0},white,false)
 }
 pub fn thermal_view(s:State,p:Lens,mut v:ui.View<Msg>) {
     let q=backplate(p)

@@ -78,25 +78,11 @@ pub fn route_name(i:u64) -> str {
 pub fn route_title(i:u64) -> str {
     if i==4 {"Piano action"} else {lab_title(i)}
 }
-// Keep the shortcuts between the help text and the bundle slider even
-// for concepts used in every experiment.
-pub fn route_pitch(topic:u64,w:f32) -> f32 {
-    let count=0u64
-    for i:u64 in 0..SCENES {if uses_topic(i,topic) {count+=1}}
-    std.num.min(100.0,std.num.max(1.0,w-263.0)/std.num.max(1u64,count).to_f32())
-}
-pub fn routes(s:State,p:Lens,mut v:ui.View<Msg>) {
-    let slot=0u64
-    let pitch=route_pitch(s.focus,p.w)
-    for i:u64 in 0..SCENES {
-        if uses_topic(i,s.focus) {
-            let x=p.w-245.0-pitch*(slot+1).to_f32()
-            label(mut v,960+i,x,p.h-95.0,"↗  ${route_name(i)}",std.num.min(13.0,pitch*0.19),ice(1.0),false)
-            slot+=1
-        }
-    }
-}
 pub fn start_route(mut s:State,i:u64) {
+    s.from_lesson=s.detail
+    s.clip=CLIPS
+    s.cool=20
+    s.scroll=0.0
     if i>=8 {
         s.lab=Lab {scene:i}
         if i==11 {s.rig=fixture_run(0)} else {s.section=new_joint(i-8,225.0)}
@@ -114,28 +100,20 @@ pub fn start_route(mut s:State,i:u64) {
         s.piano=true
         strike(mut s)
     } else {lab_open(mut s,i)}
-    s.flight=1
+    s.flight=if s.from_lesson {84} else {1}
     s.detail=false
     s.running=true
     s.drag=0
-}
-pub fn from_topic(mut s:State,x:f32,w:f32) {
-    let slot=0u64
-    let pitch=route_pitch(s.focus,w)
-    for i:u64 in 0..SCENES {
-        if uses_topic(i,s.focus) {
-            let left=w-245.0-pitch*(slot+1).to_f32()
-            if x>=left-7.0 && x<left+pitch-7.0 {start_route(mut s,i);return}
-            slot+=1
-        }
-    }
 }
 pub fn prerequisite(mut s:State,j:u64) {
     let id=requirements(if s.piano {4} else {s.lab.scene})[j]
     open_lesson(mut s,id)
 }
 pub fn open_lesson(mut s:State,id:u64) {
-    s.playing=false
+    s.symbol=false
+    s.playing=true
+    s.clip=CLIPS
+    s.scroll=0.0
     s.focus=id
     s.detail=true
     s.in_lab=false

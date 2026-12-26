@@ -62,7 +62,7 @@ test "zero bundling puts all four intermediate points on the chord" {
     }
 }
 
-test "zoom holds its anchor, selection opens a lesson, the timeline reaches both ends" {
+test "zoom holds its anchor, selection opens a lesson, the playhead wraps in both directions" {
     let s=State {d:dataset(),topics:course()}
     let a=pos(s,lens(s,1200.0,760.0),246)
     touch(mut s,4,a.x,a.y,1200.0,760.0,-90.0)
@@ -74,10 +74,11 @@ test "zoom holds its anchor, selection opens a lesson, the timeline reaches both
     assert s.detail
     touch(mut s,4,b.x,b.y,1200.0,760.0,30.0)
     assert !s.detail
-    seek(mut s,155.0,1200.0)
-    assert s.focus==0
-    seek(mut s,1040.0,1200.0)
-    assert s.focus==N-1
+    s.angle=0.0
+    advance_shape(mut s,-TAU/28.0)
+    assert s.tick==2
+    advance_shape(mut s,TAU/28.0+0.0001)
+    assert s.tick==0
 }
 
 test "conformal linear map preserves the 45 degree angle while a stretch and critical point change it" {
@@ -110,7 +111,7 @@ test "wheel zoom accumulates and eases while keeping the same cursor anchor" {
 
 test "every terminal relation is unique, reversible and reachable through the index" {
     let s=State {d:dataset(),topics:course()}
-    for scene:u64 in 0..SCENES {
+    for scene:u64 in 0..(SCENES+CLIPS) {
         let ids=applications(scene)
         for j in 0..ids.len() {
             let id=ids[j]
@@ -157,4 +158,51 @@ test "seek in both directions on the weld timeline then return to the initial co
     touch(mut s,2,53.0,640.0,1280.0,720.0,0.0)
     assert s.plate.phase==0.0 && s.plate.hot==0.0 && s.plate.edge==0.0 && s.drag==0
     assert s.plate.hold.mode==3
+}
+
+test "each film symbol zooms to its lesson, loops there and comes back to the same map" {
+    let s=State {d:dataset(),topics:course(),px:5.0,py:3.0}
+    for i in 0..CLIPS {
+        let a=example_point(lens(s,1280.0,720.0),i)
+        s.cool=0
+        s.lift=0.0
+        touch(mut s,4,a.x,a.y,1280.0,720.0,-40.0)
+        assert s.symbol && s.focus==clip_math(i)[0] && s.detail && s.playing && s.clip==CLIPS
+        touch(mut s,4,a.x,a.y,1280.0,720.0,-40.0)
+        assert s.clip==CLIPS
+        s.lift=1.0
+        let theta=s.angle
+        for _ in 0..420 {advance_shape(mut s,TAU/420.0)}
+        assert (s.angle-theta).abs()<0.00001
+        touch(mut s,4,a.x,a.y,1280.0,720.0,-40.0)
+        assert s.clip==i && s.playing
+        toggle_index(mut s)
+        assert s.links.id==FIRST_CLIP+i && !s.playing
+        toggle_index(mut s)
+        assert s.playing
+        s.cool=0
+        touch(mut s,4,a.x,a.y,1280.0,720.0,40.0)
+        assert s.detail && s.clip==CLIPS && s.focus==clip_math(i)[0]
+        s.cool=0
+        touch(mut s,4,a.x,a.y,1280.0,720.0,40.0)
+        assert !s.detail && s.zoom==1.0 && s.px==5.0 && s.py==3.0
+    }
+}
+
+test "secondary entrances keep the original lesson and simulation zoom is reversible" {
+    let s=State {d:dataset(),topics:course()}
+    for i in 0..CLIPS {
+        for id in clip_math(i) {
+            open_lesson(mut s,id)
+            deeper(mut s)
+            assert s.clip==i && s.focus==id
+            shallower(mut s)
+            assert s.detail && s.focus==id && s.playing
+        }
+    }
+    open_lesson(mut s,246)
+    deeper(mut s)
+    assert s.in_lab && s.lab.scene==0 && s.running
+    shallower(mut s)
+    assert s.focus==246 && !s.in_lab && s.detail && s.playing
 }

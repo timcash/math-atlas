@@ -72,75 +72,50 @@ pub fn mesh(s:State,p:Lens,flying:bool,mut v:ui.View<Msg>) {
     }
     }
 }
-pub fn hud(s:State,p:Lens,mut v:ui.View<Msg>) {
-    let w=p.w
-    let h=p.h
-    let y=h-36.0
-    let subject=s.topics[s.focus][1]
-    label(mut v,400,30.0,31.0,"MATH ATLAS    /    $subject",11.0,gray(170,1.0),true)
-    label(mut v,401,30.0,53.0,s.topics[s.focus][0],if s.topics[s.focus][0].len()>26 {24.0} else {31.0},gray(255,1.0),false)
-    label(mut v,402,30.0,94.0,s.topics[s.focus][2],if s.topics[s.focus][2].len()>32 {16.0} else {22.0},ice(1.0),false)
-    label(mut v,431,w-547.0,33.0,"LINKS  [I]",12.0,gray(232,1.0),true)
-    if !s.detail {
-        for i:u64 in 0..5 {
-            label(mut v,410+i,bar_start(w)+i.to_f32()*80.0,33.0,layout_name(i),12.0,gray(if s.mode==i {255} else {146},1.0),true)
+
+// Move the selected vertex into the centre while its neighborhood fades.
+// Map coordinates never change during this transition, including on reversal.
+pub fn explore(s:State,p:Lens,mut v:ui.View<Msg>) {
+    let i=clip_for(s.focus)
+    let a=if s.symbol && i<CLIPS && s.mode==0 && s.zoom<1.5 {example_point(p,i)} else {pos(s,p,s.focus)}
+    let t=ease(s.lift,0.0,1.0)
+    let center=glide(a,pt(p.w*0.5,p.h*0.51),t)
+    if t<1.0 {
+        let cam=track(p,a,center,1.0+3.5*t)
+        graph_layer(s,cam,t>0.0,mut v)
+        v.canvas("examples",ui.Size {w:p.w,h:p.h}) {mut c,_ =>
+            for j:u64 in 0..CLIPS {
+                let b=pos(s,cam,clip_math(j)[0])
+                c.arc(b,7.0,0.0,6.284,stroke(gray(249,0.86),1.15))
+            }
         }
-        label(mut v,435,w-795.0,33.0,"FIXTURES [F]",11.0,ice(1.0),true)
-        label(mut v,434,w-655.0,33.0,"JOINTS [J]",11.0,ice(1.0),true)
-        label(mut v,430,w-850.0,74.0,"HEAT  [D]",11.0,ice(1.0),true)
-        label(mut v,429,w-757.0,74.0,"CIRCLE  [Q]",11.0,ice(1.0),true)
-        label(mut v,428,w-653.0,74.0,"WELD  [W]",11.0,ice(1.0),true)
-        label(mut v,427,w-547.0,74.0,"NPU  [N]",11.0,ice(1.0),true)
-        label(mut v,426,w-450.0,74.0,"PHYSICS  [L]",11.0,ice(1.0),true)
-        label(mut v,425,w-343.0,74.0,"PIANO  [P]",11.0,gray(204,1.0),true)
-        label(mut v,424,w-244.0,74.0,"SYSTEM  [M]",11.0,gray(204,1.0),true)
-        label(mut v,415,w-140.0,70.0,"−",18.0,gray(204,1.0),false)
-        label(mut v,416,w-103.0,74.0,"${(s.zoom*100.0).to_u64()}%",11.0,gray(229,1.0),true)
-        label(mut v,417,w-44.0,70.0,"+",18.0,gray(204,1.0),false)
-        label(mut v,418,w-231.0,h-95.0,"BUNDLE",11.0,gray(156,1.0),true)
-        let guide=if s.mode==2 {"Drag to rotate XW / YZ"} else if s.mode==0 || s.mode==4 {"Drag to pan"} else {"Drag to rotate"}
-        let slots=0u64
-        for i:u64 in 0..SCENES {if uses_topic(i,s.focus) {slots+=1}}
-        if w-245.0-slots.to_f32()*100.0>415.0 {
-            label(mut v,419,31.0,h-96.0,"$guide    /    Scroll to zoom    /    Enter to open",11.0,gray(156,1.0),true)
-        }
-    } else {
-        label(mut v,426,w-139.0,74.0,"PHYSICS  [L]",11.0,ice(1.0),true)
-        label(mut v,420,w-139.0,34.0,"←  BACK TO MAP",12.0,gray(232,1.0),true)
+        if s.mode==0 && s.zoom<1.5 {example_ring(s,cam,mut v)}
+        if t>0.0 {shade(mut v,p,t)}
     }
-    label(mut v,421,w-136.0,y-7.0,"${s.focus+1} / $N",12.0,gray(205,1.0),true)
-    label(mut v,422,w-62.0,y-7.0,if s.detail {"MAP"} else {"OPEN"},12.0,gray(255,1.0),true)
-    v.canvas("hud",ui.Size {w,h}) {mut c,_ =>
-        let bright=gray(251,1.0)
-        let pen=stroke(bright,1.55)
-        if !s.detail {
-            let x=bar_start(w)+s.mode.to_f32()*80.0
-            c.line(pt(x,55.0),pt(x+layout_name(s.mode).len().to_f32()*7.2,55.0),pen)
-            let k=w-152.0+s.d[7].to_f32()*119.0
-            c.line(pt(w-152.0,h-88.0),pt(w-33.0,h-88.0),stroke(gray(119,1.0),1.2))
-            c.line(pt(w-152.0,h-88.0),pt(k,h-88.0),pen)
-            c.arc(pt(k,h-88.0),2.1,0.0,6.284,stroke(bright,4.2))
+    if t>0.0 {
+        if i<CLIPS {
+            section_shape(s,p,i,center,std.num.max(0.001,t),mut v)
+            if t>0.7 {
+                label(mut v,407,30.0,p.h-63.0,s.topics[s.focus][3+s.tick],16.0,gray(213,ease(t,0.7,1.0)),false)
+            }
+        } else if t>0.5 {
+            detail(s,p,mut v)
+            if t<1.0 {
+                v.canvas("reveal",ui.Size {w:p.w,h:p.h}) {mut c,_ =>
+                    face(mut c,pt(0.0,0.0),pt(p.w,0.0),pt(p.w,p.h),pt(0.0,p.h),gray(12,2.0*(1.0-t)))
+                }
+            }
         }
-        c.line(pt(30.0,h-66.0),pt(w-30.0,h-66.0),stroke(gray(58,1.0),0.8))
-        for i:u64 in 0..2 {
-            let x=43.0+i.to_f32()*78.0
-            let dx=if i==0 {4.0} else {-4.0}
-            c.line(pt(x+dx,y-6.0),pt(x-dx,y),pen)
-            c.line(pt(x+dx,y+6.0),pt(x-dx,y),pen)
+        v.canvas("playhead",ui.Size {w:p.w,h:p.h}) {mut c,_ =>
+            c.line(pt(0.0,p.h-2.0),pt(p.w*(s.angle/TAU).to_f32(),p.h-2.0),stroke(ice(t),2.0))
         }
-        if s.playing {
-            c.line(pt(79.0,y-6.0),pt(79.0,y+6.0),stroke(bright,3.0))
-            c.line(pt(85.0,y-6.0),pt(85.0,y+6.0),stroke(bright,3.0))
-        } else { c.tri_solid(pt(77.0,y-7.0),pt(89.0,y),pt(77.0,y+7.0),bright,0) }
-        let span=w-315.0
-        let atx=155.0+span*s.focus.to_f32()/(N-1).to_f32()
-        c.line(pt(155.0,y),pt(w-160.0,y),stroke(gray(84,1.0),1.0))
-        for i:u64 in 0..51 {
-            let x=155.0+span*i.to_f32()/50.0
-            let l=if i%5==0 {4.0} else {1.8}
-            c.line(pt(x,y-l),pt(x,y+l),stroke(gray(108,1.0),0.7))
-        }
-        c.line(pt(155.0,y),pt(atx,y),pen)
-        c.line(pt(atx,y-7.0),pt(atx,y+7.0),stroke(bright,2.5))
+    }
+    label(mut v,401,30.0,26.0,s.topics[s.focus][0],29.0,gray(255,1.0),false)
+    formula(mut v,Bench {x:0.0,y:0.0,k:1.0},402,30.0,67.0,s.topics[s.focus][2],if s.topics[s.focus][2].len()>32 {18.0} else {24.0},ice(1.0))
+    if i<CLIPS {
+        label(mut v,403,30.0,105.0,"↳  ${clip_title(i)}   ·   7 s",13.0,gray(190,1.0),false)
+    }
+    if !s.detail && t==0.0 {
+        label(mut v,404,30.0,p.h-39.0,"Scroll to explore    ·    I   connections",12.0,gray(167,1.0),false)
     }
 }

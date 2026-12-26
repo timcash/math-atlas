@@ -97,11 +97,14 @@ test "all featured simulation edges navigate both ways through live input" {
             assert id<N && !purpose(i,j).is_empty()
             for prior in 0..j {assert ids[prior]!=id}
             s.focus=id
+            toggle_index(mut s)
+            let links=related(s,id,1)
             let slot=0u64
-            for scene in 0..i {if uses_topic(scene,id) {slot+=1}}
-            let x=1280.0-245.0-route_pitch(id,1280.0)*(slot+1).to_f32()+10.0
-            touch(mut s,1,x,628.0,1280.0,720.0,0.0)
-            assert s.flight==1
+            while links[slot]!=N+i {slot+=1}
+            s.links.page=slot/8
+            touch(mut s,1,1000.0,225.0+52.0*(slot%8).to_f32(),1280.0,720.0,0.0)
+            open_link(mut s)
+            assert s.flight>0
             assert (i==4 && s.piano) || (i!=4 && s.in_lab && s.lab.scene==i)
             s.flight=0
             if i>=7 {

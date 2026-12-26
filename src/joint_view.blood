@@ -179,7 +179,7 @@ pub fn joint_view(s:State,p:Lens,mut v:ui.View<Msg>) {
         }} else if j.phase<0.48 {"The hot fibers try to expand. Cooler steel holds them back. Watch the stress change sign."}
         else if j.phase<0.75 {"Once a fiber yields, part of its strain remains. The red curve carries this history through cooling."}
         else {"Compare the ends with the center. Both predictions use the same temperature field. Only red retains plastic strain."}
-    note(mut v,q,1910,53.0,668.0,if s.film {line} else {"1  Butt    2  Lap    3  Tee       ↑ ↓  Heat input       ← →  Seek       Space  Pause       R  Replay       I  Math links"},if s.film {17.0} else {14.0},white,false)
+    note(mut v,q,1910,53.0,668.0,line,if s.film {17.0} else {14.0},white,false)
 }
 
 // The nozzle marks passage across x=0. Its 8 mm/s axial motion samples

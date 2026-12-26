@@ -1,0 +1,159 @@
+namespace atlas
+
+// IDs live beyond the simulation terminals, never in the projection buffer.
+// First edge is the featured lesson. Further edges are alternate entrances.
+pub const CLIPS:u64=8
+pub const FIRST_CLIP:u64=N+SCENES
+pub fn clip_math(i:u64) -> Vec<u64> {
+    match i {
+        0=>[336,270,269]
+        1=>[276,316]
+        2=>[332,330,288,278]
+        3=>[339,341,324,325]
+        4=>[342,340,289]
+        5=>[308,267,309,310,327,333]
+        6=>[321,320,319,323]
+        _=>[345,343,344,346]
+    }
+}
+pub fn clip_title(i:u64) -> str {
+    match i {
+        0=>"Heat diffusion",1=>"Thermal expansion",2=>"Curvature",3=>"Yielding",
+        4=>"Springback",5=>"Weld heating",6=>"Plastic strain",_=>"Residual bow"
+    }
+}
+pub fn clip_for(id:u64) -> u64 {
+    if id<267 {return CLIPS}
+    for i:u64 in 0..CLIPS {if clip_math(i).contains(id) {return i}}
+    CLIPS
+}
+pub fn show_clip(mut s:State,i:u64) {
+    if !clip_math(i).contains(s.focus) {s.focus=clip_math(i)[0]}
+    s.detail=true
+    s.in_lab=false
+    s.piano=false
+    s.running=false
+    s.flight=0
+    s.drag=0
+    s.playing=true
+    s.clip=i
+    s.lift=1.0
+    s.scroll=0.0
+    s.cool=18
+}
+pub fn deeper(mut s:State) {
+    if !s.detail {open_lesson(mut s,s.focus);return}
+    let i=clip_for(s.focus)
+    if i<CLIPS {show_clip(mut s,i);return}
+    let scene=lab_for(s.focus)
+    if uses_topic(scene,s.focus) {start_route(mut s,scene)}
+}
+pub fn shallower(mut s:State) {
+    if s.clip<CLIPS {
+        s.clip=CLIPS
+        s.playing=true
+    } else if s.in_lab || s.piano {
+        back_to_map(mut s)
+        if s.from_lesson {open_lesson(mut s,s.focus);s.lift=1.0}
+    } else {
+        s.detail=false
+        s.playing=false
+    }
+    s.cool=14
+    s.scroll=0.0
+    s.drag=0
+}
+pub fn advance_shape(mut s:State,delta:f64) {
+    s.angle+=delta
+    while s.angle<0.0 {s.angle+=TAU}
+    while s.angle>=TAU {s.angle-=TAU}
+    s.tick=(s.angle*3.0/TAU).to_u64()%3
+}
+
+// Orthographic sections of the same field. Height and strain excursions
+// are schematic here. Physical dimensions are given in the rendered cuts.
+priv fn section_z(i:u64,x:f64,t:f64) -> f64 {
+    if i==0 {
+        let variance=0.035+0.22*t
+        return 0.15*std.f64.exp(-x*x/(2.0*variance))/std.f64.sqrt(variance)
+    }
+    if i==5 {let r=x+1.25-2.5*t;return 0.63*std.f64.exp(-17.0*r*r)}
+    if i==1 {return 0.0}
+    let bend=if i==4 {0.63-0.43*t} else if i==7 {0.38*t} else {0.55*t}
+    bend*(x*x-0.34)
+}
+pub fn section_shape(s:State,p:Lens,i:u64,center:ui.canvas.Pt,u:f32,mut v:ui.View<Msg>) {
+    let k=std.num.min(p.w*0.31,p.h*0.47)*u
+    let m=mount(Bench {x:0.0,y:0.0,k:1.0},0.42,0.33,k,center.x,center.y)
+    let t=if i==5 {s.angle/TAU} else {0.5-0.5*std.f64.cos(s.angle)}
+    let width=if i==1 {0.84+0.16*t} else {1.0}
+    let wave=i==0 || i==5
+    let rows=if wave {12u64} else {5u64}
+    for row in 0..rows {
+        let y=0.36-0.72*row.to_f64()/(rows-1).to_f64()
+        let z=if wave {0.0} else {-0.12+0.06*row.to_f64()}
+        let accent=if wave {row==rows/2} else if i==3 || i==6 {z.abs()*t>0.047} else {row==rows-1}
+        v.canvas("section$row",ui.Size {w:p.w,h:p.h}) {mut c,_ =>
+            for j:u64 in 0..32 {
+                let a=j.to_f64()/16.0-1.0
+                let b=a+0.0625
+                let za=section_z(i,a,t)+z
+                let zb=section_z(i,b,t)+z
+                let left=if wave {y} else {-0.32}
+                let right=if wave {y} else {0.32}
+                let x0=a*width+width-1.0
+                let x1=b*width+width-1.0
+                let l=pix(m,x0,left,za)
+                let r=pix(m,x1,left,zb)
+                let far=pix(m,x0,right,za)
+                let pen=stroke(if accent {ice(u)} else {gray(226,u*0.73)},if accent {2.7} else {1.0})
+                if wave {
+                    if j%2==0 {c.line(l,pix(m,a,y,0.0),stroke(gray(170,u*0.22),0.9))}
+                } else {
+                    if row==rows-1 {
+                        face(mut c,l,r,pix(m,x1,right,zb),far,gray((117+j*3).to_u8(),u*0.68))
+                        c.line(far,pix(m,x1,right,zb),stroke(gray(251,u),1.4))
+                    }
+                    if j%2==0 {c.line(l,far,stroke(gray(235,u*0.36),0.8))}
+                    if j==31 {c.line(r,pix(m,x1,right,zb),pen)}
+                }
+                c.line(l,r,pen)
+            }
+        }
+    }
+}
+
+// Space the example symbols halfway between the neighborhood labels.
+pub fn example_point(p:Lens,i:u64) -> ui.canvas.Pt {
+    let angle=TAU*(i.to_f64()+0.5)/8.0
+    pt(p.x+p.rx*1.34*std.f64.cos(angle).to_f32(),p.y+p.ry*1.34*std.f64.sin(angle).to_f32())
+}
+pub fn example_at(s:State,p:Lens,x:f32,y:f32) -> u64 {
+    if s.mode!=0 || s.zoom>=1.5 {return N}
+    for i:u64 in 0..CLIPS {
+        let b=example_point(p,i)
+        if ui.canvas.Pt.dist(b,pt(x,y))<24.0 || ((x-b.x).abs()<58.0 && y>=b.y+23.0 && y<b.y+42.0) {
+            return clip_math(i)[0]
+        }
+    }
+    N
+}
+pub fn example_ring(s:State,p:Lens,mut v:ui.View<Msg>) {
+    let glyphs=["s²","ε","κ","κᵧ","κᵣ","Q","εₚ","Δb"]
+    let active=clip_for(s.focus)
+    for i:u64 in 0..CLIPS {
+        let b=example_point(p,i)
+        let ink=if active==i {ice(1.0)} else {gray(236,1.0)}
+        v.canvas("glyph$i",ui.Size {w:p.w,h:p.h}) {mut c,_ =>
+            let a=pos(s,p,clip_math(i)[0])
+            c.quad_bezier(a,pt(p.x,b.y),b,stroke(if active==i {ice(0.8)} else {gray(166,0.18)},1.0))
+            c.arc(b,10.0,0.0,6.284,stroke(gray(12,1.0),20.0))
+            c.arc(b,20.0,0.0,6.284,stroke(if active==i {ink} else {gray(115,1.0)},1.1))
+        }
+        let width=v.measure_text(glyphs[i],ui.Font.sized(20.0,ui.FACE_USER))
+        formula(mut v,Bench {x:0.0,y:0.0,k:1.0},2400+i,b.x-width*0.5,b.y-12.0,glyphs[i],20.0,ink)
+        let title=clip_title(i)
+        let tw=v.measure_text(title,ui.Font.sized(12.0,ui.FACE_MEDIUM))
+        label(mut v,2410+i,b.x-tw*0.5,b.y+24.0,title,12.0,ink,false)
+    }
+}

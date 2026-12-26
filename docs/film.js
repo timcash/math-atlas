@@ -9,3 +9,10 @@ export const chapters = [
   [322, 'Plastic strain', 'Look across 24 mm of the seam. The four layers separate for visibility. Red marks the magnitude of plastic strain that remains as the steel cools.'],
   [346, 'Residual bow', 'Release the grips after 1,200 seconds. A strain difference through the thickness lifts the ends by about 0.142 mm in this model.']
 ]
+
+// Zero-based lesson IDs, matching clip_math in src/examples.blood.
+export const sources = [
+  [336,270,269], [276,316], [332,330,288,278], [339,341,324,325],
+  [342,340,289], [308,267,309,310,327,333], [321,320,319,323], [345,343,344,346]
+]
+export const clipFor = id => sources.findIndex(ids=>ids.includes(id))

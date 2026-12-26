@@ -304,7 +304,7 @@ pub fn circle_view(s:State,p:Lens,u:f32,theta:f32,m:f32,handoff:f32,mut v:ui.Vie
     note(mut v,q,1161,947.0,43.0,"ANGLE    ${number((phase*360.0).to_f64())}°",15.0,alpha,true)
     formula(mut v,q,1162,946.0,70.0,"(${number(a.x.to_f64())}, ${number(a.y.to_f64())})",25.0,gray(248,fade))
     let caption=if blend>0.5 {"Project the helix onto the 𝑥𝑦 plane. The same circle appears."} else {"The areas add to one. Every solution lies on the circle."}
-    note(mut v,q,1164,53.0,669.0,if s.film {caption} else {"2   Pair       4   Quad       ← →   Turn       Space   Pause / play       Esc   Atlas"},17.0,gray(238,fade),false)
+    note(mut v,q,1164,53.0,669.0,caption,17.0,gray(238,fade),false)
 }
 
 pub fn fly_sphere(mut s:State,u:f32) {

@@ -270,7 +270,7 @@ pub fn lab_view(s:State,p:Lens,mut v:ui.View<Msg>) {
         let hint=if i==0 {"Drag across the pivot"} else {"Drag the incoming path up or down"}
         note(mut v,q,724,55.0,613.0,hint,12.0,dim,true)
     }
-    let footer=if s.film {"PLANAR MECHANICS     /     480 PHYSICS STEPS PER SECOND"} else {"← →  Scene      ↑ ↓  Adjust      Space  Pause / play      R  Restart      Drag timeline to seek      Esc  Back"}
+    let footer="PLANAR MECHANICS     /     480 PHYSICS STEPS PER SECOND"
     note(mut v,q,722,55.0,677.0,footer,12.0,dim,true)
     let state=if s.film || s.running {"TIME"} else {"PAUSED"}
     note(mut v,q,723,1075.0,677.0,"$state   $duration s",13.0,white,true)

@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#090909">
+<title>Math Atlas · Why welds bend</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<style>
+*{box-sizing:border-box}
+body{background:#090909;color:#eee;margin:0;overflow:hidden;overscroll-behavior:none;user-select:none;touch-action:none;font:15px/1.4 system-ui,sans-serif}
+canvas,video{position:absolute;inset:0;width:100%;height:100%}
+canvas{cursor:grab}
+video{background:#000;object-fit:contain;pointer-events:none;opacity:0;transform:scale(.78);transition:opacity .32s,transform .46s cubic-bezier(.2,.7,.15,1)}
+video.active{opacity:1;transform:none}
+header,footer{position:absolute;left:clamp(22px,4vw,72px);right:4vw;pointer-events:none}
+header{top:5vh}
+h1{margin:0;font-size:clamp(26px,3.4vw,60px);font-weight:480;line-height:1.08;letter-spacing:-.045em}
+#math{margin:.42em 0 0;font:clamp(18px,2vw,34px)/1.16 'STIX Two Math','Cambria Math',Georgia,serif;color:#ff334b}
+footer{bottom:4vh;color:#bbb;max-width:72ch;font-size:clamp(13px,1.3vw,19px)}
+footer.hint{font:12px/1.5 ui-monospace,monospace;color:#999}
+@media(max-height:500px){header{top:3vh}h1{font-size:22px}#math{font-size:16px}footer{font-size:12px}}
+</style>
+</head>
+<body>
+<canvas aria-label="Math Atlas. Choose a symbol. Zoom in or press Enter for the animation and again for the film. Escape zooms out."></canvas>
+<header><h1>Why welds bend</h1><p id="math"></p></header>
+<footer class="hint" aria-live="polite"></footer>
+<video muted playsinline preload="metadata" src="why-welds-bend.mp4" aria-label="Weld application"></video>
+<script type="module" src="atlas.js"></script>
+</body>
+</html>

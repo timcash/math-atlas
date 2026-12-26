@@ -1,8 +1,8 @@
 namespace atlas
 
-// Terminal vertices use N..N+11 only in the learning graph. Projection
-// anchors in the map buffer are never dereferenced as lessons.
+// Simulation and film terminals share the learning index, outside the spatial buffer.
 pub fn applications(scene:u64) -> Vec<u64> {
+    if scene>=SCENES {return clip_math(scene-SCENES)}
     let ids:Vec<u64>=[]
     for id in requirements(scene) {ids.push(id)}
     if scene>=8 {
@@ -33,6 +33,8 @@ pub fn related(s:State,id:u64,side:u64) -> Vec<u64> {
         return []
     }
     let ids=adjacent(s,id,side)
+    let clip=clip_for(id)
+    if side==1 && clip<CLIPS {ids.push(FIRST_CLIP+clip)}
     if side==1 {
         for scene:u64 in 0..SCENES {if uses_topic(scene,id) {ids.push(N+scene)}}
     }
@@ -52,7 +54,7 @@ pub fn toggle_index(mut s:State) {
         s.running=s.links.resume
         s.playing=s.links.play
     } else {
-        let id=if s.piano {N+4} else if s.in_lab {N+s.lab.scene} else {s.focus}
+        let id=if s.clip<CLIPS {FIRST_CLIP+s.clip} else if s.piano {N+4} else if s.in_lab {N+s.lab.scene} else {s.focus}
         s.links=IndexView {active:true,id,resume:s.running,play:s.playing}
         s.running=false
         s.playing=false
@@ -76,6 +78,7 @@ pub fn open_link(mut s:State) {
     let id=s.links.id
     toggle_index(mut s)
     if id<N {open_lesson(mut s,id)}
+    else if id>=FIRST_CLIP {show_clip(mut s,id-FIRST_CLIP)}
     else if !(s.piano && id==N+4) && !(s.in_lab && id==N+s.lab.scene) {start_route(mut s,id-N)}
 }
 priv fn page_count(s:State) -> u64 {
@@ -110,7 +113,7 @@ pub fn index_click(mut s:State,x:f32,y:f32) {
     if j<ids.len() {visit(mut s.links,ids[j])}
 }
 priv fn link_name(s:State,id:u64) -> str {
-    if id<N {s.topics[id][0].clone()} else {route_title(id-N)}
+    if id<N {s.topics[id][0].clone()} else if id>=FIRST_CLIP {clip_title(id-FIRST_CLIP)} else {route_title(id-N)}
 }
 // Distinguish the working solver, its verification and its mathematical
 // background. The benchmark and the live predictor take different paths.
@@ -139,11 +142,11 @@ pub fn index_view(s:State,p:Lens,mut v:ui.View<Msg>) {
     let dim=gray(183,1.0)
     let red=ice(1.0)
     let pages=page_count(s)
-    note(mut v,q,1800,53.0,29.0,if sim {"MATH ATLAS    /    SIMULATION"} else {"MATH ATLAS    /    LEARNING GRAPH"},13.0,dim,true)
+    note(mut v,q,1800,53.0,29.0,if id>=FIRST_CLIP {"APPLICATION    /    FILM"} else if sim {"MATH ATLAS    /    SIMULATION"} else {"MATH ATLAS    /    LEARNING GRAPH"},13.0,dim,true)
     title_at(mut v,q,1801,51.0,53.0,link_name(s,id),38.0,white)
     note(mut v,q,1802,1100.0,40.0,"CLOSE   [I]",15.0,white,true)
     if sim {
-        note(mut v,q,1803,53.0,113.0,"${applications(id-N).len()} connections    /    Select a concept to follow the mathematics behind this simulation.",18.0,dim,false)
+        note(mut v,q,1803,53.0,113.0,"${applications(id-N).len()} connections    /    Select a concept to follow the mathematics behind this application.",18.0,dim,false)
     } else {
         note(mut v,q,1803,53.0,113.0,s.topics[id][3],18.0,dim,false)
     }
@@ -182,10 +185,10 @@ pub fn index_view(s:State,p:Lens,mut v:ui.View<Msg>) {
             let width=v.measure_text(name,ui.Font.sized(19.0,ui.FACE_MEDIUM))
             let em=19.0*std.num.min(1.0,295.0/std.num.max(1.0,width))
             note(mut v,q,key,x,y,name,em,white,false)
-            note(mut v,q,key+1,x,y+24.0,if target>=N {"SIMULATION   ↗"} else if sim {role(s,id-N,target)} else {s.topics[target][1].clone()},12.0,if target>=N {red} else {dim},true)
+            note(mut v,q,key+1,x,y+24.0,if target>=FIRST_CLIP {"FILM   ↗"} else if target>=N {"SIMULATION   ↗"} else if sim {role(s,id-N,target)} else {s.topics[target][1].clone()},12.0,if target>=N {red} else {dim},true)
         }
     }
     note(mut v,q,1891,53.0,667.0,"←  BACK   [ESC]",15.0,white,true)
-    note(mut v,q,1892,504.0,667.0,if sim {"OPEN SIMULATION   [ENTER]"} else {"OPEN LESSON   [ENTER]"},15.0,white,true)
+    note(mut v,q,1892,504.0,667.0,if id>=FIRST_CLIP {"PLAY FILM   [ENTER]"} else if sim {"OPEN SIMULATION   [ENTER]"} else {"OPEN LESSON   [ENTER]"},15.0,white,true)
     if pages>1 {note(mut v,q,1893,1035.0,667.0,"←    ${s.links.page+1} / $pages    →",16.0,white,true)}
 }

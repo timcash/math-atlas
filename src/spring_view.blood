@@ -141,5 +141,5 @@ pub fn spring_view(s:State,p:Lens,mut v:ui.View<Msg>) {
         }
         disc(mut c,pos2(q,px,648.0),4.0*q.k,white)
     }
-    note(mut v,q,2062,53.0,671.0,if s.film {"END RISE FROM CENTER    /    GRIP MOMENT    /    MODEL PREDICTION"} else {"← →  Step     Space  Pause     R  Replay     I  Math links     J  Joints     /     End rise and grip moment"},14.0,dim,true)
+    note(mut v,q,2062,53.0,671.0,"END RISE FROM CENTER    /    GRIP MOMENT    /    MODEL PREDICTION",14.0,dim,true)
 }

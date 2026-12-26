@@ -130,7 +130,7 @@ pub fn piano_view(s:State,p:Lens,mut v:ui.View<Msg>) {
     note(mut v,q,621,978.0,49.0,"SLOW MOTION   /   ${a.tick*1000/2400} ms",13.0,dim,true)
     note(mut v,q,622,978.0,78.0,"TORQUE    ${number(a.torque)} N·m",13.0,white,true)
     note(mut v,q,623,978.0,104.0,"IMPULSE   ${number(a.impulse)} N·s",13.0,white,true)
-    let footer=if s.film {"ONE KEY     /     TWO ROTORS     /     ONE STRING MODE"} else {"Space  Strike     ← →  Force     Return  Pause / resume     Esc  Map     M  System"}
+    let footer="ONE KEY     /     TWO ROTORS     /     ONE STRING MODE"
     note(mut v,q,624,51.0,665.0,footer,12.0,dim,true)
     note(mut v,q,625,990.0,665.0,"STRING MOTION  ×2.4",12.0,dim,true)
 }

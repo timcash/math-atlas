@@ -29,9 +29,9 @@ footer{border-top:1px solid #333;margin-top:28px;padding-top:20px}
 <body>
 <video src="why-welds-bend.mp4" playsinline muted loop controls preload="auto" aria-label="Why welds bend. Click to pause. Press F for fullscreen. Scroll down for chapters and math lessons."></video>
 <main>
-<nav><a href="index.html">← Math Atlas</a><a href="fixtures.html#case-2">Try the fixture →</a></nav>
+<nav><a href="atlas.html">← Math graph</a><a href="fixtures.html#case-2">Try the fixture →</a></nav>
 <header><h1>Why welds bend</h1><button id="fullscreen">Fullscreen ↗</button></header>
-<p>Click the picture or press Space to pause. Use the arrow keys to change chapters and F for fullscreen.</p>
+<p>Click the picture or press Space to pause. Use the arrow keys to scrub the film and F for fullscreen.</p>
 <ol></ol>
 <p>The steel strip and the bonded plates are drawn to scale. The separate red profiles magnify height 4× for bending and 180× for the weld. The grips impose ideal end rotations. These are model predictions for heated steel, without melting or physical calibration.</p>
 <footer><a href="why-welds-bend.mp4">Open MP4</a><a href="https://github.com/timcash/math-atlas/blob/main/films/README.md">Bloodshot source ↗</a></footer>
@@ -60,7 +60,8 @@ document.addEventListener('keydown',e=>{
   if(e.key.toLowerCase()==='f') fullscreen()
   if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
     e.preventDefault()
-    show(Math.floor(movie.currentTime/7)+(e.key==='ArrowLeft'?-1:1))
+    movie.pause()
+    movie.currentTime=(movie.currentTime+movie.duration+(e.key==='ArrowLeft'?-.25:.25))%movie.duration
   }
 })
 chapters.forEach(([lesson,name,text],i)=>{

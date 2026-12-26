@@ -6,6 +6,8 @@ pub struct Duel {
     pred:Vec<f32>=[]
     delta:Vec<f32>=[]
     ticks:u64=0
+    tape:Vec<f64>=[]
+    cursor:u64=0
     lane:u64=0
     anchored:bool=true
     ready:bool=false
@@ -56,7 +58,32 @@ pub fn duel_frame(mut d:Duel) needs {ga.Engine,std.sys.Clock} {
     d.samples[(d.ticks/8)%144]=d.err.to_f32()
     d.ticks+=8
 }
+// Cache only the visible samples for one seven-second rollout. Scrubbing
+// the picture does not retrain or mutate the live inference buffers.
+priv const SAMPLE:u64=1163
+pub fn scrub_duel(mut d:Duel,right:bool) {
+    let count=d.tape.len()/SAMPLE
+    if count==0 {return}
+    d.cursor=(d.cursor+if right {1} else {count-1})%count
+}
+pub fn play_duel(mut d:Duel) needs {ga.Engine,std.sys.Clock} {
+    let n=d.tape.len()/SAMPLE
+    if n==LAB_FRAMES || d.cursor+1<n {scrub_duel(mut d,true);return}
+    duel_frame(mut d)
+    if !d.ready || d.failed {return}
+    for j:u64 in 0..10 {
+        for i:u64 in 0..58 {
+            d.tape.push(d.cpu[j*POP+i])
+            d.tape.push(d.pred[j*POP+i].to_f64())
+        }
+    }
+    d.tape.push(d.err)
+    d.tape.push(d.left)
+    d.tape.push(d.right)
+    d.cursor=n
+}
 priv fn value(d:Duel,side:u64,j:u64,i:u64) -> f64 {
+    if !d.tape.is_empty() {return d.tape[d.cursor*SAMPLE+2*(j*58+i)+side]}
     if side==0 {d.cpu[j*POP+i]} else {d.pred[j*POP+i].to_f64()}
 }
 priv fn project3(x:f64,y:f64,z:f64) -> Arm {xy(0.866*x-0.5*z,0.25*x+0.866*y+0.433*z)}
@@ -73,6 +100,10 @@ priv fn direction(d:Duel,side:u64) -> Arm {
 }
 pub fn duel_view(s:State,p:Lens,mut v:ui.View<Msg>) {
     let d=s.duel
+    let recorded= !d.tape.is_empty()
+    let frame=if recorded {d.cursor+1} else {d.ticks/8}
+    let offset=d.cursor*SAMPLE+1160
+    let err=if recorded {d.tape[offset]} else {d.err}
     let k=std.num.min(p.w/1280.0,p.h/720.0)
     let q=Bench {k,x:p.w*0.5-640.0*k,y:p.h*0.5-360.0*k}
     let white=gray(248,1.0)
@@ -84,12 +115,13 @@ pub fn duel_view(s:State,p:Lens,mut v:ui.View<Msg>) {
     formula(mut v,q,702,53.0,96.0,"𝑥′ = 𝑝     𝑝′ = −𝑥       𝑎′ = 𝑅 𝑎 𝑅⁻¹",31.0,blue)
     let status=if d.failed {"MODEL UNAVAILABLE"} else if !d.ready {"TRAINING"} else if d.anchored {"SYNC  /  1 s"} else {"FREE ROLLOUT"}
     note(mut v,q,703,958.0,39.0,status,14.0,blue,true)
-    note(mut v,q,704,958.0,72.0,"t = ${number(d.ticks.to_f64()/480.0)} s",19.0,white,true)
+    note(mut v,q,704,958.0,72.0,"t = ${number(frame.to_f64()/60.0)} s",19.0,white,true)
+    note(mut v,q,719,958.0,108.0,"Body ${d.lane+1}",13.0,dim,true)
     for side:u64 in 0..2 {
         let x=53.0+604.0*side.to_f32()
         let col=if side==0 {white} else {blue}
         let name=if side==0 {"CPU     /     FP64"} else {"CORE ML     /     ANE PLAN"}
-        let ms=if side==0 {d.left} else {d.right}
+        let ms=if recorded {d.tape[offset+1+side]} else if side==0 {d.left} else {d.right}
         note(mut v,q,710+side,x,178.0,name,15.0,col,true)
         note(mut v,q,712+side,x+385.0,178.0,if d.ready {"${number(ms)} ms / step"} else {"warming up"},14.0,dim,true)
         let stage=Bench {k:92.0*k,x:q.x+(x+277.0)*k,y:q.y+366.0*k}
@@ -130,23 +162,20 @@ pub fn duel_view(s:State,p:Lens,mut v:ui.View<Msg>) {
     note(mut v,q,715,55.0,553.0,"BLOOD TRAINING    ${train.epoch} / 240",14.0,dim,true)
     note(mut v,q,716,55.0,581.0,"MSE    $loss",16.0,white,true)
     note(mut v,q,717,659.0,553.0,"RMS ERROR   × 10⁻⁶",14.0,dim,true)
-    note(mut v,q,718,659.0,581.0,number(d.err*1000000.0),20.0,blue,true)
+    note(mut v,q,718,659.0,581.0,number(err*1000000.0),20.0,blue,true)
     v.canvas("history",size) {mut c,_ =>
         c.line(pos2(q,640.0,207.0),pos2(q,640.0,303.0),stroke(gray(64,1.0),k))
-        bridge_line(mut c,q,579.0,365.0,700.0,365.0,d.ticks.to_f32()/480.0,1.0)
+        bridge_line(mut c,q,579.0,365.0,700.0,365.0,frame.to_f32()/60.0,1.0)
         c.line(pos2(q,640.0,401.0),pos2(q,640.0,515.0),stroke(gray(64,1.0),k))
         c.line(pos2(q,55.0,623.0),pos2(q,591.0,623.0),stroke(gray(64,1.0),3.0*k))
         c.line(pos2(q,55.0,623.0),pos2(q,55.0+536.0*train.epoch.to_f32()/240.0,623.0),stroke(blue,3.0*k))
         let prev=pos2(q,911.0,622.0)
         for j:u64 in 0..144 {
-            let e=d.samples[(d.ticks/8+j)%144]/std.num.max(0.0001,d.peak.to_f32())
+            let e=(if recorded {if frame+j>=144 {d.tape[(frame+j-144)*SAMPLE+1160].to_f32()} else {0.0}} else {d.samples[(d.ticks/8+j)%144]})/std.num.max(0.0001,d.peak.to_f32())
             let next=pos2(q,911.0+j.to_f32()*2.15,622.0-66.0*e)
             c.line(prev,next,stroke(blue,k*1.7))
             prev=next
         }
-    }
-    if !s.film {
-        note(mut v,q,719,55.0,668.0,"← →   Body ${d.lane+1}      Space   Pause / play      A   Toggle sync      R   Retrain      Esc   Back",14.0,dim,true)
     }
 }
 
