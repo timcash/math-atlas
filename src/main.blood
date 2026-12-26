@@ -247,7 +247,7 @@ pub fn on(mut s:State,move msg:Msg,move cmds:ui.Cmds<Msg>,inbox:std.sync.Channel
         .HoldDown => {toggle_restraint(mut s.plate);s.running=false}
         .Station => {station_step(mut s.plate);s.running=false}
         .Verify => {s.plate.hold.checks= !s.plate.hold.checks;s.running=false}
-        .Gain => s.plate.gain=if s.plate.gain>1.0 {1.0} else {50.0}
+        .Gain => s.plate.detail_plot= !s.plate.detail_plot
         .Weld => start_route(mut s,6)
         .Compare => start_route(mut s,5)
         .Sync => s.duel.anchored= !s.duel.anchored
@@ -362,7 +362,7 @@ pub fn on(mut s:State,move msg:Msg,move cmds:ui.Cmds<Msg>,inbox:std.sync.Channel
                 s.flight+=1
                 if s.flight>=93 {s.flight=0}
             } else if s.running && s.in_lab && s.lab.scene==7 {
-                let phase=s.plate.phase+1.0/1200.0
+                let phase=s.plate.phase+1.0/1920.0
                 sample_heat(mut s.plate,if phase>1.0 {0.0} else {phase})
             } else if s.running && s.in_lab && s.lab.scene==6 {
                 let phase=s.seam.phase+1.0/1200.0

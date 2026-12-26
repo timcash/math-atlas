@@ -1,8 +1,8 @@
 namespace atlas
 // Four symmetric, unilateral hold-downs, mounted to the 40 mm fixture grid.
-// At each station a pad near each edge opposes lift relative to a centerline
-// support. Reactions balance at that station without a net force or moment.
 pub const CLAMP_SHOT:u64=1039
+pub const CHANGEOVER:f64=0.44
+pub const OPEN_MM:f64=18.0
 pub const PAD_K:f64=10000.0 // illustrative effective N/mm per pad
 pub const PAD_Y:f64=125.0
 pub const POST_Y:f64=180.0
@@ -12,7 +12,15 @@ pub struct Hold {
     mode:u64=0
     station:f64=180.0
     active:f64=0.0
+    peak:f64=0.0
+    free_peak:f64=0.0
+    held_peak:f64=0.0
+    height:f64=0.0
+    support:f64=0.0
+    moment:f64=0.0
+    solved:bool=true
     force:[f64;2]=[0.0;2]
+    opening:f64=0.0
     gap:[f64;2]=[0.0;2]
     held_force:[f64;2]=[0.0;2]
     held_residual:f64=0.0
@@ -23,85 +31,67 @@ pub struct Hold {
     energy:f64=0.0
     checks:bool=false
 }
-pub fn pad_row(i:u64,x:f64) -> f64 {
-    let (a,b)=exponents(i)
-    if b==0 {return 0.0}
-    monomial(x/300.0,a)*monomial(PAD_Y/150.0,b)
+pub fn has_fixture(b:Coupon) -> bool {
+    b.hold.mode==1 || b.hold.mode==2 || (b.hold.mode==3 && b.phase>=CHANGEOVER)
+}
+// The screw retracts relative to a fixed jaw. Elastic unloading takes
+// fractions of a millimeter. The remaining stroke only opens a visible gap.
+pub fn screw_opening(b:Coupon) -> f64 {
+    if b.hold.mode==1 {return 0.0}
+    if b.hold.mode!=3 || !has_fixture(b) {return OPEN_MM}
+    let t=b.local_phase.to_f32()
+    if t<0.20 {return OPEN_MM*(1.0-ease(t,0.05,0.18).to_f64())}
+    0.55*ease(t,0.845,0.900).to_f64()+(OPEN_MM-0.55)*ease(t,0.900,0.941).to_f64()
 }
 pub fn spring_k(b:Coupon) -> f64 {
-    if b.hold.mode==1 {return PAD_K}
-    if b.hold.mode==3 {return PAD_K*(1.0-ease(b.phase.to_f32(),0.868,0.915).to_f64())}
-    0.0
+    if has_fixture(b) && screw_opening(b)<OPEN_MM {PAD_K} else {0.0}
 }
-// Solve (1/k + B K^-1 B^T) F = B q_free. K is the stiffness of
-// the half plate in N/mm. Test the two single-contact cases if a pad lifts.
+pub fn seat_offset(b:Coupon) -> f64 {
+    b.hold.height
+}
+pub fn surface_z(b:Coupon,x:f64,y:f64,offset:f64) -> f64 {
+    8.0+std.num.max(0.0,offset+b.seating_slope*x+flex(b,x,y))
+}
+pub fn pad_z(b:Coupon,j:u64) -> f64 {
+    8.0+b.hold.opening+(b.hold.force[j]-PRELOAD)/PAD_K
+}
 pub fn restrain_plate(mut b:Coupon) {
-    let stiffness=spring_k(b)
-    let s=b.hold.station
-    let norm=90000.0*90000.0/(25.0*RIGIDITY)
-    let u:[f64;26]=[0.0;26]
-    let h:[f64;4]=[0.0;4]
-    let g:[f64;2]=[0.0;2]
-    for i in 0..MODES {b.hold.baseline[i]=b.coeff[i]}
-    b.hold.free=flex(b,0.0,150.0)
-    for j:u64 in 0..2 {
-        let x=if j==0 {-s} else {s}
-        g[j]=flex(b,x,PAD_Y)-flex(b,x,0.0)
-        for i in 0..MODES {
-            let r=0.0f64
-            for k in 0..MODES {r+=b.compliance[i*MODES+k]*pad_row(k,x)}
-            u[j*MODES+i]=norm*r
-            h[j]+=pad_row(i,-s)*norm*r
-            h[2+j]+=pad_row(i,s)*norm*r
-        }
+    let travel=PRELOAD/PAD_K
+    b.hold.active=spring_k(b)
+    b.hold.opening=screw_opening(b)
+    let free=plate_contact(b,OPEN_MM-travel)
+    let held=plate_contact(b,-travel)
+    let g=b.hold.opening-travel
+    let state=if b.hold.opening==OPEN_MM {free} else if b.hold.opening==0.0 {held} else {plate_contact(b,g)}
+    b.hold.solved=state.ok && free.ok && held.ok
+    b.hold.free=free.q[3]+free.q[8]
+    b.hold.held=held.q[3]+held.q[8]
+    b.hold.held_residual=held.residual
+    b.hold.residual=state.residual
+    b.hold.support=state.support
+    b.hold.moment=state.moment
+    b.seating_slope=state.pitch/300.0
+    b.hold.peak=state.peak
+    b.hold.free_peak=free.peak
+    b.hold.held_peak=held.peak
+    b.hold.height=state.z
+    for i in 0..MODES {
+        b.hold.baseline[i]=free.q[i]
+        b.coeff[i]=state.q[i]
     }
-    // Compute a fully held counterfactual even during release.
-    b.hold.residual=0.0
     b.hold.energy=0.0
-    for pass:u64 in 0..2 {
-        let k=if pass==0 {PAD_K} else {stiffness}
-        let f:[f64;2]=[0.0;2]
-        if k>0.0 {
-            let a=h[0]+1.0/k
-            let d=h[3]+1.0/k
-            let det=a*d-h[1]*h[2]
-            f[0]=(g[0]*d-h[1]*g[1])/det
-            f[1]=(g[1]*a-h[2]*g[0])/det
-            if f[0]<0.0 || f[1]<0.0 {
-                f[0]=std.num.max(0.0,g[0]/a)
-                f[1]=0.0
-                if g[1]>h[2]*f[0] {
-                    f[0]=0.0
-                    f[1]=std.num.max(0.0,g[1]/d)
-                }
-            }
-        }
-        for i in 0..MODES {b.coeff[i]=b.hold.baseline[i]-f[0]*u[i]-f[1]*u[MODES+i]}
-        if pass==0 {
-            b.hold.held=flex(b,0.0,150.0)
-            b.hold.held_residual=0.0
-            for j:u64 in 0..2 {
-                let x=if j==0 {-s} else {s}
-                let delta=flex(b,x,PAD_Y)-flex(b,x,0.0)
-                b.hold.held_force[j]=f[j]
-                b.hold.held_residual=std.num.max(b.hold.held_residual,(f[j]-k*std.num.max(0.0,delta)).abs())
-            }
-            continue
-        }
-        b.hold.active=k
-        for j:u64 in 0..2 {
-            let x=if j==0 {-s} else {s}
-            let delta=flex(b,x,PAD_Y)-flex(b,x,0.0)
-            b.hold.force[j]=f[j]
-            b.hold.gap[j]=delta
-            b.hold.residual=std.num.max(b.hold.residual,(f[j]-k*std.num.max(0.0,delta)).abs())
-            // Excess plate energy above the free minimizer, both halves, N mm.
-            b.hold.energy+=f[j]*(g[j]-delta)
-        }
+    for j:u64 in 0..2 {
+        let x=if j==0 {-b.hold.station} else {b.hold.station}
+        let delta=state.z+b.seating_slope*x+flex(b,x,PAD_Y)
+        b.hold.force[j]=state.pad[j]
+        b.hold.held_force[j]=held.pad[j]
+        b.hold.gap[j]=g+state.pad[j]/PAD_K-delta
+        // Energy in the four pad springs including preload, in N mm.
+        b.hold.energy+=state.pad[j]*state.pad[j]/PAD_K
     }
 }
 pub fn clamp_report() -> u8 needs {std.sys.Stdio} {
-    std.sys.Stdio.eprintln("power_W,time_s,station_mm,free_mm,held_mm,released_mm,springback_mm,left_pad_N,right_pad_N,plate_mJ,pad_residual_N,energy_error_J")
+    std.sys.Stdio.eprintln("power_W,time_s,station_mm,free_mm,held_mm,released_mm,springback_mm,left_pad_N,right_pad_N,pad_mJ,pad_residual_N,energy_error_J,free_max_lift_mm,held_max_lift_mm")
     for power in [1800.0f64,2700.0,3600.0] {
         let b=plate_new(power)
         for t in [0u64,10,30,60,75,120,600,1200] {
@@ -110,6 +100,7 @@ pub fn clamp_report() -> u8 needs {std.sys.Stdio} {
                 b.hold.station=x
                 b.hold.mode=1
                 bending(mut b)
+                if !b.hold.solved || (b.hold.support-WEIGHT-b.hold.force[0]-b.hold.force[1]).abs()>1e-5 || b.hold.moment.abs()>0.001 {return 1}
                 let held=b.edge
                 let f=b.hold.force[0]
                 let g=b.hold.force[1]
@@ -118,7 +109,7 @@ pub fn clamp_report() -> u8 needs {std.sys.Stdio} {
                 b.hold.mode=2
                 bending(mut b)
                 let error=(stored_heat(b)+b.loss-power*std.num.min(t,60).to_f64()).abs()
-                std.sys.Stdio.eprintln("$power,$t,$x,${b.hold.free},$held,${b.edge},${b.edge-held},$f,$g,$energy,$residual,$error")
+                std.sys.Stdio.eprintln("$power,$t,$x,${b.hold.free},$held,${b.edge},${b.edge-held},$f,$g,$energy,$residual,$error,${b.hold.free_peak},${b.hold.held_peak}")
                 if residual>1e-6 || error>1e-5 || energy< -1e-9 || b.edge!=b.hold.free {return 1}
             }
         }
@@ -126,7 +117,7 @@ pub fn clamp_report() -> u8 needs {std.sys.Stdio} {
     0u8
 }
 
-// Keep the center support on the same x station when the holes change.
+// Step both clamp pairs to the next set of fixture holes.
 pub fn station_step(mut b:Coupon) {
     b.hold.station=if b.hold.station>=260.0 {100.0} else {b.hold.station+PITCH_MM}
     bending(mut b)
@@ -153,12 +144,12 @@ test "one step of homogeneous diffusion preserves the cosine eigenmode" {
         assert (b.next[CELLS+i]-expected).abs()<1e-11
     }
 }
-test "spring pads cannot pull across a negative gap and loading is mirror symmetric" {
+test "pad preload is balanced by the table and loading is mirror symmetric" {
     let b=plate_new(0.0)
     b.hold.mode=1
-    for i in 0..CELLS {b.heat[i]=20.0}
     bending(mut b)
-    assert b.edge==b.hold.free && b.hold.force[0]==0.0 && b.hold.force[1]==0.0
+    assert b.edge==0.0 && b.hold.force[0]==PRELOAD && b.hold.force[1]==PRELOAD
+    assert b.hold.support==WEIGHT+2.0*PRELOAD
     for i in 0..CELLS {b.heat[i]=0.0;b.heat[i+2*CELLS]=20.0}
     bending(mut b)
     assert b.hold.force[0]>0.0 && (b.hold.force[0]-b.hold.force[1]).abs()<1e-7
@@ -190,4 +181,90 @@ test "automatic release is a fixed temperature comparison, also when seeking bac
     assert b.ticks==COOL_END && b.edge>edge && b.edge==b.hold.free
     sample_heat(mut b,0.85)
     assert (b.edge-edge).abs()<1e-9
+}
+
+test "both passes have identical energy and temperature at matched times" {
+    let b=plate_new(3600.0)
+    b.hold.mode=3
+    for u in [0.24f64,0.425,0.63,0.75,0.815] {
+        sample_heat(mut b,CHANGEOVER*u)
+        let ticks=b.ticks
+        let energy=stored_heat(b)
+        let peak=b.max_temp
+        let bow=b.edge
+        assert b.hold.force[0]==0.0 && b.hold.force[1]==0.0
+        sample_heat(mut b,CHANGEOVER+CHANGEOVER*u)
+        assert b.ticks==ticks && energy==stored_heat(b) && peak==b.max_temp
+        assert b.hold.free==bow && b.hold.residual<1e-7
+    }
+    assert b.edge.abs()<b.hold.free.abs() && b.hold.solved
+}
+test "physical plate coordinates preserve vertical scale and sit directly on the table" {
+    let b=plate_new(3600.0)
+    b.hold.mode=3
+    for phase in [0.0f64,0.21,0.38,0.63,0.82,0.88,0.97] {
+        sample_heat(mut b,phase)
+        let offset=seat_offset(b)
+        let center=surface_z(b,0.0,0.0,offset)
+        assert (surface_z(b,0.0,150.0,offset)-center-b.edge).abs()<1e-8
+        assert b.hold.solved && b.hold.moment.abs()<1e-4
+        assert (b.hold.support-WEIGHT-b.hold.force[0]-b.hold.force[1]).abs()<1e-6
+        let min_gap=1e9f64
+        for i:u64 in 0..121 {
+            let x=i.to_f64()*5.0-300.0
+            for j:u64 in 0..31 {
+                let w=offset+b.seating_slope*x+flex(b,x,j.to_f64()*5.0)
+                if phase==0.0 {assert w==0.0}
+                min_gap=std.num.min(w,min_gap)
+            }
+        }
+        assert min_gap.abs()<2e-9
+        b.detail_plot= !b.detail_plot
+        assert center==surface_z(b,0.0,0.0,offset)
+    }
+}
+test "retracting the screws keeps the spring law, opens gaps and unloads the plate" {
+    let b=plate_new(3600.0)
+    b.hold.mode=3
+    sample_heat(mut b,0.82)
+    for _ in 0..5 {
+        let prior=1e10f64
+        let partial=false
+        for step:u64 in 0..101 {
+            sample_heat(mut b,0.856+0.067*step.to_f64()/100.0)
+            let offset=seat_offset(b)
+            assert b.hold.solved && b.hold.energy<=prior+1e-8 && b.ticks==COOL_END
+            prior=b.hold.energy
+            if b.edge>b.hold.held+1e-6 && b.edge<b.hold.free-1e-6 {partial=true}
+            for j:u64 in 0..2 {
+                let x=if j==0 {-b.hold.station} else {b.hold.station}
+                let h=surface_z(b,x,PAD_Y,offset)
+                let separation=pad_z(b,j)-h
+                let f=b.hold.force[j]
+                assert (separation-b.hold.gap[j]).abs()<1e-8
+                assert f>=0.0 && separation>= -1e-8 && (f*separation).abs()<1e-7
+                assert (PAD_K*std.num.max(0.0,h-8.0+PRELOAD/PAD_K-b.hold.opening)-f).abs()<1e-7
+            }
+        }
+        assert partial && b.hold.energy==0.0 && b.edge==b.hold.free
+        station_step(mut b)
+    }
+}
+
+test "balanced table contact through welding and cooling across the fixture" {
+    let b=plate_new(3600.0)
+    b.hold.mode=1
+    for t:u64 in 0..=80 {
+        heat_to(mut b,if t<=60 {t*8} else {480+(t-60)*456})
+        for _ in 0..5 {
+            station_step(mut b)
+            assert b.hold.solved && b.hold.moment.abs()<1e-4
+            assert (b.hold.support-WEIGHT-b.hold.force[0]-b.hold.force[1]).abs()<1e-5
+            assert b.hold.residual<1e-5
+        }
+    }
+    assert b.hold.free_peak>1.248 && b.hold.free_peak<1.249
+    assert b.hold.peak>0.201 && b.hold.peak<0.202
+    assert b.hold.peak<b.hold.free_peak && b.edge==b.hold.held
+    assert fe_result(b.hold.station).x>0.292 && fe_result(b.hold.station).x<0.293
 }

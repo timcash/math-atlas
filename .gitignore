@@ -4,3 +4,4 @@
 build/
 *.log
 *.app/
+__pycache__/

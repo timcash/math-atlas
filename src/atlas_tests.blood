@@ -152,7 +152,7 @@ test "seek in both directions on the weld timeline then return to the initial co
     start_route(mut s,7)
     s.flight=0
     touch(mut s,1,640.0,648.0,1280.0,720.0,0.0)
-    assert s.plate.phase==0.5 && !s.running && s.plate.ticks>200
+    assert s.plate.phase==0.5 && !s.running && s.plate.ticks==0 && has_fixture(s.plate)
     touch(mut s,3,53.0,640.0,1280.0,720.0,0.0)
     touch(mut s,2,53.0,640.0,1280.0,720.0,0.0)
     assert s.plate.phase==0.0 && s.plate.hot==0.0 && s.plate.edge==0.0 && s.drag==0

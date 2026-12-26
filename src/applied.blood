@@ -66,7 +66,7 @@ pub fn applied_course(mut rows:Vec<Vec<str>>) {
     // 281
     rows.push("Bending energy~Plate bending~U = ½ qᵀKq − fᵀq + C~A bend away from the preferred curvature costs energy.~Stiffness K weights pairs of shape amplitudes q.~The vector f carries the thermal curvature into the solve.~Curvature mismatch~Sum elastic cost~Energy".split("~"))
     // 282
-    rows.push("Ritz approximation~Plate bending~w ≈ Σ qᵢ φᵢ~Build the height from thirteen polynomial shapes.~Keep symmetry across the seam and omit translation and tilt.~Choose the amplitudes that minimize bending energy.~Trial shapes~Minimize energy~Plate profile".split("~"))
+    rows.push("Ritz approximation~Plate bending~w ≈ Σ qᵢ φᵢ~Build the height from thirteen polynomial shapes.~Add height and tilt to seat the symmetric plate on the table.~Choose the amplitudes that minimize bending energy.~Trial shapes~Minimize energy~Plate profile".split("~"))
     // 283
     rows.push("Linear systems~Plate bending~Kq = f~Each row sets one weighted sum of the unknown amplitudes.~Eliminate one unknown at a time to solve the equations.~A nonsingular stiffness gives a unique solution.~Matrix and load~Eliminate~Amplitudes".split("~"))
     // 284
@@ -74,13 +74,13 @@ pub fn applied_course(mut rows:Vec<Vec<str>>) {
     // 285
     rows.push("Spring force~Restraint and evidence~F = kδ~A spring resists a change in length.~Stiffness gives force per unit displacement.~For a pad the assumed stiffness is 10,000 newtons per millimeter.~Compression~Scale by stiffness~Force magnitude".split("~"))
     // 286
-    rows.push("Unilateral contact~Restraint and evidence~F = k max(0, w)~Compare pad height with its center support.~A rising plate compresses the pad. A gap carries zero load.~Solve for the touching pads and check the gaps again.~Relative lift~Select active pads~Reaction forces".split("~"))
+    rows.push("Unilateral contact~Restraint and evidence~F = k max(0, w − g)~Subtract the unloaded pad height g from the plate lift w.~A rising plate compresses the pad. A gap carries zero load.~Solve for the touching pads and check the gaps again.~Relative lift~Select active pads~Reaction forces".split("~"))
     // 287
-    rows.push("Static equilibrium~Restraint and evidence~ΣF = 0    ΣM = 0~The pad pair presses down at equal distances on either side of the seam.~A matching reaction at the center cancels the net force.~The two moments cancel by symmetry.~Forces and offsets~Balance~Equilibrium".split("~"))
+    rows.push("Static equilibrium~Restraint and evidence~ΣF = 0    ΣM = 0~The pad pair presses down at equal distances on either side of the seam.~Table reactions balance gravity and pad loads.~Adjust the plate height and tilt to balance moments too.~Forces and offsets~Balance~Equilibrium".split("~"))
     // 288
     rows.push("Midspan bow~Restraint and evidence~b = (w₊ + w₋)/2 − w₀~Take heights across the plate halfway along the weld.~Average the two edge readings and subtract the center.~This removes a common vertical shift and a linear tilt.~Three heights~Subtract center~Signed bow".split("~"))
     // 289
-    rows.push("Elastic springback~Restraint and evidence~Δb = b₂ − b₁~Compare two solutions at exactly the same temperature.~Remove the pad stiffness while keeping the preferred strain fixed.~The released shape returns to the free solution in this model.~Restrained plate~Release~Change in bow".split("~"))
+    rows.push("Elastic springback~Restraint and evidence~Δb = b₂ − b₁~Compare two solutions at exactly the same temperature.~Retract each screw while keeping the preferred strain fixed.~The released shape returns to the free solution in this model.~Restrained plate~Release~Change in bow".split("~"))
     // 290
     rows.push("Mesh refinement~Restraint and evidence~Δb = b(fine) − b(coarse)~Resolve the heat field on a finer mesh and shorten the time step.~Increase the number of trial shapes separately.~Changing predictions reveal sensitivity to discretization.~Two resolutions~Compare~Numerical change".split("~"))
     // 291
@@ -99,6 +99,24 @@ pub fn applied_course(mut rows:Vec<Vec<str>>) {
     rows.push("Training loss~Dynamics and learning~L = mean((ŷ − y)²)~Pair each prediction with a reference target.~Average the squared differences.~A lower training loss still needs a separate rollout test.~Reference pairs~Score~Loss".split("~"))
     // 298
     rows.push("Gradient descent~Dynamics and learning~θ′ = θ − η∇L~Measure how the loss changes with each weight.~Move a short distance against that slope.~Repeat with fresh examples to train the predictor.~Weights and loss~Update~New weights".split("~"))
+    // 299
+    rows.push("Gravity load~Plate contact and FEA~W = ρ V g~Mass equals density times volume.~Gravity pulls on every part of the plate.~The table supports the weight even before clamping.~Volume and density~Apply gravity~Distributed load".split("~"))
+    // 300
+    rows.push("Clamp preload~Plate contact and FEA~g = s − F₀/k~Turn the screw past first touch by F₀ divided by stiffness.~The spring pushes down even when the steel is flat.~Retracting by s removes the preload before a gap opens.~Screw travel~Subtract preset~Unloaded position".split("~"))
+    // 301
+    rows.push("Table contact~Plate contact and FEA~w ≥ 0, R ≥ 0, wR = 0~The tabletop sets zero height beneath the steel.~A point above the table receives no support force.~At contact the table can push up but cannot pull down.~Height and load~Check contact~Allowed reactions".split("~"))
+    // 302
+    rows.push("Active set~Plate contact and FEA~Kq = f + BᵀR~Guess which points touch and solve for forces and shape.~Remove contacts that pull. Add a point if it penetrates.~Stop when both the loads and all gaps are admissible.~Trial contacts~Solve and revise~Seated plate".split("~"))
+    // 303
+    rows.push("Finite elements~Plate contact and FEA~K = Σ Aₑᵀ Kₑ Aₑ~Divide the plate into rectangles and bend each patch locally.~Share height and slope at the nodes to join the patches.~Assemble the local energy terms into one global stiffness.~Local patches~Assemble~Plate stiffness".split("~"))
+    // 304
+    rows.push("Hermite interpolation~Plate contact and FEA~w = Σ Nᵢ qᵢ~A cubic can match both value and slope at its two ends.~Use the construction along both axes of a rectangle.~Shared heights, slopes and twist give a smooth plate surface.~Nodal data~Interpolate~Local height field".split("~"))
+    // 305
+    rows.push("Constrained energy~Plate contact and FEA~min Π(q)   with   Bq ≥ 0~Add bending, gravity and spring energies.~Only shapes above the table are allowed.~Solve once with global shapes and again with local elements.~Admissible shapes~Minimize~Equilibrium".split("~"))
+    // 306
+    rows.push("Maximum lift~Plate contact and FEA~H = max w(x,y)~Measure the table gap across the entire underside.~The highest point may be far from the center section.~Moving clamps inward can flatten the middle while the ends rise.~Sampled heights~Find maximum~Largest gap".split("~"))
+    // 307
+    rows.push("Model comparison~Plate contact and FEA~Δ = bᵣ − bₑ~Keep the heat history and fixture identical.~Compare global Ritz bending to local finite elements.~Agreement checks the approximation. Test plates check the physics.~Two predictions~Compare~Model sensitivity".split("~"))
 }
 
 pub fn applied_seed(mut d:[f64]) {
@@ -302,4 +320,39 @@ pub fn applied_seed(mut d:[f64]) {
     place(mut d,298,8,34,3,5,6)
     link(mut d,772,268,298)
     link(mut d,773,297,298)
+    place(mut d,299,8,35,4,0,9)
+    link(mut d,774,31,299)
+    link(mut d,775,287,299)
+    place(mut d,300,8,35,4,1,9)
+    link(mut d,776,285,300)
+    link(mut d,777,286,300)
+    place(mut d,301,8,35,4,2,9)
+    link(mut d,778,286,301)
+    link(mut d,779,287,301)
+    link(mut d,780,299,301)
+    place(mut d,302,8,35,4,3,9)
+    link(mut d,781,283,302)
+    link(mut d,782,284,302)
+    link(mut d,783,300,302)
+    link(mut d,784,301,302)
+    place(mut d,303,8,35,4,4,9)
+    link(mut d,785,281,303)
+    link(mut d,786,283,303)
+    link(mut d,787,290,303)
+    place(mut d,304,8,35,4,5,9)
+    link(mut d,788,282,304)
+    link(mut d,789,303,304)
+    place(mut d,305,8,35,4,6,9)
+    link(mut d,790,282,305)
+    link(mut d,791,302,305)
+    link(mut d,792,304,305)
+    place(mut d,306,8,35,4,7,9)
+    link(mut d,793,288,306)
+    link(mut d,794,301,306)
+    link(mut d,795,305,306)
+    place(mut d,307,8,35,4,8,9)
+    link(mut d,796,290,307)
+    link(mut d,797,292,307)
+    link(mut d,798,305,307)
+    link(mut d,799,306,307)
 }

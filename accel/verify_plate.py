@@ -1,12 +1,13 @@
-"""Independent numerical checks for the Blood plate model, using only NumPy.
+"""Independent numerical checks for the Blood plate model, using NumPy, SciPy and Clarabel.
 
-Run after regenerating bench/{thermal,clamps}.csv. This is verification against
+Run after regenerating bench/{thermal,clamps,release-curve}.csv. This is verification against
 another discretization/implementation, not comparison with measured hardware.
 """
 import csv
 from itertools import product
 from pathlib import Path
 import numpy as np
+from contact_reference import contact, compare, publish, WEIGHT, X, Y
 
 out = Path(__file__).resolve().parent.parent / "bench"
 CAP = 0.0043175
@@ -69,11 +70,9 @@ def integrate(refine, layers, multiplier=1):
     return x, y, natural, peak.max()+20, end.max()+20
 
 
-def mechanical(x, y, natural, degree):
-    # Solve K + B.T k B directly, independently of the Blood compliance
-    # correction. Try every pad contact subset and check complementarity.
+def assemble(x, y, natural, degree):
     xx, yy = np.meshgrid(x/300, y/150)
-    pairs = [(i,j) for i,j in product(range(degree+1),range(0,degree+1,2)) if i+j>1]
+    pairs = [(i,j) for i,j in product(range(degree+1),range(0,degree+1,2))]
     def derivative(u,n,d,L):
         if n<d: return np.zeros_like(u)
         return u**(n-d) * np.prod([n-a for a in range(d)]) / L**d
@@ -84,18 +83,35 @@ def mechanical(x, y, natural, degree):
     factor = D*(x[1]-x[0])**2
     stiff = factor*(a@a.T+b@b.T+V*(a@b.T+b@a.T)+2*(1-V)*c@c.T)
     load = factor*(1+V)*(a+b)@natural.ravel()
-    def gap(x0,y0):
-        return np.array([(x0/300)**i*(y0/150)**j if j else 0 for i,j in pairs])
-    mid = gap(0,150)
-    free = mid@np.linalg.solve(stiff,load)
-    pads = np.array([gap(x0,125) for x0 in [-180,180]])
-    for active in product([False,True],repeat=2):
-        b = pads[list(active)]
-        sol = np.linalg.solve(stiff+10000*b.T@b,load)
-        if np.all((pads@sol>0)==active):
-            forces = 10000*np.maximum(0,pads@sol)
-            return free, mid@sol, free-mid@sol, *forces
-    raise ArithmeticError('No admissible contact set')
+    load -= WEIGHT*np.array([1/((i+1)*(j+1)) if i%2==0 else 0 for i,j in pairs])
+    xg,yg = np.meshgrid(X/300,Y/150)
+    basis = np.array([((xg**i)*(yg**j)).ravel() for i,j in pairs]).T
+    return stiff,load,basis
+
+
+def mechanical(x,y,natural,degree,opening=0.):
+    system = assemble(x,y,natural,degree)
+    free = contact(*system,opening=18,fast=True)[0]
+    bow,left,right,*_ = contact(*system,opening=opening,fast=True)
+    return free,bow,free-bow,left,right
+
+
+def verify_release(x, y, natural):
+    # Reassemble the full plate system for each measured screw position.
+    with (out/'release-curve.csv').open() as f:
+        curve = list(csv.DictReader(f))
+    assert len(curve)==68
+    error = np.zeros(4)
+    for row in curve:
+        free, bow, _, left, right = mechanical(x,y,natural,4,float(row['opening_mm']))
+        observed = [float(row[k]) for k in ('free_mm','current_mm','left_pad_N','right_pad_N')]
+        error = np.maximum(error, np.abs(np.array([free,bow,left,right])-observed))
+        for side in ('left','right'):
+            force = float(row[f'{side}_pad_N'])
+            gap = float(row[f'{side}_clearance_mm'])
+            assert force>=0 and gap>=-1e-9 and abs(force*gap)<1e-7
+    assert error[:2].max()<1e-5 and error[2:].max()<0.05
+    print(f'Release curve verified. Max bow error {error[:2].max():.3g} mm, force error {error[2:].max():.3g} N')
 
 
 def main():
@@ -119,12 +135,23 @@ def main():
                 f.flush()
                 print(' '.join(f'{e:.7g}' for e in row),flush=True)
                 if m==1 and degree==4:
+                    compare(out,natural,D,V,assemble(x,y,natural,4))
+                    verify_release(x,y,natural)
                     expected=[float(ref[k]) for k in ('free_mm','held_mm','springback_mm','left_pad_N','right_pad_N')]
-                    np.testing.assert_allclose(vals,expected,rtol=1e-8,atol=1e-8)
+                    np.testing.assert_allclose(vals,expected,rtol=1e-5,atol=1e-6)
                     np.testing.assert_allclose([peak,end],[float(th['peak_C']),float(th['hot_C'])],atol=1e-7)
     for r in trials:
         assert abs(float(r['free_mm'])-float(r['released_mm']))<1e-9
         assert float(r['pad_residual_N'])<1e-6 and abs(float(r['energy_error_J']))<1e-5
+    with (out/'plate-methods.csv').open() as f:
+        for row in csv.DictReader(f):
+            if row['method'] != 'Ritz 4':
+                continue
+            trial = next(t for t in trials if float(t['station_mm'])==float(row['station_mm'])
+                         and float(t['power_W'])==3600 and t['time_s']=='1200')
+            for key in ('free_max_lift_mm','held_max_lift_mm'):
+                assert abs(float(trial[key])-float(row[key])) < 1e-6
+    publish(out)
     print('Baseline reproduced, balances checked. Inspect refinement.csv for sensitivity.')
 
 

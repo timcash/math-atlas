@@ -1,0 +1,180 @@
+namespace atlas
+
+// Symmetric half plate. Displacements in mm, reactions scaled by PAD_K.
+// Positive rows are rigid table samples, negative rows are spring pads.
+// Eliminate the elastic coordinates with the Ritz compliance. The last
+// two equations balance gravity and longitudinal moment, solving the
+// rigid height and pitch that were absent from the free-bending basis.
+pub const WEIGHT:f64=7850.0*0.6*0.15*0.008*9.81
+pub const FLOOR_N:u64=121*31
+pub const PRELOAD:f64=500.0
+pub struct Contact {
+    q:[f64;13]=[0.0;13]
+    z:f64=0.0
+    pitch:f64=0.0
+    pad:[f64;2]=[0.0;2]
+    peak:f64=0.0
+    support:f64=0.0
+    moment:f64=0.0
+    residual:f64=0.0
+    ok:bool=false
+}
+priv fn solve_pivot(mut a:[f64],n:u64) -> bool {
+    for i in 0..n {
+        let r=i
+        for k in i+1..n {if a[24*k+i].abs()>a[24*r+i].abs() {r=k}}
+        if a[24*r+i].abs()<1e-14 {return false}
+        for j in i..=n {
+            let v=a[24*i+j]
+            a[24*i+j]=a[24*r+j]
+            a[24*r+j]=v
+        }
+        let diag=a[24*i+i]
+        for j in i..=n {a[24*i+j]/=diag}
+        for k in 0..n {
+            if k==i {continue}
+            let f=a[24*k+i]
+            for j in i..=n {a[24*k+j]-=f*a[24*i+j]}
+        }
+    }
+    true
+}
+// Find the most violated table constraint. Group the quartic in y² so
+// checking all 3,751 mesh vertices does not require 3,751 dot products.
+priv fn worst_gap(c:Contact,station:f64,g:f64) -> (u64,f64,f64) {
+    let id=0u64
+    let peak=0.0f64
+    let worst=0.0f64
+    for i:u64 in 0..121 {
+        let x=(i.to_f64()-60.0)/60.0
+        let a=c.z+x*(c.pitch+x*(c.q[0]+x*(c.q[1]+x*c.q[2])))
+        let b=c.q[3]+x*(c.q[4]+x*(c.q[5]+x*(c.q[6]+x*c.q[7])))
+        let d=c.q[8]+x*(c.q[9]+x*(c.q[10]+x*(c.q[11]+x*c.q[12])))
+        for j:u64 in 0..31 {
+            let y=j.to_f64()/30.0
+            let h=a+y*y*(b+y*y*d)
+            if h>peak {peak=h}
+            if h<worst {worst=h;id=i*31+j}
+        }
+        if ((x*300.0).abs()-station).abs()<1e-6 {
+            let j=if x<0.0 {0u64} else {1u64}
+            let y=PAD_Y/150.0
+            let gap=g+c.pad[j]/PAD_K-(a+y*y*(b+y*y*d))
+            if gap<worst {worst=gap;id=FLOOR_N+j}
+        }
+    }
+    (id,worst,peak)
+}
+pub fn plate_contact(b:Coupon,g:f64) -> Contact {
+    let c=Contact {}
+    let flat=true
+    for i in 0..MODES {if b.coeff[i]!=0.0 {flat=false}}
+    if flat {
+        let f=PAD_K*std.num.max(0.0,-g)
+        return Contact {pad:[f,f],support:WEIGHT+2.0*f,ok:true}
+    }
+    let norm=PAD_K*90000.0*90000.0/(25.0*RIGIDITY)
+    let base:[f64;13]=[0.0;13]
+    for i in 0..MODES {
+        base[i]=b.coeff[i]
+        for k in 0..MODES {
+            let (u,v)=exponents(k)
+            if u%2==0 {base[i]-=norm*b.compliance[i*MODES+k]*(WEIGHT/PAD_K)/((u+1)*(v+1)).to_f64()}
+        }
+    }
+    // Start with a feasible force distribution. Add a violated contact or
+    // walk to the first zero multiplier and drop it. The regularizer is
+    // equivalent to < 1 nm of compliance per kN of table reaction.
+    let ids:[u64;20]=[0;20]
+    let force:[f64;20]=[0.0;20]
+    let count=2u64
+    ids[1]=120*31
+    force[0]=0.5*WEIGHT/PAD_K
+    force[1]=force[0]
+    for _ in 0..128 {
+        let a:[f64;576]=[0.0;576]
+        let rows:[f64;260]=[0.0;260]
+        let resp:[f64;260]=[0.0;260]
+        let n=count+2
+        a[24*count+n]=WEIGHT/PAD_K
+        for i in 0..count {
+            let id=ids[i]
+            let pad=id>=FLOOR_N
+            let sign=if pad {-1.0f64} else {1.0f64}
+            let x=if pad {if id==FLOOR_N {-b.hold.station/300.0} else {b.hold.station/300.0}} else {(id/31).to_f64()/60.0-1.0}
+            let y=if pad {PAD_Y/150.0} else {(id%31).to_f64()/30.0}
+            a[24*i+count]=sign
+            a[24*i+count+1]=sign*x
+            a[24*count+i]=sign
+            a[24*(count+1)+i]=sign*x
+            a[24*i+n]=if pad {-g} else {0.0}
+            for j in 0..MODES {
+                let (u,v)=exponents(j)
+                let r=sign*monomial(x,u)*monomial(y,v)
+                rows[i*MODES+j]=r
+                a[24*i+n]-=r*base[j]
+                for k in 0..MODES {resp[i*MODES+k]+=norm*b.compliance[k*MODES+j]*r}
+            }
+            a[24*i+i]=if pad {1.0} else {1e-9}
+        }
+        for i in 0..count {
+            for j in 0..count {
+                for k in 0..MODES {a[24*i+j]+=rows[i*MODES+k]*resp[j*MODES+k]}
+            }
+        }
+        if !solve_pivot(mut a,n) {return c}
+        let drop=count
+        let step=1.0f64
+        for i in 0..count {
+            let target=a[24*i+n]
+            if target< -1e-11 {
+                let ratio=force[i]/(force[i]-target)
+                if ratio<step {drop=i;step=ratio}
+            }
+        }
+        for i in 0..count {force[i]=std.num.max(0.0,force[i]+step*(a[24*i+n]-force[i]))}
+        if drop<count {
+            count-=1
+            ids[drop]=ids[count]
+            force[drop]=force[count]
+            continue
+        }
+        c=Contact {z:a[24*count+n],pitch:a[24*(count+1)+n]}
+        for k in 0..MODES {c.q[k]=base[k]}
+        for i in 0..count {
+            let f=force[i]*PAD_K
+            if ids[i]>=FLOOR_N {c.pad[ids[i]-FLOOR_N]=f} else {c.support+=f}
+            let x=if ids[i]>=FLOOR_N {if ids[i]==FLOOR_N {-b.hold.station} else {b.hold.station}} else {(ids[i]/31).to_f64()*5.0-300.0}
+            c.moment+=if ids[i]>=FLOOR_N {-x*f} else {x*f}
+            for k in 0..MODES {c.q[k]+=force[i]*resp[i*MODES+k]}
+        }
+        let (id,low,peak)=worst_gap(c,b.hold.station,g)
+        if low>= -2e-9 {
+            c.peak=peak
+            // One central reaction does not fix pitch on a discrete mesh.
+            // Select a horizontal tangent at the center if still feasible.
+            if c.z.abs()<2e-9 && c.pad[0]+c.pad[1]==0.0 {
+                let previous=c.pitch
+                c.pitch=0.0
+                let (_,gap,level_peak)=worst_gap(c,b.hold.station,g)
+                if gap< -2e-9 {c.pitch=previous} else {c.peak=level_peak}
+            }
+            c.ok=true
+            for j:u64 in 0..2 {
+                let x=if j==0 {-b.hold.station/300.0} else {b.hold.station/300.0}
+                let w=c.z+c.pitch*x
+                for k in 0..MODES {
+                    let (u,v)=exponents(k)
+                    w+=c.q[k]*monomial(x,u)*monomial(PAD_Y/150.0,v)
+                }
+                c.residual=std.num.max(c.residual,(PAD_K*std.num.max(0.0,w-g)-c.pad[j]).abs())
+            }
+            return c
+        }
+        if count==20 {return c}
+        ids[count]=id
+        force[count]=0.0
+        count+=1
+    }
+    c
+}

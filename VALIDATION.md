@@ -1,40 +1,38 @@
-# What does the welding simulation predict?
+# What the clamps change
 
-The observable is **signed bow at midspan**, in millimeters. At x = 0, average the heights at y = ±150 mm and subtract the height at y = 0. Positive values mean the edges sit above the center. The display gain only magnifies the shape. The three readings remove a common height offset and linear tilt.
+Press **D** for two passes. The first plate rests directly on the table. A fresh plate receives the same heat under four pads. Both start at 20 °C. The moving source deposits 3,600 W over 480 mm in 60 s and cooling continues to 1,200 s. Screw release is quasi-static at the final temperature. **C** toggles restraint, **X** changes station, **V** opens the checks and **R** replays the comparison. The 3D geometry uses millimeters along all three axes. **G** changes the bottom plot alone.
 
-Press **D**, then **V** to see held and free solutions at the same instant, the energy ledger and the pad forces. **V** closes that view. **C** toggles restraint at fixed temperature. **X** moves the clamp pairs to another set of holes. **R** restores automatic release. The dashed profile shows the unrestrained solution in white. The red trace shows the current solution. The unloading animation changes effective stiffness at fixed time and has no inertial dynamics.
+## Two measurements, two models
 
-## Result at 1,200 seconds
+Bow is the mean of the two edge heights minus the center height on the transverse section at x = 0. Maximum lift is the largest underside gap over the whole sampled surface. A flat middle can hide lifted ends. The [interactive plots](https://timcash.github.io/math-atlas/#lab) use the [profiles](bench/plate-profiles.csv) from the 3,600 W run.
 
-A 600 × 300 × 8 mm plate starts at 20 °C. The simulation deposits 3,600 W of net heat over 480 mm in 60 seconds and then cools for 1,140 seconds. The model and its material parameters are illustrative. No physical measurements were supplied.
+| Fixture | Ritz bow (mm) | Element bow (mm) | Ritz max lift (mm) | Element max lift (mm) |
+|---|---:|---:|---:|---:|
+| Free or released | 0.431 | 0.520 | 1.249 | 1.315 |
+| Held at ±100 mm | 0.009 | 0.035 | 0.366 | 0.755 |
+| Held at ±140 mm | 0.070 | 0.159 | 0.177 | 0.468 |
+| Held at ±180 mm | 0.197 | 0.292 | 0.202 | 0.292 |
+| Held at ±220 mm | 0.317 | 0.405 | 0.323 | 0.407 |
+| Held at ±260 mm | 0.405 | 0.485 | 0.411 | 0.503 |
 
-| Longitudinal stations | Held bow | Released bow | Springback |
-|---|---:|---:|---:|
-| ±100 mm | 0.077 mm | 0.433 mm | 0.356 mm |
-| ±140 mm | 0.133 mm | 0.433 mm | 0.300 mm |
-| ±180 mm | 0.234 mm | 0.433 mm | 0.199 mm |
-| ±220 mm | 0.328 mm | 0.433 mm | 0.105 mm |
-| ±260 mm | 0.383 mm | 0.433 mm | 0.050 mm |
+The default ±180 mm reduces modeled midspan bow by 54% in the live approximation and 44% with 10 mm elements. The two methods disagree on which fixture position minimizes maximum lift. Neither certifies fixture placement. Both impose identical retained strain in the two passes, so they return to the free shape on release. Neither can establish permanent improvement.
 
-The constant final column of released bow follows from an assumption. Peak temperature determines the retained strain. Pad forces have no effect on that strain or on heat transfer. Removing all elastic restraints therefore recovers the same free shape at each station. The result cannot tell us whether clamps permanently reduce distortion or when to release them.
+[Experiments on fixture loads](https://publications.lib.chalmers.se/records/fulltext/137979/local_137979.pdf) and [a study of release timing on stainless butt welds](https://orbit.dtu.dk/en/publications/investigation-of-the-effect-of-clamping-on-residual-stresses-and-/) motivate separating in-fixture displacement from residual distortion. Those studies use other specimens. A repeatable difference between released and never-clamped coupons would challenge this model. Capturing that effect requires a history-dependent plasticity model or a calibrated strain rule that responds to restraint.
 
-The [study of clamp release timing on 304 stainless butt welds](https://orbit.dtu.dk/en/publications/investigation-of-the-effect-of-clamping-on-residual-stresses-and-/) found final angular distortion sensitive to the timing of release. [Wang, Zhou and Yi](https://www.sciencedirect.com/science/article/abs/pii/S1755581722000323) measured buckling in thin dissimilar butt-welded plates and modeled the clamping conditions with large deformations. Those studies suggest ways to challenge this model. Neither provides matching data for the virtual plate. A reproducible difference between free and previously held specimens after cooling would expose a limitation of the present strain rule.
+## How the model works
 
-## What the calculation checks
+- **Heat and geometry.** [The thermal solver](DISTORTION.md) uses 3D finite volumes. A heuristic retained shortening and the through-thickness strain moment supply preferred curvature. Projective geometric algebra positions the camera and torch and projects each deformed point. A rigid motor preserves distances. Bending comes from a field of heights.
+- **Live mechanics.** A symmetric half of the 600 × 300 × 8 mm plate has 13 elastic Ritz amplitudes, height and pitch. Use E = 200 GPa, ν = 0.30, density 7,850 kg/m³ and gravity 9.81 m/s². Minimize bending energy plus gravitational and spring potential. The table is a rigid frictionless plane, including over the visual bore pattern. At 3,751 half-plate vertices, underside gap w and upward support reaction R satisfy w ≥ 0, R ≥ 0 and wR = 0 to numerical tolerance. A central contact alone may leave pitch indeterminate on this grid. Choose a horizontal central tangent when feasible.
+- **Clamping.** Posts occupy 40 mm grid holes at y = ±180 mm. Pads act as point forces at y = ±125 mm. Each assumed spring has stiffness k = 10,000 N/mm. A 0.05 mm preset gives 500 N on cold flat steel. For screw travel s, unloaded offset g = s − 0.05 mm and force F = k max(0, w − g). Retraction removes compression, then opens a gap. Neither the stiffness nor the preset comes from a measured fixture. Thermal losses ignore contact pressure.
+- **Equilibrium.** [Blood](src/contact.blood) eliminates the elastic coordinates via compliance, solves for reactions plus height and pitch, drops pulling contacts and adds violated constraints. Reactions balance pad loads and weight in force and moment. The table diagonal regularization corresponds to 10⁻¹³ mm/N. The stopping tolerance is 2 × 10⁻⁹ mm. Rendering clips negative numerical noise at the tabletop. The 5 mm sample test does not constrain every point between vertices.
+- **Independent finite elements.** [The offline reference](accel/contact_reference.py) uses rectangular bicubic Hermite plate elements with common nodal height, two slopes and twist. Integrate stiffness with 4 × 4 Gauss points per element and thermal load with 2 × 2 points per piecewise constant heat cell. A sparse convex quadratic program enforces the same 5 mm table constraints and pad law. The 10 mm half mesh has 900 elements and 3,782 mechanical degrees of freedom. It can resolve local bends beyond the global Ritz basis. Both methods share the simplified heat and strain model. Neither simulates the weld pool or elastic-plastic stress history.
 
-1. **Known solutions.** Uniform heating and zero input leave the free plate flat. With just the top layer 20 K warmer, the model gives κ = −20 × 12 × 10⁻⁶ / 6 mm⁻¹. A constant curvature gives w(150) − w(0) = κ × 150² / 2 = −0.450 mm. Swapping the layers changes the sign. A cosine profile also checks the discrete heat decay factor.
-2. **Conservation.** Across [120 combinations](bench/clamps.csv) of power, time and station, the largest absolute discrepancy between deposited energy and stored plus lost heat was about 1.02 × 10⁻⁹ J. The nominal pass deposits 216 kJ. The thermal ledger excludes mechanical work.
-3. **Contact.** Posts use the actual 40 mm fixture lattice at y = ±180 mm. Each pad at y = ±125 mm resists lift relative to a centerline support at the same x. We assume stiffness k = 10,000 N/mm per pad, E = 200 GPa and ν = 0.30. With B mapping the displacement coefficients to relative lift, K the half-plate stiffness and q₀ the free solution, solve (I/k + BK⁻¹Bᵀ)F = Bq₀ on the touching pads. Drop a pad if it would pull, and check F = k max(0, lift). The worst force residual was below 7 × 10⁻¹² N. At ±180 mm each pad of the left pair carries about 774 N and each of the right pair about 786 N. The inputs lack a measured force versus displacement curve.
-4. **Independent implementation.** [The NumPy check](accel/verify_plate.py) exchanges paired fluxes between cells, uses an eigenbasis for late cooling, and solves the full restrained stiffness system for each contact subset. On the same baseline grid it reproduces Blood’s displacements and reactions within the script's 10⁻⁸ absolute and relative tolerances. Both implementations use the same physical assumptions.
-5. **Resolution sensitivity.** [The refinement study](bench/refinement.csv) varies time step, heat mesh, layers and polynomial degree. The last row is a sensitivity comparison, with several parameters changed together. It is not a convergence bound.
+## Numerical checks
 
-| In-plane pitch | Layers | Step | Max degree per axis | Peak cell | Held | Released | Springback |
-|---|---:|---:|---:|---:|---:|---:|---:|
-| 5 mm | 3 | 0.125 s | 4 | 1,549 °C | 0.234 mm | 0.433 mm | 0.199 mm |
-| 5 mm | 3 | 0.125 s | 8 | 1,549 °C | 0.293 mm | 0.476 mm | 0.182 mm |
-| 1.67 mm | 9 | 0.01389 s | 8 | 2,236 °C | 0.335 mm | 0.544 mm | 0.209 mm |
-
-The released prediction shifts about 26% and the held prediction about 43%. The peak temperature is particularly sensitive. This solver omits melting, latent heat, temperature-dependent properties and stress-dependent plastic flow. Use the results to study mechanisms. Do not use these values for fabrication tolerances, weld settings or weld quality decisions.
+1. Zero and symmetric heating leave the plate flat. A 20 K top-layer rise gives −0.450 mm of unconstrained preferred bow. Swapping the layers changes the sign. A discrete cosine checks thermal decay. A constant-curvature patch test verifies the Hermite element interpolation and elastic load vector.
+2. The [120 trials](bench/clamps.csv) span three powers, eight times and five stations. The nominal heat input is 216 kJ. Maximum thermal balance error is 1.02 × 10⁻⁹ J and maximum pad spring residual is below 2 × 10⁻¹⁰ N. The thermal ledger excludes mechanical work. The default held pad loads are approximately 1,073 and 1,086 N per pad on the two station pairs.
+3. [Independent heat integration and a primal quadratic program](accel/verify_plate.py) reproduce the same Ritz approximation at [68 release samples](bench/release-curve.csv) within 8 × 10⁻¹⁰ mm of bow and 0.000015 N of pad force. The native sweep additionally checks balance at 405 time and station combinations. These tests verify calculations.
+4. [Finite element refinement](bench/plate-methods.csv) at ±180 mm gives held bow of 0.291, 0.292, 0.292 and 0.292 mm at 50, 30, 15 and 10 mm patch sizes. The thermal grid stays fixed. [Refining heat and Ritz together](bench/refinement.csv) from 5 mm, three layers, degree four to 1.67 mm, nine layers, degree eight changes free bow from 0.431 to 0.541 mm and held bow from 0.197 to 0.326 mm. Peak temperature changes from 1,549 to 2,236 °C. Melting and temperature-dependent material properties are missing. Display precision is for comparison only.
 
 ## Physical validation still needed
 
@@ -45,7 +43,7 @@ The released prediction shifts about 26% and the held prediction about 43%. The 
 
 ## Reproduce
 
-From this repository with Blood available, run the following. Python with NumPy is used only for independent verification. The measurement scorer uses the Python standard library.
+From this repository with Blood available, run the following. The offline check uses NumPy, SciPy and Clarabel. It regenerates the comparison CSVs, web profiles and native reference table. The measurement scorer uses the Python standard library.
 
 ```sh
 blood check
@@ -55,6 +53,8 @@ BLOOD_NO_VERDICT_CACHE=1 blood test --release
 blood build --release atlas.ga.main -o build/ga/bench
 build/ga/bench thermal 2>bench/thermal.csv
 build/ga/bench clamps 2>bench/clamps.csv
+build/ga/bench release-curve 2>bench/release-curve.csv
+python3 -m pip install numpy scipy clarabel
 VECLIB_MAXIMUM_THREADS=1 OPENBLAS_NUM_THREADS=1 python3 accel/verify_plate.py
 # After recording real holdouts
 python3 accel/compare_coupons.py measurements.csv

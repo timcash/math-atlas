@@ -61,15 +61,23 @@ test "hype edit samples all four shots at exact frame boundaries" {
     atlas.sample(mut f,j.shots[0],2399,2400,rate)
     assert f.phase<1.0 && f.phase>0.99 && f.state.focus==249
 }
-test "the weld loop starts restrained before ignition and resets cold after release" {
+test "the weld loop runs free first, then held and released, then cold again" {
     let rate=timeline.Timebase.from_fps(timeline.Fps(60u32))
     let f=atlas.Film {state:atlas.State {d:atlas.dataset(),topics:atlas.course(),film:true}}
     atlas.sample(mut f,atlas.WELD_LOOP,0,1800,rate)
-    assert f.state.plate.hold.active==atlas.PAD_K
+    assert !atlas.has_fixture(f.state.plate) && f.state.plate.hold.active==0.0
     atlas.sample(mut f,atlas.WELD_LOOP,504,1800,rate)
-    assert f.state.plate.ticks==0 && f.state.plate.hold.active==atlas.PAD_K
+    assert f.state.plate.ticks>0 && !atlas.has_fixture(f.state.plate)
+    atlas.sample(mut f,atlas.WELD_LOOP,810,1800,rate)
+    let free=f.state.plate.edge
+    assert f.state.plate.ticks==atlas.COOL_END && free>0.3 && free<0.5
+    atlas.sample(mut f,atlas.WELD_LOOP,920,1800,rate)
+    assert atlas.has_fixture(f.state.plate) && f.state.plate.ticks==0 && f.state.plate.max_temp==0.0
+    atlas.sample(mut f,atlas.WELD_LOOP,1377,1800,rate)
+    assert f.state.plate.hold.active==atlas.PAD_K && f.state.plate.edge<free
+    assert f.state.plate.hold.free==free
     atlas.sample(mut f,atlas.WELD_LOOP,1799,1800,rate)
     assert f.state.plate.hold.active==0.0 && f.state.plate.ticks==atlas.COOL_END
     atlas.sample(mut f,atlas.WELD_LOOP,0,1800,rate)
-    assert f.state.plate.hot==0.0 && f.state.plate.hold.active==atlas.PAD_K
+    assert f.state.plate.hot==0.0 && !atlas.has_fixture(f.state.plate)
 }

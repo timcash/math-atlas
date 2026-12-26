@@ -10,13 +10,13 @@ Press **D** in Math Atlas. A straight heat source travels along the top centerli
 | Space or click | Pause or resume |
 | ← / → | Seek through the accelerated simulation and pause |
 | ↑ / ↓ | Recompute the history at ±450 W of absorbed power within 0–3,600 W |
-| G | Switch the 3D displacement between 1× and 50× |
+| G | Change the midspan plot between 1× and 100× vertical scale. The plate stays at 1× |
 | Drag / scroll | Orbit within the front quadrant or zoom |
 | R / Esc | Replay at the selected power or return to the graph |
 
-The automatic cycle compares four spring pads with the free solution and releases them after cooling. See [the validation report](VALIDATION.md) for the hold-down equations, results, limitations and measurement protocol.
+The first plate starts flat on the table without clamps. A fresh plate receives a nominal 500 N preload per pad before the second pass. The screws retract after cooling. Both trials use the same thermal schedule. See [the validation report](VALIDATION.md) for the hold-down equations, results, limitations and measurement protocol.
 
-The red section crosses the seam at mid-length. The number is the signed vertical position of the outer edge minus the center position there. The lower graph always uses its own fixed scale. The timeline slows down the pass, accelerates cooling and holds the last result. In the film one pass takes 60 simulated seconds and cooling continues to 1,200 s from ignition.
+The red section crosses the seam at mid-length. The number is the signed vertical position of the outer edge minus the center position there. The maximum table gap is a separate reading across the entire underside. The timeline slows down the pass, accelerates cooling and holds the last result. In the film one pass takes 60 simulated seconds and cooling continues to 1,200 s from ignition.
 
 ## Geometry
 
@@ -26,7 +26,7 @@ The even subalgebra of Euclidean PGA is represented by dual quaternions. The rea
 
 The solver uses cell-centered finite volumes with explicit 0.125 s steps, 5 mm in-plane pitch and three equal layers through the thickness. It solves half the symmetric domain, 120 × 30 × 3 cells. Net input is a normalized Gaussian with 3.6 mm standard deviation moving 480 mm in 60 s. The initial and ambient temperatures are 20 °C. Example constants are conductivity 42 W/(m K), volumetric heat capacity 4.3175 MJ/(m³ K), and effective top and bottom heat transfer coefficients 30 and 85 W/(m² K). Sides are insulated. The table acts through the bottom loss coefficient. Pad reactions affect the elastic shape. The table and holes are rigid, and thermal losses remain independent of pad pressure. The color scale saturates at 1,520 °C.
 
-The heat comparison in [thermal.csv](bench/thermal.csv) uses the same mesh for three source powers. Each row checks absorbed joules against stored and lost heat. Agreement checks numerical bookkeeping. Cell peaks are sensitive to mesh and source width. There is no latent heat, molten pool, filler deposition, moving contact, radiation law or temperature-dependent materials model. The decorative bead and sparks are drawn separately.
+The heat comparison in [thermal.csv](bench/thermal.csv) uses the same mesh for three source powers. Each row checks absorbed joules against stored and lost heat. Agreement checks numerical bookkeeping. Cell peaks are sensitive to mesh and source width. There is no latent heat, molten pool, filler deposition, contact-dependent cooling, radiation law or temperature-dependent materials model. The decorative bead and sparks are drawn separately.
 
 ## From temperature to shape
 
@@ -34,7 +34,7 @@ Uneven contraction through the thickness can cause angular distortion, as descri
 
     ε* = 12 × 10⁻⁶ ΔT − 0.32 max(0, 12 × 10⁻⁶ ΔT_peak − 0.0014).
 
-The second term is an assumed retained shortening. It is a proxy for prior restraint and plasticity. Its factor and threshold need calibration. The first thickness moment gives the preferred curvature (ε_bottom − ε_top) / (6 mm). A 13-mode Ritz solve minimizes small-deflection isotropic plate bending energy at Poisson ratio 0.30. It omits membrane stresses, buckling, rigid tilt and translation, yielding dynamics, gravity and distributed table contact. The restrained solve adds four unilateral pad forces to the free model. The renderer translates the plate vertically for presentation. The measured height difference cancels that translation.
+The second term is an assumed retained shortening. It is a proxy for prior restraint and plasticity. Its factor and threshold need calibration. The first thickness moment gives the preferred curvature (ε_bottom − ε_top) / (6 mm). The live Ritz solve uses 13 smooth bending shapes at Poisson ratio 0.30. Two more coordinates let the workpiece settle under gravity. Contact is checked at every 5 mm mesh vertex against the plane of the table. The holes locate posts and are averaged over for support. Clamp pads can only press down. The plate can lift off the table. The solver omits membrane stresses, buckling, friction and evolving plastic yield. See [the independent plate element comparison](VALIDATION.md) for sensitivity to the choice of shapes.
 
 To calibrate the model, compare measured top and underside temperature histories with the thermal solution, then fit the shrinkage term to cooled transverse profiles. Reserve a different coupon and pass for validation. Check convergence with finer meshes and time steps before interpreting peak temperatures.
 

@@ -1,17 +1,18 @@
 namespace atlas
 
-priv fn clamp_set(mut v:ui.View<Msg>,m:Mill,b:Coupon,lift:f64,size:ui.Size) {
+priv fn clamp_set(mut v:ui.View<Msg>,m:Mill,b:Coupon,size:ui.Size) {
     let spacing=b.hold.station
-    let released=1.0-b.hold.active/PAD_K
+    let lift=seat_offset(b)
     let k=m.k
     for i:u64 in 0..4 {
         let x=if i%2==0 {-spacing} else {spacing}
         let side=if i<2 {1.0f64} else {-1.0f64}
         let anchor=side*POST_Y
         let y=side*PAD_Y
-        let top=8.0+lift+b.gain*flex(b,x,y)
-        let tip=top+released*40.0
-        let head=top+68.0
+        let top=surface_z(b,x,y,lift)
+        let tip=pad_z(b,i%2)
+        let head=8.0+68.0
+        let gap=tip-top
         v.canvas("post$i",size) {mut c,_ =>
             slab(mut c,m,x-13.0,anchor-13.0,8.0,26.0,26.0,8.0,88.0)
             slab(mut c,m,x-6.0,anchor-6.0,head+14.0,12.0,12.0,head+6.0,139.0)
@@ -22,16 +23,16 @@ priv fn clamp_set(mut v:ui.View<Msg>,m:Mill,b:Coupon,lift:f64,size:ui.Size) {
                 c.line(pix(m,x-4.0,y-4.0,z),pix(m,x+4.0,y-4.0,z),stroke(gray(43,0.8),k))
             }
             slab(mut c,m,x-10.0,y-10.0,tip+7.0,20.0,20.0,7.0,118.0)
-            let col=if released>0.95 {gray(241,1.0)} else {ice(1.0)}
+            let col=if b.hold.force[i%2]>0.001 {ice(1.0)} else {gray(241,1.0)}
             let a=pix(m,x-17.0,y,tip+83.0)
             let d=pix(m,x+17.0,y,tip+83.0)
             c.line(a,d,stroke(gray(13,1.0),7.5*m.zoom))
             c.line(a,d,stroke(col,5.5*m.zoom))
             disc(mut c,pix(m,x,anchor,head+14.0),3.2*m.zoom,gray(248,1.0))
-            if released>0.0 {
+            if gap>0.5 {
                 let a0=pix(m,x,y,top)
                 let a1=pix(m,x,y,tip)
-                c.line(a0,a1,stroke(ice(released.to_f32()),1.25*k))
+                c.line(a0,a1,stroke(gray(211,0.77),1.25*k))
                 disc(mut c,a0,2.3*k,ice(1.0))
             }
         }
@@ -49,15 +50,15 @@ priv fn evidence(mut v:ui.View<Msg>,s:State,p:Lens) {
     shade(mut v,p,0.962)
     note(mut v,q,1710,53.0,32.0,"MATH ATLAS    /    VERIFICATION",14.0,dim,true)
     title_at(mut v,q,1711,51.0,56.0,"What did the clamps change?",38.0,white)
-    formula(mut v,q,1712,53.0,108.0,"Δ𝑤 = 𝑤₂ − 𝑤₁",30.0,ice(1.0))
+    formula(mut v,q,1712,53.0,108.0,"Δ𝑏 = 𝑏₁ − 𝑏₂",30.0,ice(1.0))
     note(mut v,q,1713,731.0,48.0,"MODEL    /    UNCALIBRATED",14.0,white,true)
     note(mut v,q,1714,731.0,86.0,"${b.power.to_u64()} W    ±${b.hold.station.to_u64()} mm    ${b.ticks/8} s",16.0,dim,true)
     let input=b.power*DT*std.num.min(b.ticks,PASS_STEPS).to_f64()
     let stored=stored_heat(b)
     let error=(input-stored-b.loss).abs()
-    check_line(mut v,q,1720,53.0,199.0,"HELD    /    BOW","${number(b.hold.held)} mm")
-    check_line(mut v,q,1722,451.0,199.0,"RELEASED    /    BOW","${number(b.hold.free)} mm")
-    check_line(mut v,q,1724,850.0,199.0,"SPRINGBACK","${number(b.hold.free-b.hold.held)} mm")
+    check_line(mut v,q,1720,53.0,199.0,"A    /    NO CLAMPS","${number(b.hold.free)} mm")
+    check_line(mut v,q,1722,451.0,199.0,"B    /    WHILE HELD","${number(b.hold.held)} mm")
+    check_line(mut v,q,1724,850.0,199.0,"REDUCTION WHILE HELD","${number(b.hold.free-b.hold.held)} mm")
     check_line(mut v,q,1726,53.0,331.0,"HEAT IN","${number(input/1000.0)} kJ")
     check_line(mut v,q,1728,451.0,331.0,"STORED + LOST","${number((stored+b.loss)/1000.0)} kJ")
     check_line(mut v,q,1730,850.0,331.0,"BALANCE ERROR",if error<0.000001 {"< 0.000001 J"} else {"$error J"})
@@ -71,7 +72,11 @@ priv fn evidence(mut v:ui.View<Msg>,s:State,p:Lens) {
         }
         arrow(mut c,pos2(q,308.0,240.0),pos2(q,403.0,240.0),ice(1.0),2.0*q.k)
     }
-    note(mut v,q,1740,52.0,584.0,"The pads change elastic bending. The model assumes the same permanent shrinkage in both cases.",20.0,white,false)
-    note(mut v,q,1741,53.0,636.0,"Energy balance tests the calculation. A measured profile is still needed to test the prediction.",18.0,dim,false)
+    note(mut v,q,1740,52.0,584.0,"Max table gap    ${number(b.hold.free_peak)} → ${number(b.hold.held_peak)} mm       Both runs assume identical permanent shrinkage.",20.0,white,false)
+    let summary=if b.power==3600.0 && b.ticks==COOL_END {
+        let reference=fe_result(b.hold.station)
+        "10 mm finite elements    /    Bow  0.520 → ${number(reference.x)} mm       Max gap  1.315 → ${number(reference.y)} mm       Precomputed"
+    } else {"Energy balance tests the calculation. A measured profile is still needed to test the prediction."}
+    note(mut v,q,1741,53.0,636.0,summary,17.0,dim,false)
     if !s.film {note(mut v,q,1742,53.0,682.0,"V   Back       C   Clamp / release       X   Move pads       Space   Run",13.0,dim,true)}
 }

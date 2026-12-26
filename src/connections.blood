@@ -16,7 +16,7 @@ pub fn applications(scene:u64) -> Vec<u64> {
         _=>[29,31,32,39,52,55,62,63,64,65,66,68,69,71,73,74,93,105,175,215,242,243,244,245,246,247,249]
     }
     for id in extra {ids.push(id)}
-    if scene==7 {for id:u64 in 250..293 {if !ids.contains(id) {ids.push(id)}}}
+    if scene==7 {for id:u64 in 299..N {ids.push(id)};for id:u64 in 250..293 {if !ids.contains(id) {ids.push(id)}}}
     move ids
 }
 pub fn related(s:State,id:u64,side:u64) -> Vec<u64> {
@@ -109,6 +109,7 @@ priv fn link_name(s:State,id:u64) -> str {
 priv fn role(s:State,scene:u64,id:u64) -> str {
     if scene==5 && id==295 {return "GA benchmark"}
     if scene==7 {
+        if id>=299 {return if id<303 {"Table and clamps"} else {"Plate comparison"}}
         if id>=250 && id<=262 {return "PGA camera and torch"}
         if id==263 {return "Mounting geometry"}
         if id==274 || id==275 {return "Numerical checks"}

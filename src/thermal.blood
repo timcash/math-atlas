@@ -26,7 +26,11 @@ pub struct Coupon {
     max_temp:f64=0.0
     span:f64=0.0
     edge:f64=0.0
-    gain:f64=50.0
+    detail_plot:bool=true
+    // The solver removes rigid modes. Restore just the pitch and offset
+    // needed to balance table reactions against weight and pad loads.
+    seating_slope:f64=0.0
+    local_phase:f64=0.0
     phase:f64=0.0
     pan:f64=0.0
     tilt:f64=0.0
@@ -160,7 +164,7 @@ pub fn flex(p:Coupon,x:f64,y:f64) -> f64 {
 pub fn eigenstrain(rise:f64,peak:f64) -> f64 {
     0.000012*rise-0.32*std.num.max(0.0,0.000012*peak-0.0014)
 }
-pub fn bending(mut p:Coupon) {
+priv fn preferred_shape(mut p:Coupon) {
     p.hot=0.0
     let load:[f64;13]=[0.0;13]
     for i in 0..CELLS {
@@ -177,6 +181,9 @@ pub fn bending(mut p:Coupon) {
         for j in 0..MODES {w+=p.compliance[i*MODES+j]*load[j]}
         p.coeff[i]=w
     }
+}
+pub fn bending(mut p:Coupon) {
+    preferred_shape(mut p)
     restrain_plate(mut p)
     p.edge=flex(p,0.0,150.0)
     p.span=0.0
@@ -219,14 +226,14 @@ pub fn plate_power(mut b:Coupon,delta:f64) {
     let power=std.num.clamp(b.power+delta,0.0,3600.0)
     if power==b.power {return}
     let t=b.phase
-    let gain=b.gain
+    let detail_plot=b.detail_plot
     let pan=b.pan
     let tilt=b.tilt
     let scale=b.scale
     let hold=move b.hold
     b=plate_new(power)
     b.hold=move hold
-    b.gain=gain
+    b.detail_plot=detail_plot
     b.pan=pan
     b.tilt=tilt
     b.scale=scale
@@ -249,13 +256,13 @@ test "a plate with no heat remains flat, and symmetric heating causes no bow" {
 test "constant gradient reproduces analytic free curvature with correct sign" {
     let b=plate_new(0.0)
     for i in 0..CELLS {b.heat[i]=20.0}
-    bending(mut b)
+    preferred_shape(mut b)
     let k= -20.0*0.000012/6.0
-    assert (b.edge-0.5*k*150.0*150.0).abs()<1e-7
+    assert (flex(b,0.0,150.0)-0.5*k*150.0*150.0).abs()<1e-7
     assert (flex(b,300.0,0.0)-0.5*k*300.0*300.0).abs()<1e-7
     for i in 0..CELLS {b.heat[i]=0.0;b.heat[2*CELLS+i]=20.0}
-    bending(mut b)
-    assert (b.edge+0.5*k*150.0*150.0).abs()<1e-7
+    preferred_shape(mut b)
+    assert (flex(b,0.0,150.0)+0.5*k*150.0*150.0).abs()<1e-7
 }
 test "heat accounting stays closed after cooling, seek reproduces the same pass" {
     let b=plate_new(3600.0)
