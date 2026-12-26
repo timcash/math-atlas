@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0c0c0c">
+  <meta name="description" content="Watch a weld heat and bend a steel plate in Math Atlas. Follow the geometry, heat flow and elasticity behind the simulation.">
+  <meta property="og:image" content="https://timcash.github.io/math-atlas/weld.jpg">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <title>Math Atlas · Weld distortion</title>
+  <style>
+    * { box-sizing: border-box }
+    :root { color-scheme: dark; background: #0c0c0c; color: #fafafa; font: 17px/1.55 system-ui, sans-serif; --red: #ff4156 }
+    body { margin: 0 auto; width: min(92%, 1190px) }
+    header, footer, nav, .brand { display: flex; align-items: center; justify-content: space-between; gap: 1rem }
+    header { padding: 21px 0; border-bottom: 1px solid #393939 }
+    .brand { gap: 12px }
+    h1 { margin: 0; font-size: 1.38rem; font-weight: 560; letter-spacing: -.045em }
+    nav, footer, .num { font: 13px/1.5 ui-monospace, monospace }
+    a { text-decoration: underline; text-underline-offset: .25em; text-decoration-color: #686868; color: inherit }
+    a:hover, a:focus-visible, .num { color: var(--red) }
+    nav a { text-decoration: none }
+    video { display: block; background: #0c0c0c; aspect-ratio: 16 / 9; margin: 0 auto; width: min(100%, 123vh); height: auto }
+    .films { display: grid; gap: 0; align-items: stretch; grid-template-columns: repeat(3,1fr); border-bottom: 1px solid #393939 }
+    .films a { display: flex; gap: 12px; align-items: baseline; border-top: 2px solid #393939; padding: 18px 0; text-decoration: none; color: #bfbfbf }
+    .films a[aria-current], .films a:hover { color: white; border-color: var(--red) }
+    article { margin: 36px 0 42px; display: grid; grid-template-columns: 1fr 2fr; gap: 1rem }
+    h2 { font-weight: 520; letter-spacing: -.035em; line-height: 1.2; margin: 0; font-size: clamp(24px,3vw,38px) }
+    p { max-width: 65ch; margin: 0 0 1em; color: #c0c0c0 }
+    strong { font-weight: 540; color: white }
+    footer { flex-wrap: wrap; border-top: 1px solid #393939; padding: 22px 0 38px; color: #bcbcbc }
+    @media (max-width: 690px) {
+      :root { font-size: 15px }
+      header { padding: 16px 0 }
+      nav, footer, .num { font-size: 12px }
+      .brand { gap: 6px }
+      nav { gap: 10px }
+      .films a { display: grid; gap: 3px; padding: 11px 2px; font: 500 clamp(11px,3.3vw,15px)/1.5 system-ui,sans-serif; align-content: start }
+      video { width: 100% }
+      article { grid-template-columns: 1fr; margin: 25px 0 }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <svg aria-hidden="true" viewBox="0 0 40 40" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.3">
+        <ellipse cx="20" cy="20" rx="19" ry="8" transform="rotate(-32 20 20)"/>
+        <ellipse cx="20" cy="20" rx="19" ry="8" transform="rotate(32 20 20)"/>
+        <ellipse cx="20" cy="20" rx="8" ry="19"/>
+        <circle cx="20" cy="20" r="3.4" stroke="none" fill="#ff334c"/>
+      </svg>
+      <h1>Math Atlas</h1>
+    </div>
+    <nav aria-label="Project links"><a href="/">Projects</a><a href="https://github.com/timcash/math-atlas">GitHub ↗</a></nav>
+  </header>
+  <main>
+    <video id="player" controls muted playsinline loop preload="metadata" width="1920" height="1080" poster="weld.jpg" aria-label="Weld distortion" aria-describedby="caption">
+      <source src="preview.mp4" media="(max-width: 690px)" type="video/mp4">
+      <source src="weld.mp4" type="video/mp4">
+      <a href="weld.mp4">Watch the welding simulation</a>
+    </video>
+    <nav class="films" aria-label="Films">
+      <a href="weld.mp4" aria-current="true"><span class="num">01</span> Welding loop</a>
+      <a href="links.mp4"><span class="num">02</span> Math links</a>
+      <a href="checks.mp4"><span class="num">03</span> Physics checks</a>
+    </nav>
+    <article>
+      <h2>Weld distortion</h2>
+      <div>
+        <p id="caption" aria-live="polite">Watch a heat source travel along a steel plate. Four clamps hold the edges down as the metal cools. When the pads lift, the red profile springs back toward the dashed white line.</p>
+        <p>The model predicts <strong>0.234 mm</strong> of bow while held and <strong>0.433 mm</strong> after release. A finer calculation changed the released bow by 26%. These predictions still need a physical test.</p>
+        <a href="https://github.com/timcash/math-atlas/blob/main/VALIDATION.md">Read the validation report ↗</a>
+      </div>
+    </article>
+  </main>
+  <footer>
+    <span>Tim Cash &nbsp; / &nbsp; Rendered in Blood</span>
+    <a href="https://github.com/timcash/math-atlas#readme">Explore the native Mac app ↗</a>
+  </footer>
+  <script>
+    const player = document.querySelector('#player')
+    const buttons = document.querySelectorAll('.films a')
+    const caption = document.querySelector('#caption')
+    const descriptions = [
+      caption.textContent,
+      'Follow the connections behind this weld. Each concept shows the mathematics it builds on and the lessons and simulations it helps explain.',
+      'Compare the held and released profiles. The final screen checks the heat balance and the forces on the pads. The model assumes the same permanent shrinkage in both cases.'
+    ]
+    const firstFilm = player.querySelector('source')
+    const preview = matchMedia(firstFilm.media).matches ? firstFilm.src : buttons[0].href
+    buttons.forEach((link, i) => link.addEventListener('click', event => {
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+      event.preventDefault()
+      buttons.forEach(b => b.removeAttribute('aria-current'))
+      link.setAttribute('aria-current','true')
+      player.removeAttribute('poster')
+      player.src = i === 0 ? preview : link.href
+      player.setAttribute('aria-label', link.textContent.slice(2).trim())
+      caption.textContent = descriptions[i]
+      player.play().catch(() => {})
+    }))
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) player.play().catch(() => {})
+  </script>
+</body>
+</html>

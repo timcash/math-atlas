@@ -1,5 +1,7 @@
 # Math Atlas
 
+[Watch the welding simulation and explore its math](https://timcash.github.io/math-atlas/) · [Read the validation report](VALIDATION.md)
+
 A local Apple silicon app for exploring a directed graph of mathematical concepts. The lessons, physics, training and UI are written in Blood. A native Objective-C bridge handles the acceleration lab. The Blood UI package provides native macOS windowing, type and Metal rendering. The signed app bundle runs offline on this Mac without a compiler, browser, web server or WebAssembly runtime.
 
 ## Welding and deformation
