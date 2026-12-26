@@ -1,6 +1,6 @@
 # Why welds bend
 
-[Watch the film](https://timcash.github.io/math-atlas/film.html). Click the image or press Space to pause, F for fullscreen and ← or → to change chapters. The chapter index and links to the Math Atlas graph are below the film. Each linked lesson has a **Watch animation** shortcut back to the relevant chapter.
+[Watch the film](https://timcash.github.io/math-atlas/film.html). Click the image or press Space to pause, F for fullscreen and ← or → to scrub. The chapter index and links to the Math Atlas graph are below the film. Each linked lesson has a **Watch animation** shortcut back to the relevant chapter.
 
 [Bloodshot](https://github.com/anomalyco/bloodshot/tree/d3585dc2473cb2bb86b89c405bec1aa82001fc01) owns the timeline, frame sampling, type, compositing, grading and native movie writer. The [Blood film](weld/main.blood) prepares the physics once at startup. A [Metal shader](weld/plate.metal) renders signed distance fields with an orthographic camera. The scene is silent. It contains no recorded interface.
 
@@ -28,6 +28,31 @@ The first build fetches a pinned Bloodshot revision into the ignored directory `
 ```sh
 ffmpeg -i build/weld-film/Why-Welds-Bend.mp4 -threads 4 -c:v libx264 -preset fast -crf 19 \
   -force_key_frames 'expr:gte(t,n_forced*7)' -pix_fmt yuv420p -movflags +faststart -an web.mp4
+```
+
+## Render from the graph
+
+From the repository root, supply a one-based lesson number and a fresh output directory. The renderer reads the lesson data from the same Atlas catalog used online.
+
+```sh
+./films/topic.sh 268 build/gaussian
+./films/topic.sh 247 build/product
+./films/topic.sh weld build/weld-path
+```
+
+The weld path renders eleven seven-second chapters and joins them into **From-Heat-to-Welding.mp4**. The first three use a Gaussian with σ = 24 mm. The moving peak gives way to its local tangent and then a quadratic approximation of the same cross-section. This is the one-dimensional Laplacian for a field constant in the other two axes. The next eight are the chapters below. The combined film links to the welding table simulation.
+
+These eleven topics have dedicated Metal scenes. The other lesson numbers produce a short graph animation from one input through the lesson's operation to a connected application or output lesson. Those animations explain the relationship and contain no new physical predictions.
+
+After changing the catalog or films, regenerate both host layouts and the preview sheet before packaging. The graph generator reads the command-line export of the current Blood graph. Run these commands with FFmpeg and Python 3 available.
+
+```sh
+blood build --release atlas.ga.main -o build/ga/bench
+python3 films/map.py build/ga/bench
+python3 films/previews.py
+node accel/check-graph.mjs
+bash accel/check-clips.sh
+bash accel/package.sh
 ```
 
 ## Reading the pictures

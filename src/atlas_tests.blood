@@ -162,7 +162,7 @@ test "seek in both directions on the weld timeline then return to the initial co
 
 test "each film symbol zooms to its lesson, loops there and comes back to the same map" {
     let s=State {d:dataset(),topics:course(),px:5.0,py:3.0}
-    for i in 0..CLIPS {
+    for i in 0..8 {
         let a=example_point(lens(s,1280.0,720.0),i)
         s.cool=0
         s.lift=0.0
@@ -191,11 +191,11 @@ test "each film symbol zooms to its lesson, loops there and comes back to the sa
 
 test "secondary entrances keep the original lesson and simulation zoom is reversible" {
     let s=State {d:dataset(),topics:course()}
-    for i in 0..CLIPS {
+    for i in 0..8 {
         for id in clip_math(i) {
             open_lesson(mut s,id)
             deeper(mut s)
-            assert s.clip==i && s.focus==id
+            assert clip_math(s.clip).contains(id) && s.focus==id
             shallower(mut s)
             assert s.detail && s.focus==id && s.playing
         }
@@ -205,4 +205,47 @@ test "secondary entrances keep the original lesson and simulation zoom is revers
     assert s.in_lab && s.lab.scene==0 && s.running
     shallower(mut s)
     assert s.focus==246 && !s.in_lab && s.detail && s.playing
+}
+
+test "the new map expands all neighborhoods and every lab and movie opens in place" {
+    let s=State {d:dataset(),topics:course(),mode:5}
+    assert s.sites.len()==PLACES
+    for zone:u64 in 0..12 {
+        reset(mut s)
+        let p=lens(s,1280.0,720.0)
+        let a=hub(s,p,zone)
+        city_pick(mut s,p,a.x,a.y)
+        while s.goal>0.0 {smooth_zoom(mut s)}
+        assert s.zoom==3.55 && previewing(s)
+        let q=lens(s,1280.0,720.0)
+        assert ui.canvas.Pt.dist(hub(s,q,zone),pt(640.0,380.16))<0.01
+        for id in N..PLACES {
+            if s.sites[id].zone!=zone {continue}
+            let b=site_point(s,q,id)
+            assert b.x>0.0 && b.x<1280.0 && b.y>0.0 && b.y<720.0
+            assert site_at(s,q,b.x,b.y)==id
+            city_pick(mut s,q,b.x,b.y)
+            if id>=FIRST_CLIP {assert s.clip==id-FIRST_CLIP && s.direct}
+            else {assert s.running && (s.piano || s.in_lab && s.lab.scene==id-N)}
+            assert !previewing(s)
+            shallower(mut s)
+            assert previewing(s) && s.zoom==3.55
+        }
+    }
+}
+
+test "a film leads into its live solver and back through the same film" {
+    let s=State {d:dataset(),topics:course(),mode:5}
+    for i in 0..CLIPS {
+        enter_site(mut s,FIRST_CLIP+i)
+        deeper(mut s)
+        if film_lab(i)<SCENES {
+            assert s.running && (s.in_lab || s.piano) && s.clip==CLIPS
+            assert s.piano || s.lab.scene==film_lab(i)
+            shallower(mut s)
+        }
+        assert s.clip==i && s.direct
+        shallower(mut s)
+        assert !s.detail && !s.in_lab && !s.piano
+    }
 }

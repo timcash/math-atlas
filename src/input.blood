@@ -45,6 +45,8 @@ pub fn smooth_zoom(mut s:State) {
 }
 
 pub fn touch(mut s:State,kind:u64,x:f32,y:f32,w:f32,h:f32,dy:f32) {
+    s.viewport_w=w
+    s.viewport_h=h
     if s.links.active {
         let q=backplate(lens(s,w,h))
         if kind==1 {index_click(mut s,(x-q.x)/q.k,(y-q.y)/q.k)}
@@ -66,7 +68,7 @@ pub fn touch(mut s:State,kind:u64,x:f32,y:f32,w:f32,h:f32,dy:f32) {
         if s.scroll*dy<0.0 {s.scroll=0.0}
         s.scroll+=dy
         if s.scroll>=24.0 {shallower(mut s)}
-        else if s.scroll<= -36.0 && s.detail && s.clip==CLIPS {deeper(mut s)}
+        else if s.scroll<= -36.0 && s.detail {deeper(mut s)}
         return
     }
     if s.clip<CLIPS {if kind==1 {s.playing= !s.playing};return}
@@ -147,11 +149,18 @@ pub fn touch(mut s:State,kind:u64,x:f32,y:f32,w:f32,h:f32,dy:f32) {
     if s.in_lab && s.lab.scene>=5 {if kind==1 {s.running= !s.running};return}
     if s.in_lab {lab_touch(mut s,kind,x,y,w,h);return}
     if s.piano {if kind==1 {strike(mut s)}; return}
+    if s.mode==5 && !s.detail {
+        if kind==4 {
+            if s.cool==0 && s.lift==0.0 {city_zoom(mut s,p,x,y,dy)}
+            return
+        }
+        if kind==2 && s.drag==1 && !s.moved {s.drag=0;city_pick(mut s,p,x,y);return}
+    }
     if !s.detail && s.lift==0.0 && ((kind==4 && dy< -2.0 && s.cool==0) || kind==1) {
         let id=example_at(s,p,x,y)
         if id<N {open_lesson(mut s,id);s.symbol=true;return}
     }
-    let planar=s.mode==0 || s.mode==4
+    let planar=s.mode==0 || s.mode>=4
     if kind==4 {
         if s.cool==0 && s.lift==0.0 {zoom(mut s,p,x,y,std.f32.exp(std.num.clamp(-dy*0.006,-0.62,0.62)))}
         return

@@ -24,6 +24,11 @@ stage_file() {
     if cmp -s "$draft" "$file"; then rm "$draft"; else mv "$draft" "$file"; fi
 }
 stage_file main <films/weld/main.blood
+if [[ ${ATLAS_TOPICS:-0} == 1 ]]; then
+    python3 films/topics.py | stage_file topics
+else
+    printf 'namespace bloodshot.atlas_weld\npriv const COUNT:u64=8\npriv fn lesson(_i:u64) -> Vec<str> {[]}\n' | stage_file topics
+fi
 {
     echo 'namespace bloodshot.atlas_weld'
     grep -E '^(@derive\(Copy\) pub struct W3 |priv fn xyz\()' src/welding.blood

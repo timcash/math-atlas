@@ -79,7 +79,9 @@ pub fn route_title(i:u64) -> str {
     if i==4 {"Piano action"} else {lab_title(i)}
 }
 pub fn start_route(mut s:State,i:u64) {
-    s.from_lesson=s.detail
+    s.parent_clip=CLIPS
+    s.direct=false
+    s.from_lesson=s.detail && s.clip==CLIPS
     s.clip=CLIPS
     s.cool=20
     s.scroll=0.0
@@ -111,6 +113,8 @@ pub fn prerequisite(mut s:State,j:u64) {
 }
 pub fn open_lesson(mut s:State,id:u64) {
     s.symbol=false
+    s.parent_clip=CLIPS
+    s.direct=false
     s.playing=true
     s.clip=CLIPS
     s.scroll=0.0

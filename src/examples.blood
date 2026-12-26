@@ -2,33 +2,16 @@ namespace atlas
 
 // IDs live beyond the simulation terminals, never in the projection buffer.
 // First edge is the featured lesson. Further edges are alternate entrances.
-pub const CLIPS:u64=8
 pub const FIRST_CLIP:u64=N+SCENES
-pub fn clip_math(i:u64) -> Vec<u64> {
-    match i {
-        0=>[336,270,269]
-        1=>[276,316]
-        2=>[332,330,288,278]
-        3=>[339,341,324,325]
-        4=>[342,340,289]
-        5=>[308,267,309,310,327,333]
-        6=>[321,320,319,323]
-        _=>[345,343,344,346]
-    }
-}
-pub fn clip_title(i:u64) -> str {
-    match i {
-        0=>"Heat diffusion",1=>"Thermal expansion",2=>"Curvature",3=>"Yielding",
-        4=>"Springback",5=>"Weld heating",6=>"Plastic strain",_=>"Residual bow"
-    }
-}
 pub fn clip_for(id:u64) -> u64 {
     if id<267 {return CLIPS}
-    for i:u64 in 0..CLIPS {if clip_math(i).contains(id) {return i}}
+    if id<=269 {return 8+id-267}
+    for i:u64 in 0..8 {if clip_math(i).contains(id) {return i}}
     CLIPS
 }
 pub fn show_clip(mut s:State,i:u64) {
     if !clip_math(i).contains(s.focus) {s.focus=clip_math(i)[0]}
+    s.direct=false
     s.detail=true
     s.in_lab=false
     s.piano=false
@@ -42,6 +25,17 @@ pub fn show_clip(mut s:State,i:u64) {
     s.cool=18
 }
 pub fn deeper(mut s:State) {
+    if s.clip<CLIPS {
+        let i=s.clip
+        let scene=film_lab(i)
+        if scene<SCENES {
+            s.parent_direct=s.direct
+            start_route(mut s,scene)
+            s.parent_clip=i
+            s.flight=0
+        }
+        return
+    }
     if !s.detail {open_lesson(mut s,s.focus);return}
     let i=clip_for(s.focus)
     if i<CLIPS {show_clip(mut s,i);return}
@@ -51,10 +45,16 @@ pub fn deeper(mut s:State) {
 pub fn shallower(mut s:State) {
     if s.clip<CLIPS {
         s.clip=CLIPS
+        if s.direct {s.detail=false;s.lift=0.0;s.playing=false;s.direct=false;s.cool=12;return}
         s.playing=true
     } else if s.in_lab || s.piano {
         back_to_map(mut s)
-        if s.from_lesson {open_lesson(mut s,s.focus);s.lift=1.0}
+        if s.parent_clip<CLIPS {
+            let i=s.parent_clip
+            s.parent_clip=CLIPS
+            show_clip(mut s,i)
+            s.direct=s.parent_direct
+        } else if s.from_lesson {open_lesson(mut s,s.focus);s.lift=1.0}
     } else {
         s.detail=false
         s.playing=false
@@ -73,11 +73,11 @@ pub fn advance_shape(mut s:State,delta:f64) {
 // Orthographic sections of the same field. Height and strain excursions
 // are schematic here. Physical dimensions are given in the rendered cuts.
 priv fn section_z(i:u64,x:f64,t:f64) -> f64 {
-    if i==0 {
+    if i==0 || i==9 || i==10 {
         let variance=0.035+0.22*t
         return 0.15*std.f64.exp(-x*x/(2.0*variance))/std.f64.sqrt(variance)
     }
-    if i==5 {let r=x+1.25-2.5*t;return 0.63*std.f64.exp(-17.0*r*r)}
+    if i==5 || i==8 {let r=x+1.25-2.5*t;return 0.63*std.f64.exp(-17.0*r*r)}
     if i==1 {return 0.0}
     let bend=if i==4 {0.63-0.43*t} else if i==7 {0.38*t} else {0.55*t}
     bend*(x*x-0.34)
@@ -85,9 +85,9 @@ priv fn section_z(i:u64,x:f64,t:f64) -> f64 {
 pub fn section_shape(s:State,p:Lens,i:u64,center:ui.canvas.Pt,u:f32,mut v:ui.View<Msg>) {
     let k=std.num.min(p.w*0.31,p.h*0.47)*u
     let m=mount(Bench {x:0.0,y:0.0,k:1.0},0.42,0.33,k,center.x,center.y)
-    let t=if i==5 {s.angle/TAU} else {0.5-0.5*std.f64.cos(s.angle)}
+    let t=if i==5 || i==8 {s.angle/TAU} else {0.5-0.5*std.f64.cos(s.angle)}
     let width=if i==1 {0.84+0.16*t} else {1.0}
-    let wave=i==0 || i==5
+    let wave=i==0 || i==5 || i>=8
     let rows=if wave {12u64} else {5u64}
     for row in 0..rows {
         let y=0.36-0.72*row.to_f64()/(rows-1).to_f64()
@@ -130,7 +130,7 @@ pub fn example_point(p:Lens,i:u64) -> ui.canvas.Pt {
 }
 pub fn example_at(s:State,p:Lens,x:f32,y:f32) -> u64 {
     if s.mode!=0 || s.zoom>=1.5 {return N}
-    for i:u64 in 0..CLIPS {
+    for i:u64 in 0..8 {
         let b=example_point(p,i)
         if ui.canvas.Pt.dist(b,pt(x,y))<24.0 || ((x-b.x).abs()<58.0 && y>=b.y+23.0 && y<b.y+42.0) {
             return clip_math(i)[0]
@@ -141,7 +141,7 @@ pub fn example_at(s:State,p:Lens,x:f32,y:f32) -> u64 {
 pub fn example_ring(s:State,p:Lens,mut v:ui.View<Msg>) {
     let glyphs=["s²","ε","κ","κᵧ","κᵣ","Q","εₚ","Δb"]
     let active=clip_for(s.focus)
-    for i:u64 in 0..CLIPS {
+    for i:u64 in 0..8 {
         let b=example_point(p,i)
         let ink=if active==i {ice(1.0)} else {gray(236,1.0)}
         v.canvas("glyph$i",ui.Size {w:p.w,h:p.h}) {mut c,_ =>

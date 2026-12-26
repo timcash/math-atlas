@@ -3,7 +3,11 @@ namespace bloodshot.atlas_weld
 
 priv const SHOT:u64=7000000000
 priv fn heading(id:u64) -> str {
+    if id>=11 {return lesson(id-11)[0].clone()}
     match id {
+        8=>"Moving Gaussian"
+        9=>"Spatial derivatives"
+        10=>"Laplacian"
         0=>"Heat diffusion"
         1=>"Thermal expansion"
         2=>"Curvature"
@@ -36,7 +40,7 @@ priv fn tag(mut v:ui.View<bloodshot.PreviewMsg>,mut stage:bloodshot.Stage,key:st
 }
 impl bloodshot.Painter for Rig {
     fn draw(r:Rig,sample:bloodshot.Sample,mut stage:bloodshot.Stage,mut v:ui.View<bloodshot.PreviewMsg>) {
-        let id=std.num.min(7u64,sample.t_ns/SHOT)
+        let id=std.num.min(COUNT-1,sample.t_ns/SHOT)
         let t=bloodshot.ramp(sample.t_ns,id*SHOT,SHOT)
         let u=step01(t,0.04,0.86)
         let p=bloodshot.gpu.CustomParams.zero().vec4(0,id.to_f32(),t,u,0.0)
@@ -45,7 +49,24 @@ impl bloodshot.Painter for Rig {
         let left=120.0f32
         let x=675.0f32
         let y=459.0f32
-        if id==0 {
+        if id>=11 {
+            let row=lesson(id-11)
+            desc=row[2].clone()
+            value=row[4].clone()
+            left=108.0
+            x=690.0
+            y=334.0
+        } else if id>=8 {
+            let at=144.0*u.to_f64()-72.0
+            let r=at/24.0
+            let g=std.f64.exp(-0.5*r*r)
+            let v0=if id==9 {-r*g/24.0} else {(r*r-1.0)*g/576.0}
+            let sign=if v0<0.0 {"−"} else {"+"}
+            p.p[3]=at.to_f32()
+            desc=if id==8 {"σ = 24 mm"} else if id==9 {"Slope of the heat profile"} else {"Curvature along x"}
+            value=if id==8 {"x = ${at.to_i64()} mm"} else if id==9 {"$sign${digits(v0)} / mm"} else {"$sign${digits(v0*1000.0)} × 10⁻³ / mm²"}
+            y=449.0
+        } else if id==0 {
             let width=std.f64.sqrt(64.0+2.0*JOINT_K/HEAT_CAP*64.0*u.to_f64())
             p.p[3]=width.to_f32()
             x=432.0
@@ -114,6 +135,11 @@ impl bloodshot.Painter for Rig {
             let fade=(if id==0 {1.0} else {step01(t,0.0,0.07)})*(1.0-step01(t,0.92,1.0))
             let style=bloodshot.TypeStyle.new(35.0,ui.FACE_SEMIBOLD,ui.Color.srgb(248u8,248u8,248u8,fade)).tracking(-0.032)
             stage.type_line(mut v,"title",heading(id),39.0,28.0,style)
+            if id>=11 {
+                let row=lesson(id-11)
+                tag(mut v,mut stage,"operation",row[3],416.0,334.0,fade)
+                stage.type_line(mut v,"expression",row[1],39.0,81.0,bloodshot.TypeStyle.new(21.0,ui.FACE_MEDIUM,ui.Color.srgb(255u8,42u8,65u8,fade)))
+            }
             tag(mut v,mut stage,"value",value,x,y,fade)
             if !desc.is_empty() {tag(mut v,mut stage,"formula",desc,left,y,fade)}
         }
@@ -124,12 +150,12 @@ priv fn sequence() -> bloodshot.Scene<Rig> fails {bloodshot.Error} {
     let renderer=shaders.add(bloodshot.gpu.CustomShaderSpec {id:0u32,name:"Atlas steel",entry:"atlas_steel",msl:PLATE})?
     let seq=bloodshot.Seq.new()
     let cuts:Vec<u64>=[]
-    for i:u64 in 0..8 {
+    for i:u64 in 0..COUNT {
         seq.seek(i*SHOT)
         let _=seq.beat(heading(i))
         if i>0 {cuts.push(i*SHOT)}
     }
-    seq.seek(8*SHOT)
+    seq.seek(COUNT*SHOT)
     // Store the central 24 mm of the section through cooling. The other
     // half mirrors these six fibers across the seam in each of four layers.
     let layers:Vec<f64>=[]
@@ -143,7 +169,7 @@ priv fn sequence() -> bloodshot.Scene<Rig> fails {bloodshot.Error} {
     let rig=Rig {renderer,bend:fixture_run(0),weld:fixture_run(1),layers:move layers}
     if !j.ok || !rig.bend.ok || !rig.weld.ok {fail bloodshot.err(bloodshot.ErrorKind.Host,"Fixture failed equilibrium")}
     bloodshot.Scene<Rig> {
-        title:"Why welds bend",duration_ns:8*SHOT,rig:move rig,shaders:move shaders,cuts:move cuts
+        title:"Why welds bend",duration_ns:COUNT*SHOT,rig:move rig,shaders:move shaders,cuts:move cuts
         tl:seq.compile_timeline()?,audio:[],spec:bloodshot.CanvasSpec {fps:bloodshot.Fps(30u32),..bloodshot.CanvasSpec.hd1080p60()}
     }
 }

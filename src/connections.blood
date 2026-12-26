@@ -33,8 +33,7 @@ pub fn related(s:State,id:u64,side:u64) -> Vec<u64> {
         return []
     }
     let ids=adjacent(s,id,side)
-    let clip=clip_for(id)
-    if side==1 && clip<CLIPS {ids.push(FIRST_CLIP+clip)}
+    if side==1 {for clip:u64 in 0..CLIPS {if clip_math(clip).contains(id) {ids.push(FIRST_CLIP+clip)}}}
     if side==1 {
         for scene:u64 in 0..SCENES {if uses_topic(scene,id) {ids.push(N+scene)}}
     }

@@ -10,6 +10,14 @@ pub enum Msg {
 }
 
 pub struct State {
+    sites:Vec<Site>=addresses()
+    thumbs:bool=false
+    viewport_w:f32=1200.0
+    viewport_h:f32=760.0
+    parent_clip:u64=CLIPS
+    parent_direct:bool=false
+    direct:bool=false
+    preview:f32=0.0
     symbol:bool=false
     clip:u64=CLIPS
     lift:f32=0.0
@@ -143,6 +151,7 @@ pub fn draw(s: State, mut v:ui.View<Msg>) {
             return
         }
         if s.clip<CLIPS {
+            v.key(.Enter,ui.Mods {},.Open)
             v.key(.Escape,ui.Mods {},.Back)
             v.key(.Left,ui.Mods {},.Advance(N-1))
             v.key(.Right,ui.Mods {},.Advance(1))
@@ -231,7 +240,7 @@ pub fn draw(s: State, mut v:ui.View<Msg>) {
         v.key(.Char {ch:'b'},ui.Mods {},.Bundle)
         v.key(.Char {ch:'0'},ui.Mods {},.Reset)
         v.key(.Char {ch:'f'},ui.Mods {cmd:true,ctrl:true},.Full)
-        for i: u64 in 0..5 {
+        for i: u64 in 0..6 {
             v.key(.Char {ch:49+i.to_u32()},ui.Mods {},.Layout(i))
         }
         explore(s,p,mut v)
@@ -264,7 +273,7 @@ pub fn reset(mut s:State) {
 pub fn layout(mut s:State,m:u64) {
     s.detail=false
     s.mode=m
-    s.d[0]=m.to_f64()
+    s.d[0]=if m==5 {0.0} else {m.to_f64()}
     s.settle=if m==4 {100} else {0}
     reset(mut s)
 }
@@ -431,6 +440,10 @@ pub fn on(mut s:State,move msg:Msg,move cmds:ui.Cmds<Msg>,inbox:std.sync.Channel
             if s.detail {s.lift=std.num.min(1.0,s.lift+0.05)}
             else {s.lift=std.num.max(0.0,s.lift-0.05)}
             if s.goal>0.0 {smooth_zoom(mut s)}
+            if previewing(s) {
+                s.preview+=0.053
+                if s.preview>6.283185 {s.preview-=6.283185}
+            }
             if s.compare.active {comparison_step(mut s)}
             else if s.running && s.flight>0 {
                 s.flight+=1
@@ -481,7 +494,8 @@ pub fn on(mut s:State,move msg:Msg,move cmds:ui.Cmds<Msg>,inbox:std.sync.Channel
     if s.in_lab || s.piano || s.detail {s.goal=0.0}
     if s.detail && s.focus==CIRCLE && !old_detail && !s.in_lab && !s.piano {compare_circle(mut s)}
     let flying=s.compare.active && (s.compare.zoom<1.0 || (s.compare.quad>0.0 && s.compare.quad<1.0) || (s.compare.count==4 && s.compare.quad==0.0) || (s.compare.count==2 && s.compare.quad==1.0))
-    let moving=s.cool>0 || (s.detail && s.lift<1.0) || (!s.detail && s.lift>0.0)
+    sync_previews(mut s)
+    let moving=previewing(s) || s.cool>0 || (s.detail && s.lift<1.0) || (!s.detail && s.lift>0.0)
     if !s.pending && (moving || flying || s.goal>0.0 || (s.playing && s.detail && s.clip==CLIPS) || s.settle>0 || s.running) {
         cmds.after(std.time.millis(16),.Frame)
         s.pending=true
@@ -502,7 +516,7 @@ pub fn main() -> u8 {
         let start_in_system=std.os.args().contains("--system")
         let code=scope {
             let worker=fork {agent_loop(bin,inbox,replies,stop)}
-            let state=State {d:dataset(),topics:course(),focus:336,system:start_in_system}
+            let state=State {d:dataset(),topics:course(),focus:336,mode:5,system:start_in_system}
             if start_in_system {measure(mut state.meter)}
             let sh=ui.Window.open(1200.0,760.0,"Math Atlas",.Dark,.Standard {})
             let rc=2u8

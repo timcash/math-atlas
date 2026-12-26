@@ -15,7 +15,20 @@ static AVQueuePlayer *player;
 static AVPlayerLooper *repeat;
 static AtlasProjection *screen;
 static int current = -1;
-static double target;
+static double target, duration;
+static NSArray *library(void) {
+    static NSArray *entries;
+    if (!entries) {
+        NSString *path = [NSBundle.mainBundle pathForResource:@"atlas-map" ofType:@"json"] ?: @"docs/atlas-map.json";
+        NSData *json = [NSData dataWithContentsOfFile:path];
+        if (!json) return nil;
+        NSArray *points = [NSJSONSerialization JSONObjectWithData:json options:0 error:nil][@"points"];
+        entries = [points filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSDictionary *row, NSDictionary *bindings) {
+            return row[@"file"] != nil;
+        }]];
+    }
+    return entries;
+}
 
 static void dismiss(void) {
     [player pause];
@@ -35,12 +48,15 @@ static void dismiss(void) {
 // A composition gives each example a local zero time. Loop replicas
 // cannot display a neighboring chapter, even when scrubbing near the cut.
 static BOOL project(NSView *root, int chapter) {
-    NSString *file = [NSBundle.mainBundle pathForResource:@"why-welds-bend" ofType:@"mp4"];
-    if (!file) file = @"docs/why-welds-bend.mp4";
+    if (chapter >= library().count) return NO;
+    NSDictionary *row = library()[chapter];
+    NSString *file = [NSBundle.mainBundle pathForResource:row[@"file"] ofType:nil];
+    if (!file) file = [@"docs" stringByAppendingPathComponent:row[@"file"]];
+    duration = [row[@"seconds"] doubleValue];
     if (!root || ![NSFileManager.defaultManager fileExistsAtPath:file]) return NO;
     AVURLAsset *movie = [AVURLAsset URLAssetWithURL:[NSURL fileURLWithPath:file] options:nil];
     AVMutableComposition *cut = [AVMutableComposition composition];
-    CMTimeRange span = CMTimeRangeMake(CMTimeMake(chapter * 7, 1), CMTimeMake(7, 1));
+    CMTimeRange span = CMTimeRangeMake(CMTimeMake([row[@"start"] intValue], 1), CMTimeMake(duration, 1));
     NSError *error = nil;
     if (![cut insertTimeRange:span ofAsset:movie atTime:kCMTimeZero error:&error]) {
         NSLog(@"Math Atlas film: %@", error);
@@ -79,7 +95,7 @@ int atlas_clip(int chapter, int play, int step, int hidden) {
     if (player.rate > 0) target = CMTimeGetSeconds(player.currentTime);
     if (!play || hidden) [player pause];
     if (step) {
-        target = fmod((isfinite(target) ? target : 0) + 7 + step * 0.25, 7);
+        target = fmod((isfinite(target) ? target : 0) + duration + step * 0.25, duration);
         [player seekToTime:CMTimeMakeWithSeconds(target, 600) toleranceBefore:kCMTimeZero toleranceAfter:kCMTimeZero];
     }
     if (play && !hidden) [player play];
@@ -97,7 +113,7 @@ int main(void) {
             styleMask:NSWindowStyleMaskTitled backing:NSBackingStoreBuffered defer:NO];
         [window makeKeyAndOrderFront:nil];
         pump(0.25);
-        for (int chapter=0; chapter<8; chapter++) {
+        for (int chapter=(int)library().count-1; chapter>=0; chapter--) {
             if (!atlas_clip(chapter,1,0,0)) return 1;
             pump(0.55);
             if (![(AVPlayerLayer *)screen.layer isReadyForDisplay] || CMTimeGetSeconds(player.currentTime)<=0) return 2;
@@ -117,3 +133,45 @@ int main(void) {
     }
 }
 #endif
+
+// One shared texture, with a cropped layer per visible site. The frame
+// positions are supplied by the Blood camera in logical window coordinates.
+int atlas_previews(const float *xy, int count, int frame, float width, float height, float opacity) {
+    static NSMutableArray<CALayer *> *cells;
+    static NSImage *sheet;
+    NSView *root = (NSApp.mainWindow ?: NSApp.keyWindow ?: NSApp.windows.firstObject).contentView;
+    if (!root) return 0;
+    if (count && !sheet) {
+        NSString *path = [NSBundle.mainBundle pathForResource:@"previews" ofType:@"jpg"] ?: @"docs/previews.jpg";
+        sheet = [[NSImage alloc] initWithContentsOfFile:path];
+        if (!sheet) return 0;
+        CGImageRef image = [sheet CGImageForProposedRect:NULL context:nil hints:nil];
+        if (!image || CGImageGetHeight(image) != count*81) { sheet = nil; return 0; }
+        cells = [NSMutableArray array];
+        for (int i=0; i<count; i++) {
+            CALayer *cell = [CALayer layer];
+            cell.contents = (__bridge id)image;
+            cell.cornerRadius = 4;
+            cell.masksToBounds = YES;
+            cell.zPosition = 2;
+            [root.layer addSublayer:cell];
+            [cells addObject:cell];
+        }
+    }
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    for (NSUInteger i=0; i<cells.count; i++) {
+        CALayer *cell = cells[i];
+        cell.hidden = i>=count || xy[2*i]<0 || xy[2*i+1]<0;
+        if (cell.hidden) continue;
+        CGFloat x=xy[2*i]*root.bounds.size.width/width;
+        CGFloat y=xy[2*i+1]*root.bounds.size.height/height;
+        CGFloat w=MIN(148,width*.13)*root.bounds.size.width/width;
+        CGFloat h=w*9/16;
+        cell.frame=CGRectMake(x-w*.5,root.layer.isGeometryFlipped ? y-h : root.bounds.size.height-y,w,h);
+        cell.contentsRect=CGRectMake(frame/16.,(double)i/count,1./16.,1./count);
+        cell.opacity=opacity;
+    }
+    [CATransaction commit];
+    return 1;
+}

@@ -4,11 +4,15 @@
 
 A local Apple silicon app for exploring a directed graph of mathematical concepts. The lessons, physics, training and UI are written in Blood. A native Objective-C bridge handles the acceleration lab. The Blood UI package provides native macOS windowing, type and Metal rendering. The signed app bundle runs offline on this Mac without a compiler, browser, web server or WebAssembly runtime.
 
-## Zoom from a symbol into a film
+## Find simulations and movies
 
-[Open the graph](https://timcash.github.io/math-atlas/atlas.html). Scroll over **s²** for the diffusion model. Scroll in again for the seven-second heat diffusion film. Reverse the gesture or press Escape to retrace your path. The map keeps its position. Try **Δb** for the residual bow example. The animated sections are schematic. Read dimensions from the rendered examples and the solver.
+[Open the graph](https://timcash.github.io/math-atlas/). The starting view has 12 neighborhoods. Select [Welding lab](https://timcash.github.io/math-atlas/atlas.html#area-8) for the six welding simulators or [Weld films](https://timcash.github.io/math-atlas/atlas.html#area-7) for the path from a moving heat source to weld distortion. **Motion lab** has the other six simulators. **Physics films** and **Experiments** include the piano, learning, geometric algebra and earlier weld recordings.
 
-Eight films have 30 lesson links. In the Mac app, **I** opens the incoming and outgoing connections for a lesson, film or simulation. **L** opens a linked simulation even when a film is available. The Mac app plays the bundled movie offline using AVFoundation. The browser has the same lesson graph and film links, with the interactive physics solvers in the Mac app. On a phone, tap a symbol, then the shape. Pinch inward to return.
+Scroll or pinch to expose the point names, formulas and moving samples while the graph stays visible. Selecting a neighborhood centers the previews. Selecting a point opens it. **Escape** or zooming out retraces the path. **0** resets the map. **Left / right** scrub a focused example. **Space** resumes its loop.
+
+Try [Heat to welding](https://timcash.github.io/math-atlas/atlas.html#video-32) and zoom in again or press **Enter** to enter the plate experiment. The Mac app runs the 12 solvers locally and plays the 32 film entries offline. The browser runs interactive replays of precomputed results. Try **C** to compare free and held frames of the plate, or **↑ ↓** to select heat input on a joint or switch fixture cases. The [plate controls and validation report](https://timcash.github.io/math-atlas/plate.html) remain available.
+
+The [map generator](films/map.py) builds both catalogs. A [preview generator](films/previews.py) samples 16 frames per application into one shared image. Zooming does not launch dozens of simulations or video decoders. Bundles use the concept dependencies, four featured prerequisites per simulator, film inputs and film-to-lab routes. **I** opens the complete input list in the native app.
 
 ## Why welds bend
 
@@ -118,6 +122,7 @@ Press **G**. For unit vectors a and b in a Euclidean plane, the scalar term is c
 
 | Input | Action |
 | --- | --- |
+| 6 | Neighborhood map with films and live simulators |
 | 1, 2, 3, 4, 5 | Nested rings, sphere, projected 3-sphere, pyramid, clustered forces |
 | N | Open the Neural Engine comparison |
 | Drag map | Pan rings or forces, rotate the other projections |

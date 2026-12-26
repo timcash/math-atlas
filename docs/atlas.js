@@ -1,111 +1,187 @@
-import {chapters,sources,clipFor} from './film.js'
-const $ = tag=>document.querySelector(tag)
-const canvas=$('canvas'), c=canvas.getContext('2d'), movie=$('video')
-const {slides}=await fetch('joints.json').then(r=>r.json())
-const tau=2*Math.PI, red='#ff344b', clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v))
+import {clipFor} from './film.js'
+const $=s=>document.querySelector(s),canvas=$('canvas'),c=canvas.getContext('2d'),movie=$('video')
+const json=file=>fetch(file).then(r=>r.json())
+const [{slides},{points,zones},samples]=await Promise.all(['joints.json','atlas-map.json','lab-samples.json'].map(json))
+const N=slides.length,F=N+samples.length,red='#ff344b',tau=2*Math.PI
+const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v))
 const mix=(x,y,t)=>x+(y-x)*t
-const glyphs=['s²','ε','κ','κᵧ','κᵣ','Q','εₚ','Δb']
-const featured=chapters.map(([lesson])=>lesson-1)
-const groups=[...new Set(slides.map(s=>s.text[1]))]
-const edges=slides.flatMap((s,id)=>s.inputs.map(from=>[from,id]))
+function fade(a,b,x){const t=clamp((x-a)/(b-a));return t*t*(3-2*t)}
+const glyphs=['r ∧ J','v · n','−kx','Δp','τ','RaR̃','T(s)','∇²T','σ','ΔL','M','κᵣ','s²','ε','κ','κᵧ','κᵣ','Q','εₚ','Δb','g(x)','∂T/∂x','∇²T']
+const edges=points.flatMap(({inputs},id)=>(id>=N&&id<F?inputs.slice(0,4):inputs).map(from=>[from,id]))
+points.forEach(({lab},id)=>{if(lab<samples.length)edges.push([id,N+lab])})
+const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
+const sheet=new Image()
+sheet.src='previews.jpg'
 let w,h,portrait,pts,labels=[],focus=336,level=0,depth=0,phase=0,playing=true
 let zoom=1,tx=0,ty=0,cam={x:0,y:0,z:1},last=0,frame=0,hover=-1
-let gate=0,delta=0,lastWheel=0,gesture,drag
+let gate=0,delta=0,lastWheel=0,gesture,drag,clock=0,media,origin=0,choice=0
 const pointers=new Map()
-const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
 function redraw(){if(!frame)frame=requestAnimationFrame(draw)}
+sheet.onload=redraw
 function resize(){
-  w=innerWidth;h=innerHeight;portrait=w/h<1.05
+  const old=w
+  w=innerWidth;h=innerHeight;portrait=w/h<.92
   const k=Math.min(devicePixelRatio,2)
   canvas.width=w*k;canvas.height=h*k;c.setTransform(k,0,0,k,0,0)
-  const slots=portrait ? [[0,0],[1,0],[0,1],[1,1],[0,2],[1,2],[0,3],[1,3]]
-    : [[0,0],[1,0],[2,0],[3,0],[3,1],[0,1],[1,1],[2,1]]
-  const anchors=slots.map(([x,y])=>portrait ? [(.27+x*.46)*w,(.207+y*.201)*h]
-    : [(.148+x*.235)*w,(.36+y*.351+(x%2?-1:1)*.041)*h])
-  // Preserve the dependency graph. Cluster secondary topics around their
-  // nearest featured descendant and place other families on the outer orbit.
-  const owner=new Map(), queue=[]
-  sources.forEach((ids,i)=>ids.forEach(id=>{owner.set(id,i);queue.push(id)}))
-  for (const id of queue) for(const j of slides[id].inputs) {
-    if(!owner.has(j)){owner.set(j,owner.get(id));queue.push(j)}
-  }
-  const seen=new Map()
-  pts=slides.map(({text},id)=>{
-    const i=featured.indexOf(id)
-    if(i>=0)return anchors[i]
-    const family=groups.indexOf(text[1]),j=owner.get(id),key=j??(family+8)
-    const n=seen.get(key)||0;seen.set(key,n+1)
-    const a=family*tau/groups.length
-    const [x,y]=j===undefined?[w*(.5+.71*Math.cos(a)),h*(.5+.72*Math.sin(a))]:anchors[j]
-    const r=(.052+.013*Math.sqrt(n))*Math.min(w,h)
-    const b=n*2.39996+key
-    return [x+r*Math.cos(b),y+r*Math.sin(b)]
-  })
+  if(old)home()
   redraw()
 }
-function text(str,x,y,size,color,math=false){
+function text(str,x,y,size,color,math=false,max=1000){
   c.fillStyle=color;c.textAlign='center';c.textBaseline='middle'
   c.font=math?'italic '+size+'px "STIX Two Math",Georgia,serif':'500 '+size+'px system-ui'
-  c.fillText(str,x,y)
+  c.fillText(str,x,y,max)
 }
-function dot(x,y,r,ink){
-  c.beginPath();c.arc(x,y,r,0,tau);c.fillStyle=ink;c.fill()
-}
+function dot(x,y,r,ink){c.beginPath();c.arc(x,y,r,0,tau);c.fillStyle=ink;c.fill()}
 function line(a,b,ink,width=1){
   c.beginPath();c.moveTo(...a);c.lineTo(...b);c.lineWidth=width;c.strokeStyle=ink;c.stroke()
 }
-function mapPoint([x,y]){
-  return [w/2+(x-w/2)*cam.z+cam.x,h/2+(y-h/2)*cam.z+cam.y]
+function zoneAt(i){
+  return portrait?[w*(.261+i%2*.478),h*(.158+Math.floor(i/2)*.142+(i%2)*.022)]:[zones[i].x*w,zones[i].y*h]
+}
+function mapPoint([x,y]){return [w/2+(x-w/2)*cam.z+cam.x,h/2+(y-h/2)*cam.z+cam.y]}
+function core(i){
+  const [x,y]=zoneAt(i)
+  return [(w/2-x)*3.55,(h/2-y)*3.55]
+}
+function near(x,y){
+  let best=Infinity,id=-1
+  zones.forEach((z,i)=>{
+    const [a,b]=mapPoint(zoneAt(i))
+    const d=Math.hypot((x-a)/w,(y-b)/h)
+    if(d<best){best=d;id=i}
+  })
+  return id
+}
+function region(i,instant=false){
+  zoom=3.55
+  ;[tx,ty]=core(i)
+  if(instant)cam={x:tx,y:ty,z:zoom}
+  history.replaceState(null,'','#area-'+(i+1))
+  redraw()
+}
+function home(){
+  zoom=1;tx=ty=0;hover=-1
+  history.replaceState(null,'','#map-337')
+  redraw()
+}
+function project(){
+  const f=fade(1,2.4,cam.z),k=.39+.61*f
+  pts=points.map(({x,y,zone},i)=>{
+    const [a,b]=zoneAt(zone)
+    const jitter=i<N?0:clamp(w*.01,5,14)*(1-f)
+    return [a+x*w*k+jitter*Math.sin(i*2.4),b+y*h*k*(portrait?.57+.38*f:1)+jitter*Math.cos(i*2.4)]
+  })
+}
+function micro(id,x,y,size){
+  const t=clock*.002
+  c.save();c.translate(x,y)
+  if(id>=263 && id<293||id>=308){
+    const heat=id<276||id>=308&&id<=315||id===336
+    for(let j=-2;j<=2;j++){
+      c.beginPath()
+      for(let n=-15;n<=15;n++){
+        const a=n/15
+        const z=heat?Math.exp(-8*(a-.55*Math.sin(t))**2)-.34:(a*a-.5)*(.7+.55*Math.cos(t))
+        c.lineTo(size*(a+.06*j),size*(a*.2-z*.7+j*.11))
+      }
+      c.strokeStyle=j===2?red:'#bbb';c.lineWidth=1;c.stroke()
+    }
+  }else{
+    // Animate the concept's own dependency count as a projected orbit.
+    const n=Math.max(1,slides[id].inputs.length)
+    for(let j=0;j<n;j++){
+      const a=t+j*tau/n,tip=[size*Math.cos(a),.56*size*Math.sin(a)]
+      line([0,0],tip,'#aaa');dot(...tip,2.7,j===0?red:'#fff')
+    }
+    dot(0,0,3,'#eee')
+  }
+  c.restore()
 }
 function graph(u){
-  const [fx,fy]=mapPoint(pts[focus])
+  const [fx,fy]=mapPoint(pts[focus]),z=cam.z
+  const markers=fade(1.35,1.8,z),eq=fade(2.03,2.64,z),anim=fade(3,3.45,z)
   const screen=pts.map(mapPoint).map(([x,y])=>[mix(fx,w/2,u)+(x-fx)*(1+u*3),mix(fy,h/2,u)+(y-fy)*(1+u*3)])
+  const hubs=zones.map((_,i)=>mapPoint(zoneAt(i)))
   const lit=hover>=0?hover:focus
+  const homeZone=near(w*.5,h*.5)
+  if(level===0){
+    const area=z<1.74?null:zones[homeZone]
+    $('h1').textContent=area?.title||'Math Atlas'
+    $('#math').textContent=area?area.count+' '+area.kind:N+' concepts   ·   '+samples.length+' simulators   ·   '+(points.length-F)+' films'
+    $('footer').textContent=area?(portrait?'Tap a point to open  ·  Pinch to return':'Select a point or keep zooming    ·    Esc to return'):(portrait?'Tap a neighborhood or pinch to zoom':'Scroll to zoom    ·    Drag to pan    ·    Select a neighborhood')
+  }
   c.save();c.globalAlpha=1-u
-  for(const active of [false,true]){
-    c.beginPath()
-    for(const [a,b] of edges){
-      if((a===lit||b===lit)!==active)continue
-      const [x,y]=screen[a],[xx,yy]=screen[b]
-      if(Math.max(x,xx)<0||Math.min(x,xx)>w||Math.max(y,yy)<0||Math.min(y,yy)>h)continue
-      c.moveTo(x,y)
-      c.bezierCurveTo(mix(x,xx,.48),y,mix(x,xx,.52),yy,xx,yy)
+  const blend=.085+.38*fade(2,6,z)
+  for(const [i,j] of edges){
+    const [x,y]=screen[i],[xx,yy]=screen[j],a=points[i].zone,b=points[j].zone
+    if(portrait&&z>3&&a!==homeZone&&b!==homeZone)continue
+    const [hx,hy]=hubs[a],[kx,ky]=hubs[b]
+    if(Math.max(x,xx,hx,kx)<0||Math.min(x,xx,hx,kx)>w||Math.max(y,yy,hy,ky)<0||Math.min(y,yy,hy,ky)>h)continue
+    const active=i===lit||j===lit
+    c.beginPath();c.moveTo(x,y)
+    if(a===b)c.quadraticCurveTo(mix(hx,(x+xx)/2,.66),mix(hy,(y+yy)/2,.66),xx,yy)
+    else{
+      const u=mix(hx,x,blend),v=mix(hy,y,blend),s=mix(kx,xx,blend),t=mix(ky,yy,blend)
+      const ax=(u+s)/2+(t-v)*.18,ay=(v+t)/2-(s-u)*.18
+      c.quadraticCurveTo(u,v,(u+ax)/2,(v+ay)/2)
+      c.quadraticCurveTo(ax,ay,(ax+s)/2,(ay+t)/2)
+      c.quadraticCurveTo(s,t,xx,yy)
     }
-    c.strokeStyle=active?'#ff3249a8':'#c6c6c617';c.lineWidth=active?1.5:.8;c.stroke()
+    c.strokeStyle=active?'#ff344bb8':z>2?'#bbbbbb18':a===b?'#bcbcbc32':j>=N?'#ccc4':'#ccc2'
+    c.lineWidth=active?1.3:.72;c.stroke()
   }
-  const size=clamp(Math.min(w,h)*.037,16,34)*clamp(cam.z,.6,1.35)
-  const taken=[]
   for(const [id,[x,y]] of screen.entries()){
-    if(x<0||y<0||x>w||y>h||featured.includes(id))continue
-    dot(x,y,clamp(1.65*cam.z,1.2,4),id===lit?red:clipFor(id)>=0?'#fff':'#999')
+    if(x<0||x>w||y<0||y>h||portrait&&z>3&&points[id].zone!==homeZone)continue
+    dot(x,y,id<N?clamp(w/540,1.35,2.5):clamp(w/285,2.5,4),id===lit?red:id>=N?'#fff':'#d0d0d0')
   }
-  for(const [i,id] of featured.entries()){
-    const [x,y]=screen[id],col=id===lit?red:'#f0f0f0'
-    dot(x,y,size*1.3,'#090909')
-    c.beginPath();c.arc(x,y,size*1.25,0,tau);c.strokeStyle=id===lit?red:'#535353';c.lineWidth=1;c.stroke()
-    text(glyphs[i],x,y,size*1.06,col,true)
-    if(cam.z>.67){
-      const name=chapters[i][1],ny=y+size*1.35+15
-      c.fillStyle='#090909eb';c.fillRect(x-74,ny-10,148,21)
-      text(name,x,ny,clamp(size*.58,12,17),col)
-      labels.push([x,ny,72,13,id])
+  if(markers<1){
+    c.globalAlpha=(1-u)*(1-markers)
+    zones.forEach(({title,kind,count},i)=>{
+      const [x,y]=hubs[i],size=portrait?clamp(w*.035,11,16):clamp(w*.014,13,24)
+      const yy=y+(portrait?h*.035:h*.074)
+      const max=portrait?w*.435:w*.218
+      const col=hover===points.length+i||i===6||i===7?red:'#bcbcbc'
+      c.fillStyle='#090909ee';c.fillRect(x-max/2,yy-size*.65,max,size*2.3)
+      text(title,x,yy,size,'#fff',false,max)
+      text(count+' '+kind,x,yy+size*1.17,size*.73,col,false,max)
+      labels.push([x,(y+yy)/2,max/2,portrait?h*.062:h*.104,points.length+i])
+    })
+  }
+  if(markers>0){
+    c.globalAlpha=markers*(1-u)
+    const taken=[]
+    const ids=[...points.keys()].sort((a,b)=>(b===lit)-(a===lit)||(b>=N)-(a>=N))
+    for(const id of ids){
+      const [x,y]=screen[id],p=points[id],film=id>=N
+      if(x<9||x>w-9||y<66||y>h-54||portrait&&z>3&&p.zone!==homeZone)continue
+      const span=film?clamp(w*z*.057,52,154):clamp(w*.12,70,136)
+      if(taken.some(([a,b,k])=>Math.abs(a-x)<(span+k)*.48&&Math.abs(b-y)<35+anim*71))continue
+      taken.push([x,y,span])
+      const size=clamp(span*.115,10,16),ty=y+size*.98
+      const symbol=glyphs[id-N]||slides[film?p.inputs[0]:id].text[2]
+      c.fillStyle='#090909ed'
+      c.fillRect(x-span/2,ty-size*.57,span,size*(1.35+eq*1.4))
+      text(p.title,x,ty,size,id===lit?red:'#fff',false,span-3)
+      if(eq>0){
+        c.globalAlpha=eq*(1-u)
+        text(symbol,x,ty+size*1.42,size*1.12,'#ddd',true,span-5)
+      }
+      if(anim>0){
+        c.globalAlpha=anim*(1-u)
+        if(film&&sheet.naturalWidth){
+          const pw=span*.97*anim,ph=pw*9/16
+          const key=reduced?7:Math.floor(clock/193)%16
+          c.drawImage(sheet,144*key,81*(id-N),144,81,x-pw/2,y-ph-5,pw,ph)
+        }else if(!film)micro(id,x,y-24,span*.26)
+      }
+      labels.push([x,y-anim*span*.14,span/2,30+anim*span*.34,id])
+      c.globalAlpha=markers*(1-u)
     }
-    labels.push([x,y,size*1.35,size*1.35,id])
-    taken.push([x,y])
-  }
-  for(const id of [lit,...screen.keys()]){
-    if(featured.includes(id)||(id!==lit&&cam.z<1.25))continue
-    const [x,y]=screen[id]
-    if(x<60||x>w-60||y<80||y>h-40||taken.some(([a,b])=>Math.abs(x-a)<150&&Math.abs(y-b)<56))continue
-    const str=slides[id].text[0]
-    c.fillStyle='#090909ed';c.fillRect(x-78,y-32,156,21)
-    text(str,x,y-21,12,id===lit?red:'#ddd')
-    labels.push([x,y-21,78,12,id]);taken.push([x,y])
   }
   c.restore()
 }
 function shape(u){
-  const i=clipFor(focus),angle=tau*phase,t=i===5?phase:(1-Math.cos(angle))/2
+  const i=focus===268?0:clipFor(focus),angle=tau*phase,t=i===5?phase:(1-Math.cos(angle))/2
   const [x,y]=mapPoint(pts[focus]),cx=mix(x,w/2,u),cy=mix(y,h*.515,u)
   const k=u*Math.min(w*.372,h*.56)
   const project=(a,b,z)=>[cx+k*(.917*a+.399*b),cy+k*(.122*a-.279*b-.953*z)]
@@ -173,62 +249,111 @@ function draw(now){
   cam={x:mix(cam.x,tx,e),y:mix(cam.y,ty,e),z:mix(cam.z,zoom,e)}
   labels=[]
   c.clearRect(0,0,w,h)
+  project()
   if(depth<1)graph(depth)
-  if(depth>0){
-    if(playing&&level===1&&!document.hidden) phase=(phase+dt/7)%1
+  if(depth>0&&focus<N){
+    if(playing&&level===1&&!document.hidden)phase=(phase+dt/7)%1
     shape(depth)
-    if(level===1){
-      const caption=slides[focus].text[3+Math.floor(phase*3)]
-      if($('footer').textContent!==caption)$('footer').textContent=caption
-    }
+    if(level===1)$('footer').textContent=slides[focus].text[3+Math.floor(phase*3)]
   }
-  if(depth!==goal || (level===1&&playing) || Math.abs(cam.x-tx)+Math.abs(cam.y-ty)+Math.abs(cam.z-zoom)>.001)redraw()
+  if(!level&&cam.z>3&&!reduced)clock+=dt*1000
+  if(depth!==goal||level===1&&playing||!level&&cam.z>3&&!reduced||Math.abs(cam.x-tx)+Math.abs(cam.y-ty)+Math.abs(cam.z-zoom)>.001)redraw()
 }
-function setLevel(n,id=focus){
-  const clip=clipFor(id)
-  if(n===2&&clip<0)return
-  if(focus!==id||(!level&&n===1))phase=0
-  const [x,y]=mapPoint(pts[id])
-  if(n===0&&((level===0&&focus!==id)||x<0||x>w||y<0||y>h)){
-    tx=(w/2-pts[id][0])*zoom;ty=(h/2-pts[id][1])*zoom
+const labHint=()=>{
+  if(focus===N+7)return 'C   Compare free and clamped'
+  if(focus>=N+8&&focus<=N+10)return '↑ ↓   Heat input   ·   '+[150,225,300][choice]+' J/mm'
+  if(focus===N+11)return '↑ ↓   Fixture   '+(choice+1)+' / 6'
+  return '← →   Scrub   ·   Space   Pause'
+}
+function showMedia(row,t=0){
+  media={...row}
+  if(focus>=N+8&&focus<=N+10)media.file='joints-'+[150,225,300][choice]+'.mp4'
+  if(focus===N+11)media.start=choice*14
+  if(movie.getAttribute('src')!==media.file){
+    movie.src=media.file
+    movie.load()
   }
-  focus=id;level=n;hover=-1;delta=0;gate=performance.now()+350
-  playing=n>0&&!reduced
-  const [title,,eq]=slides[id].text
-  $('h1').textContent=n?title:'Why welds bend'
-  $('#math').textContent=n?eq:''
-  $('footer').className=n?'':'hint'
-  $('footer').textContent=n?'':portrait?'Pinch or tap a symbol to explore':'Scroll to zoom   ·   Drag to pan   ·   Enter to explore'
-  movie.pause()
-  if(n===2){
-    movie.currentTime=clip*7
-    if(movie.readyState>=2&&!movie.seeking)movie.classList.add('active')
-    if(playing)movie.play().catch(()=>{playing=false})
-  }else movie.classList.remove('active')
-  history.replaceState(null,'','#'+['map','lesson','film'][level]+'-'+(id+1))
+  movie.currentTime=media.start+t
+  movie.setAttribute('aria-label',row.title||points[focus].title)
+  if(playing)movie.play().catch(e=>{if(e.name!=='AbortError')playing=false})
+  if(movie.readyState>=2)reveal()
+  $('#sample').textContent=focus>=N&&focus<F?'Simulation replay   ·   '+labHint():''
+}
+function open(id){
+  if(id>=points.length){region(id-points.length);return}
+  const old=level
+  if(old===2){movie.pause();movie.classList.remove('active')}
+  if(!level||focus!==id)phase=0
+  origin=old===1&&id>=F?1:0
+  focus=id;level=id<N?1:2;hover=-1;delta=0;gate=performance.now()+400
+  playing=!reduced
+  document.body.classList.remove('overview')
+  if(level===1){
+    const [title,,eq]=slides[id].text
+    $('h1').textContent=title;$('#math').textContent=eq
+    $('footer').className=''
+  }else{
+    choice=id===N+11?0:1
+    showMedia(id<F?samples[id-N]:points[id])
+  }
+  const hash=id<N?'lesson-'+(id+1):id<F?'sim-'+(id-N+1):'video-'+(id-F+1)
+  history.replaceState(null,'','#'+hash)
   last=0;redraw()
 }
-const start=()=>clipFor(focus)*7
+function back(){
+  if(!level){home();return}
+  if(level===2){
+    movie.pause();movie.classList.remove('active');$('#sample').textContent=''
+    if(priorClip){
+      const prev=priorClip;priorClip=null
+      open(prev.id);origin=prev.origin
+      return
+    }
+    if(origin){open(originLesson);return}
+  }
+  level=0;hover=-1;delta=0;gate=performance.now()+325
+  document.body.classList.add('overview')
+  $('footer').className='hint'
+  history.replaceState(null,'',zoom<1.7?'#map-337':'#area-'+(near(w/2,h/2)+1))
+  last=0;redraw()
+}
+let originLesson=336,priorClip=null
+function descend(){
+  if(level===0){
+    if(hover>=0)open(hover)
+    else if(zoom<1.8)region(7)
+    else{
+      const id=hit(w/2,h/2)
+      open(id>=0?id:points.findIndex(p=>p.zone===near(w/2,h/2)))
+    }
+  }else if(level===2 && points[focus].lab<samples.length){
+    priorClip={id:focus,origin}
+    open(N+points[focus].lab)
+  }else if(level===1){
+    const clip=focus>=267&&focus<=269?focus-267+8:clipFor(focus)
+    const id=clip>=0?F+clip:points.findIndex((p,i)=>i>=N&&p.inputs.includes(focus))
+    if(id>=N){originLesson=focus;open(id)}
+  }
+}
 function guard(){
-  if(level!==2||movie.seeking)return
-  if(movie.currentTime>=start()+7-1/60||movie.ended){
-    movie.currentTime=start()
-    if(playing)movie.play().catch(()=>{playing=false})
+  if(level!==2||movie.seeking||!playing)return
+  if(movie.currentTime>=media.start+media.seconds-1/60||movie.ended){
+    movie.currentTime=media.start
+    movie.play().catch(()=>{playing=false})
   }
 }
 function reveal(){
-  if(level===2&&!movie.seeking&&movie.currentTime>=start()&&movie.currentTime<start()+7)movie.classList.add('active')
+  if(level===2&&!movie.seeking&&movie.currentTime>=media.start&&movie.currentTime<media.start+media.seconds)movie.classList.add('active')
 }
-movie.addEventListener('seeked',reveal)
-movie.addEventListener('loadeddata',reveal)
-movie.addEventListener('ended',guard)
-movie.addEventListener('timeupdate',guard)
+movie.onloadeddata=movie.onseeked=reveal
+movie.onended=movie.ontimeupdate=guard
 function checkFrame(){
   guard()
   if(level===2&&!movie.paused)movie.requestVideoFrameCallback(checkFrame)
 }
 movie.onplay=()=>movie.requestVideoFrameCallback?.(checkFrame)
 function toggle(){
+  if(!level){descend();return}
   playing=!playing
   if(level===2){
     if(playing)movie.play().catch(()=>{playing=false})
@@ -238,22 +363,21 @@ function toggle(){
 }
 function seek(sign){
   if(!level){
-    hover=-1
-    const i=featured.indexOf(focus)
-    setLevel(0,featured[(Math.max(0,i)+sign+8)%8])
+    const i=near(w/2,h/2)
+    region((i+sign+zones.length)%zones.length)
     return
   }
   playing=false
   if(level===2){
     movie.pause()
-    movie.currentTime=start()+((movie.currentTime-start()+7+sign*.25)%7)
+    movie.currentTime=media.start+(movie.currentTime-media.start+media.seconds+sign*.25)%media.seconds
   }else phase=(phase+1+sign/28)%1
   redraw()
 }
 function hit(x,y){
   for(const [a,b,rx,ry,id] of labels)if(Math.abs(a-x)<=rx&&Math.abs(b-y)<=ry)return id
-  if(level)return -1
-  let best=22,id=-1
+  if(level||cam.z<1.7)return -1
+  let best=20,id=-1
   pts.forEach((pt,i)=>{
     const [a,b]=mapPoint(pt),d=Math.hypot(x-a,y-b)
     if(d<best){id=i;best=d}
@@ -267,20 +391,17 @@ function wheel(d,x,y){
   lastWheel=now
   if(level){
     delta+=d
-    if(delta>45)setLevel(level-1)
-    else if(delta< -45&&level===1)setLevel(2)
+    if(delta>45)back()
+    else if(delta< -45)descend()
     return
   }
-  const id=hit(x,y)
-  if(d<0&&id>=0&&zoom>=.85){
-    delta+=d
-    if(delta<= -45)setLevel(1,id)
-    return
-  }
-  const old=zoom
-  zoom=clamp(zoom*Math.exp(clamp(-d*.0035,-.45,.45)),.5,6)
-  tx=clamp(tx+(x-w/2-tx)*(1-zoom/old),-w*zoom,w*zoom)
-  ty=clamp(ty+(y-h/2-ty)*(1-zoom/old),-h*zoom,h*zoom)
+  const id=hit(x,y),old=zoom
+  const z=clamp(zoom*Math.exp(clamp(-d*.005,-.38,.38)),1,14)
+  if(d<0&&id>=0&&id<points.length&&cam.z>=3.4&&z>=4.9){open(id);return}
+  zoom=z
+  if(z===1){home();return}
+  tx=clamp(tx+(x-w/2-tx)*(1-z/old),-w*z,w*z)
+  ty=clamp(ty+(y-h/2-ty)*(1-z/old),-h*z,h*z)
   redraw()
 }
 addEventListener('wheel',e=>{
@@ -318,25 +439,42 @@ canvas.onpointerup=e=>{
   if(drag&&!drag.moved){
     const id=hit(e.clientX,e.clientY)
     if(level===2)toggle()
-    else if(id>=0)setLevel(1,id)
-    else if(level===1&&clipFor(focus)>=0)setLevel(2)
-    else if(level)toggle()
+    else if(id>=0)open(id)
+    else if(level)descend()
   }
   drag=null
 }
 canvas.onpointercancel=e=>{pointers.delete(e.pointerId);drag=null}
 addEventListener('keydown',e=>{
   if(e.metaKey||e.altKey||e.ctrlKey)return
-  if(e.key==='Escape'||e.key==='-')setLevel(Math.max(0,level-1))
-  else if(e.key==='Enter'||e.key==='+'){if(level<2)setLevel(level+1)}
+  if(e.key==='Escape'||e.key==='-')back()
+  else if(e.key==='Enter'||e.key==='+')descend()
   else if(e.key==='ArrowLeft'||e.key==='ArrowRight')seek(e.key==='ArrowRight'?1:-1)
-  else if(e.code==='Space'){e.preventDefault();if(level)toggle();else setLevel(1)}
-  else if(e.key==='0'){zoom=1;tx=ty=0;setLevel(0)}
-  else if(e.key==='i')location.href='joints.html#lesson-'+(focus+1)
+  else if(e.code==='Space'){e.preventDefault();toggle()}
+  else if(e.key==='0'){priorClip=null;origin=0;back();home()}
+  else if(level===2&&focus>=N+8&&focus<F&&['ArrowUp','ArrowDown'].includes(e.key)){
+    const t=clamp(movie.currentTime-media.start,0,13.9)
+    choice=clamp(choice+(e.key==='ArrowUp'?1:-1),0,focus===N+11?5:2)
+    showMedia(samples[focus-N],t)
+  }
+  else if(level===2&&focus===N+7&&e.key.toLowerCase()==='c'){
+    movie.pause();playing=false;movie.currentTime=movie.currentTime>=18?13.5:23.1
+  }
+  else if(e.key==='i')location.href='joints.html#lesson-'+(focus<N?focus+1:points[focus].inputs[0]+1)
 })
 addEventListener('resize',resize)
 resize()
-const initial=location.hash.match(/^#(lesson|film|map)-(\d+)$/)
-if(initial&&slides[initial[2]-1])setLevel(initial[1]==='film'?2:initial[1]==='lesson'?1:0,initial[2]-1)
-else setLevel(0)
+const initial=location.hash.match(/^#(lesson|film|video|sim|area)-(\d+)$/)
+if(initial){
+  const i=Number(initial[2])-1,kind=initial[1]
+  if(kind==='area'&&zones[i])region(i,true)
+  else{
+    const id=kind==='video'?F+i:kind==='sim'?N+i:kind==='film'&&clipFor(i)>=0?F+clipFor(i):i
+    if(points[id]){
+      region(points[id].zone,true)
+      open(id)
+      if(kind==='film'){originLesson=i;origin=1}
+    }
+  }
+}
 gate=0

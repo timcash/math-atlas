@@ -26,13 +26,13 @@ float gaussian(float x,float sigma){
     return 8.f/sigma*exp(-.5f*sq(x/sigma));
 }
 float2 scene(float3 p,Shot a){
-    if(a.id==0){
+    if(a.id==0||a.id>=8){
         // Each fin samples the same Gaussian with conserved integral.
         float x0=clamp(round(p.x/4.f),-30.f,30.f);
         float2 hit=float2(999.f,0.f);
         for(int i=-1;i<=1;i++){
             float x=clamp(x0+float(i),-30.f,30.f)*4.f;
-            float h=4.f+80.f*gaussian(x,a.value);
+            float h=4.f+(a.id==0?80.f*gaussian(x,a.value):64.f*exp(-.5f*sq((x-(a.id==8?a.value:0.f))/24.f)));
             float d=block(p-float3(x,h*.5f,0),float3(1.74f,h*.5f,34),.32f);
             hit=nearest(hit,d,1.f);
         }
@@ -123,8 +123,9 @@ float3 steel(float3 p,float3 ray,Shot a,float tag){
         float g=.24f*lum+.015f+.035f*edge+.67f*shine;
         return float3(g*(1.f-grip*.5f)+grip*rings*.14f);
     }
-    if(a.id==0){
-        float heat=gaussian(round(p.x/4.f)*4.f,a.value);
+    if(a.id==0||a.id>=8){
+        float x=round(p.x/4.f)*4.f;
+        float heat=a.id==0?gaussian(x,a.value):a.id==8?exp(-.5f*sq((x-a.value)/24.f)):(abs(x-a.value)<(a.id==9?4.f:9.f)?.9f:0.f);
         float mask=smoothstep(.01f,.27f,heat);
         rgb*=.47f+max(0.f,n.y)*.4f;
         rgb=mix(rgb,(.12f+.6f*lum+1.6f*heat)*red,mask);
@@ -170,6 +171,22 @@ float3 measure(float3 rgb,float2 uv,Shot a){
     float3 silver=float3(.84f);
     float x=uv.x-480.f;
     float start=120.f,end=840.f,base=429.f;
+    if(a.id>=8){
+        float r=a.value/24.f,g=exp(-.5f*r*r);
+        float slope=-64.f*r*g/24.f;
+        float2 pivot=float2(480+a.value*3.f,360.f-(4.f+64.f*(a.id==8?1.f:g))*3.f);
+        if(a.id==9){
+            float2 v=normalize(float2(1,-slope))*85.f;
+            rgb+=silver*lineAt(uv,pivot-v,pivot+v,.85f);
+        } else if(a.id==10){
+            for(int i=-12;i<12;i++){
+                float2 x=float2(i,i+1)*1.5f;
+                float2 y=x*slope+32.f*g*(r*r-1.f)*x*x/576.f;
+                rgb+=silver*lineAt(uv,pivot+3.f*float2(x.x,-y.x),pivot+3.f*float2(x.y,-y.y),.85f);
+            }
+        }
+        return rgb+silver*(1.f-smoothstep(3.f,4.f,length(uv-pivot)));
+    }
     if(a.id==0){
         start=480.f-a.value*a.scale;
         end=960.f-start;
@@ -208,7 +225,7 @@ kernel void atlas_steel(device half4 *img [[buffer(0)]], constant BmCustomUni &u
     a.strength=saturate((a.load-20.f)/530.f);
     a.torch=a.id==5?mix(-20.f,20.f,smoothstep(.08f,.92f,a.t)):20.f;
     a.tilt=.36f; a.yaw=.27f; a.scale=2.75f; a.base=244.f;
-    if(a.id==0){
+    if(a.id==0||a.id>=8){
         a.base=333.f; a.scale=3.14f; a.tilt=.27f+.17f*a.u; a.yaw=.24f*(1.f-a.u);
     } else if(a.id==1){
         a.base=264.f; a.scale=2.73f; a.tilt=.48f; a.yaw=0.f;
@@ -229,6 +246,25 @@ kernel void atlas_steel(device half4 *img [[buffer(0)]], constant BmCustomUni &u
         a.scale=27.f-1.f*a.u; a.base=264.f;
         a.strength=0.f;
     }
+    if(a.id>=11){
+        float3 rgb=float3(.004f);
+        for(int i=0;i<3;i++){
+            float2 p=uv-float2(180.f+i*300.f,253.f);
+            float drive=saturate(1.f-abs(a.u*2.f-i));
+            float3 col=mix(float3(.45f),float3(1.f,.006f,.015f),drive);
+            float r=43.f+14.f*drive;
+            for(int k=0;k<9;k++){
+                float rad=float(k)*.349066f+a.t*3.141593f;
+                float2 q=float2(cos(rad)*p.x+sin(rad)*p.y,cos(rad)*p.y-sin(rad)*p.x);
+                rgb+=col*(1.f-smoothstep(.45f,1.2f,abs(length(q*float2(1,1.9))-r)))*.7f;
+            }
+            if(i<2)rgb+=col*lineAt(p,float2(66,0),float2(232,0),.52f);
+        }
+        rgb+=float3(2.f,.03f,.04f)*exp(-.008f*sq(length(uv-float2(180.f+600.f*a.u,253.f))));
+        img[p.y*u.stride+p.x]=half4(half3(rgb),1);
+        return;
+    }
+    if(a.id>=8){a.tilt=0.f;a.yaw=0.f;a.scale=3.f;a.base=360.f;}
     float3 eye=float3(sin(a.yaw)*cos(a.tilt),sin(a.tilt),cos(a.yaw)*cos(a.tilt));
     float3 right=float3(cos(a.yaw),0,-sin(a.yaw));
     float3 up=cross(eye,right);
