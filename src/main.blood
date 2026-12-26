@@ -1,7 +1,7 @@
 namespace atlas
 
 pub enum Msg {
-    System, Poll, Send, Clear, Edit(str)
+    Piano, Strike, PauseAction, System, Poll, Send, Clear, Edit(str)
     Touch(u64,f32,f32,f32,f32,f32)
     Layout(u64)
     Beat(u64)
@@ -10,6 +10,10 @@ pub enum Msg {
 }
 
 pub struct State {
+    piano:bool=false
+    action:Action=Action {}
+    running:bool=false
+    playhead:u64=0
     system:bool=false
     meter:Monitor=Monitor {}
     d: Vec<f64>
@@ -98,8 +102,15 @@ pub fn draw(s: State, mut v:ui.View<Msg>) {
     v.stack("scene",ui.Box {h:.Fill,style:bg}) { mut v =>
         v.key(.Char {ch:'m'},ui.Mods {},.System)
         v.key(.Escape,ui.Mods {},.Back)
+        v.key(.Char {ch:'p'},ui.Mods {},.Piano)
         v.key(.Right,ui.Mods {},.Advance(1))
         v.key(.Left,ui.Mods {},.Advance(249))
+        if s.piano {
+            v.key(.Space,ui.Mods {},.Strike)
+            v.key(.Enter,ui.Mods {},.PauseAction)
+            piano_view(s,p,mut v)
+            return
+        }
         v.key(.Space,ui.Mods {},.Toggle)
         v.key(.Enter,ui.Mods {},.Open)
         v.key(.Char {ch:'c'},ui.Mods {},.Conformal)
@@ -149,8 +160,14 @@ pub fn on(mut s:State,move msg:Msg,move cmds:ui.Cmds<Msg>,inbox:std.sync.Channel
     let old_detail=s.detail
     let new_beat=false
     match msg {
+        .Piano => {s.piano=true; strike(mut s)}
+        .Strike => strike(mut s)
+        .PauseAction => {
+            if s.playhead>=420 {strike(mut s)} else {s.running= !s.running}
+        }
         .System => {
             s.system= !s.system
+            s.running=false
             s.playing=false
             s.drag=0
             if s.system {measure(mut s.meter)}
@@ -173,7 +190,7 @@ pub fn on(mut s:State,move msg:Msg,move cmds:ui.Cmds<Msg>,inbox:std.sync.Channel
                 if s.meter.prompt.len()>3000 {s.meter.status="Keep the question under 3,000 bytes."}
                 else {
                     if s.meter.lines.len()>=8 {s.meter.lines=s.meter.lines.slice(2,8)}
-                    let text=question(s.meter,s.topics[s.focus][0])
+                    let text=question(s.meter,if s.piano {"Piano action, angular impulse and geometric algebra rotors"} else {s.topics[s.focus][0]})
                     stop.store(false,.Release)
                     if inbox.try_send(move text) is .Ok(_) {
                         s.meter.lines.push(s.meter.prompt.trim())
@@ -187,12 +204,15 @@ pub fn on(mut s:State,move msg:Msg,move cmds:ui.Cmds<Msg>,inbox:std.sync.Channel
         .Clear => if !s.meter.pending {s.meter.lines.clear();s.meter.status="";s.meter.prompt=""}
         .Touch(kind,x,y,w,h,dy) => touch(mut s,kind,x,y,w,h,dy)
         .Layout(m) => layout(mut s,m)
-        .Advance(i) => {s.focus=(s.focus+i)%N; s.tick=0}
+        .Advance(i) => if s.piano {
+            s.action.force=std.num.clamp(s.action.force+if i==1 {0.4} else {-0.4},0.45,4.0)
+            strike(mut s)
+        } else {s.focus=(s.focus+i)%N; s.tick=0}
         .Conformal => {s.detail=true; s.focus=218; s.tick=0; s.playing=false; s.angle=TAU/6.0}
         .Product => {s.detail=true; s.focus=246; s.tick=0; s.playing=false; s.angle=TAU/6.0}
         .Toggle => s.playing = !s.playing
         .Open => s.detail = !s.detail
-        .Back => if s.system {s.system=false} else if s.detail {s.detail=false} else {reset(mut s)}
+        .Back => if s.system {s.system=false} else if s.piano {s.piano=false; s.running=false; s.detail=false} else if s.detail {s.detail=false} else {reset(mut s)}
         .Reset => {
             if s.detail {s.angle=TAU*0.25; s.playing=false}
             else {reset(mut s)}
@@ -210,6 +230,11 @@ pub fn on(mut s:State,move msg:Msg,move cmds:ui.Cmds<Msg>,inbox:std.sync.Channel
         .Full => cmds.fullscreen()
         .Frame => {
             s.pending=false
+            if s.running && s.piano {
+                s.playhead+=1
+                advance(mut s.action,action_time(s.playhead.to_f64()/420.0))
+                if s.playhead>=420 {s.running=false}
+            }
             if s.settle>0 { step(mut s.d,1); s.settle-=1 }
             if s.playing && s.detail && experiment(s.focus) { s.angle+=0.012 }
         }
@@ -224,7 +249,7 @@ pub fn on(mut s:State,move msg:Msg,move cmds:ui.Cmds<Msg>,inbox:std.sync.Channel
         s.timer+=1
         if s.playing {cmds.after(std.time.millis(7000),.Beat(s.timer))}
     }
-    if !s.pending && ((s.playing && s.detail && experiment(s.focus)) || s.settle>0) {
+    if !s.pending && ((s.playing && s.detail && experiment(s.focus)) || s.settle>0 || s.running) {
         cmds.after(std.time.millis(16),.Frame)
         s.pending=true
     }

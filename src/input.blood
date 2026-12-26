@@ -31,6 +31,7 @@ pub fn seek(mut s:State,x:f32,w:f32) {
 }
 pub fn touch(mut s:State,kind:u64,x:f32,y:f32,w:f32,h:f32,dy:f32) {
     let p=lens(s,w,h)
+    if s.piano {if kind==1 {strike(mut s)}; return}
     let planar=s.mode==0 || s.mode==4
     if kind==4 {
         if s.detail {
@@ -60,6 +61,7 @@ pub fn touch(mut s:State,kind:u64,x:f32,y:f32,w:f32,h:f32,dy:f32) {
             return
         }
         if !s.detail && x<360.0 && y<126.0 {s.detail=true; s.tick=0; return}
+        if !s.detail && x>w-353.0 && x<=w-258.0 && y<105.0 {s.piano=true;strike(mut s);return}
         if !s.detail && x>w-258.0 && x<=w-146.0 && y<105.0 {s.system=true; s.playing=false;return}
         if !s.detail && x>w-146.0 && y<105.0 {
             if x>w-62.0 { zoom(mut s,p,w*0.5,h*0.5,1.38) }

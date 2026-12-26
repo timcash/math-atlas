@@ -27,6 +27,17 @@ Press **G**. For unit vectors a and b in a Euclidean plane, the scalar term is c
 
 The overview starts paused. Color follows the focused concept and its direct links. Zooming reveals neighborhoods and individual points. All 250 concepts share the same 623 dependencies across layouts. Eight geometric algebra lessons and six conformal geometry lessons have dedicated interactive displays. The remaining lessons use a shared view with explanations, an operation and up to seven neighbors on each side. Some captions describe a construction to imagine. The dependency list is curated and does not prove every prerequisite is present.
 
+## One piano key
+
+Press **P** to try the silent piano mechanism. **Space** or a click strikes again. **Left** and **Right** adjust the force and restart. **Return** pauses or resumes. **M** opens the tutor with the piano selected. **Escape** from the piano returns to the map.
+
+1. Start with the default 2.6 N. The finger pushes 0.25 m to the left of the pivot. The initial turning effect is 0.65 N·m. In the plane this is the signed coefficient of the bivector τ = r ∧ F.
+2. The jack pushes up on the hammer until it slips away. Each arm rotates with a planar rotor, r′ = R r R̃. Watch the gap open while the hammer keeps moving.
+3. Contact transfers an impulse J = ∫ F dt. The hammer bounces back and the string oscillates. Releasing the key lets the damper take energy out of the vibration.
+4. Tap **Left** six times to reach 0.45 N. The hammer misses. Increase the force again and compare the time of impact and the impulse.
+
+This is a small independent Blood model inspired by [the MuJoCo piano](https://mujoco.org/christmas-2026/). It has two hinge angles, simplified release and catch conditions and one vibrating string mode. The parameters are illustrative. No MuJoCo library or sound bank is required. `src/action.blood` advances the mechanism at 2,400 steps per simulated second. `src/piano.blood` draws the result with string motion magnified 2.4×. The seven-second movie stretches 0.9 seconds of simulated time, slowing down around release and impact.
+
 ## Develop on macOS
 
 Use Blood 0.0.23 and Xcode Command Line Tools. In this workspace the compiler is available with the following command from the repository root.
@@ -56,7 +67,7 @@ codesign --verify --strict "build/Math Atlas.app"
 - `src/math.blood` and `src/map.blood` implement the geometry, solver, edge paths and plane algebra.
 - `src/main.blood`, `src/input.blood`, `src/view.blood` and `src/guides.blood` handle the native window, playback, gestures and drawing.
 - `src/conformal.blood` and `src/detail.blood` render the experiments and dependency view.
-- Tests live in `src/atlas_tests.blood` and `src/math.blood`.
+- Tests include `src/atlas_tests.blood`, `src/action.blood` and `src/math.blood`.
 
 ## Export video
 
@@ -64,6 +75,7 @@ Run the standalone `atlas-film` binary from Terminal for an interactive prompt o
 
 ```sh
 blood build --release atlas.movie.main -o ../atlas-film
+../atlas-film piano ~/Movies/piano.mp4 1080 60 7
 ../atlas-film product ~/Movies/product.mp4
 ../atlas-film rings,sphere,4d,pyramid,force ~/Movies/atlas.mp4 1080 60 4
 ../atlas-film conformal,stretch,223 ~/Movies/angles.mp4 2160 30 7 hevc
@@ -73,7 +85,7 @@ Arguments after the filename are height (720, 1080, 1440 or 2160), FPS (24, 30 o
 
 The Blood timeline samples exact rational frame times. The CPU evaluates geometry, Metal draws it offscreen, and Blood reads BGRA pixels directly into a locked Core Video buffer. AVFoundation requires a hardware encoder. The renderer waits for writer capacity, drains temporary objects every frame and checks system memory pressure every 30 frames. Monitor disk space on long exports. MP4 output uses a temporary sibling and a hard link for safe publication on APFS.
 
-For a new custom shot, follow `src/product.blood`, assign a shot key and add it to `plan`, `sample` and `Film.draw` in `src/movie.blood`. Keep geometry independent of the interactive clock. The force simulation is sequential. Other shots use direct time sampling.
+For a new custom shot, follow `src/product.blood`, assign a shot key and add it to `plan`, `sample` and `Film.draw` in `src/movie.blood`. Keep geometry independent of the interactive clock. The force and piano simulations are sequential. Other shots use direct time sampling.
 
 ## System and tutor
 

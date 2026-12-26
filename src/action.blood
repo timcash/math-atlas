@@ -1,0 +1,136 @@
+namespace atlas
+
+// A planar, single-key teaching model in metres, kg and seconds.
+// Generalized coordinates are the two hinge angles and one string mode.
+// I is e1 e2. R = cos(theta/2) - I sin(theta/2). This expands R v reverse(R).
+@derive(Copy) pub struct Arm {x:f64,y:f64}
+pub fn turn(x:f64,y:f64,angle:f64) -> Arm {
+    let (s,c)=std.f64.sin_cos(0.5*angle)
+    Arm {x:(c*c-s*s)*x-2.0*c*s*y,y:2.0*c*s*x+(c*c-s*s)*y}
+}
+pub fn wedge(r:Arm,f:Arm) -> f64 {r.x*f.y-r.y*f.x}
+
+pub struct Action {
+    tick:u64=0
+    force:f64=2.6
+    key:f64=0.0
+    hammer:f64=0.0
+    wk:f64=0.0
+    wh:f64=0.0
+    offset:f64=0.0
+    speed:f64=0.0
+    released:bool=false
+    released_at:u64=0
+    impulse:f64=0.0
+    struck:u64=0
+    hits:u64=0
+    torque:f64=0.0
+}
+
+pub const ACTION_TICKS:u64=2160
+pub const TIP:f64=0.372
+pub const FELT:f64=0.030
+pub const STRING:f64=0.155
+pub const RADIUS:f64=0.022
+pub const KEY_ARM:f64=0.282
+pub const JACK:f64=0.110
+
+pub fn advance(mut a:Action,target:u64) {
+    let dt:f64=1.0/2400.0
+    let ik:f64=0.006
+    let ih:f64=0.002
+    let mass:f64=0.052
+    while a.tick<target {
+        a.tick+=1
+        let pressing=a.tick>=120 && a.tick<1152
+        let pad=turn(-0.25,0.0,a.key)
+        a.torque=wedge(pad,Arm {x:0.0,y:if pressing {-a.force} else {0.0}})
+        // Return spring and viscous hinge damping. Gravity acts on the hammer.
+        a.wk+=dt*(a.torque-1.8*a.key-0.056*a.wk)/ik
+        a.wh+=dt*(-0.052*std.f64.cos(a.hammer)-0.004*a.wh)/ih
+        let key_end=turn(KEY_ARM,0.0,a.key)
+        let knuckle=turn(JACK,0.0,a.hammer)
+        if !a.released && a.hammer>=0.216 {a.released=true; a.released_at=a.tick}
+        if !a.released {
+            // Unilateral jack. Apply impulses only while the two faces approach.
+            let gap=knuckle.y-key_end.y
+            let rel=knuckle.x*a.wh-key_end.x*a.wk
+            if gap+dt*rel<0.0 && rel<0.0 {
+                let inv=knuckle.x*knuckle.x/ih+key_end.x*key_end.x/ik
+                let j=(-rel-std.num.max(0.0,gap)/dt)/inv
+                a.wh+=j*knuckle.x/ih
+                a.wk-=j*key_end.x/ik
+            }
+        }
+        let damping:f64=if a.key>0.03 {6.0} else {103.0}
+        a.speed-=dt*(2704.0*a.offset+damping*a.speed)
+        let head=turn(TIP,FELT,a.hammer)
+        let closing=head.x*a.wh-a.speed
+        let distance=STRING+a.offset-head.y-RADIUS
+        if closing>0.0 && closing*dt>=distance {
+            // Restitution at the hammer/string contact. Equal and opposite
+            // impulses, converted to angular impulse by the horizontal arm.
+            let j=1.56*closing/(head.x*head.x/ih+1.0/mass)
+            a.wh-=j*head.x/ih
+            a.speed+=j/mass
+            a.impulse=j
+            a.struck=a.tick
+            a.hits+=1
+        }
+        a.key=std.num.clamp(a.key+dt*a.wk,0.0,0.155)
+        if a.key==0.0 || a.key==0.155 {a.wk=0.0}
+        a.hammer+=dt*a.wh
+        let catch_angle=if a.released {a.key*0.54} else {0.0}
+        if a.hammer<catch_angle {a.hammer=catch_angle; a.wh=0.0}
+        a.offset+=dt*a.speed
+    }
+}
+
+test "rotor preserves length and the wedge changes sign under reversal" {
+    let a=turn(1.0,0.0,TAU/4.0)
+    let b=Arm {x:1.0,y:0.0}
+    assert (a.y-1.0).abs()<0.000001
+    assert (a.x*a.x+a.y*a.y-1.0).abs()<0.000001
+    assert wedge(b,a)>0.99 && wedge(a,b)< -0.99
+}
+
+// Stretch the short contact phase for teaching. Only playback speed changes.
+pub fn action_time(u:f64) -> u64 {
+    let t=if u<0.32 {875.0*u}
+        else if u<0.54 {280.0+90.0*(u-0.32)/0.22}
+        else if u<0.8 {370.0+782.0*(u-0.54)/0.26}
+        else {1152.0+5040.0*(u-0.8)}
+    std.num.min(ACTION_TICKS,t.to_u64())
+}
+
+test "an insufficient press misses, while stronger hits transfer more momentum sooner" {
+    let light=Action {force:0.45}
+    let mid=Action {force:1.4}
+    let hard=Action {force:4.0}
+    advance(mut light,ACTION_TICKS)
+    advance(mut mid,ACTION_TICKS)
+    advance(mut hard,ACTION_TICKS)
+    assert light.hits==0 && light.offset==0.0
+    assert mid.hits==1 && hard.hits==1
+    assert mid.impulse<hard.impulse && mid.struck>hard.struck
+    assert hard.key==0.0 && hard.hammer==0.0 && hard.offset.abs()<0.0001
+}
+test "jack releases before impact and sampling rate does not change the collision" {
+    let a=Action {}
+    advance(mut a,350)
+    assert a.released && a.hits==0
+    advance(mut a,420)
+    assert a.hits==1 && a.wh<0.0
+    let b=Action {}
+    for i:u64 in 0..=30 {advance(mut b,action_time(i.to_f64()/60.0))}
+    advance(mut b,420)
+    assert a.struck==b.struck && (a.impulse-b.impulse).abs()<0.000001
+}
+
+pub fn strike(mut s:State) {
+    s.running=true
+    s.action=Action {force:s.action.force}
+    s.playing=false
+    s.playhead=0
+    s.drag=0
+}

@@ -45,6 +45,7 @@ pub fn hud(s:State,p:Lens,mut v:ui.View<Msg>) {
         for i:u64 in 0..5 {
             label(mut v,410+i,bar_start(w)+i.to_f32()*80.0,33.0,layout_name(i),12.0,gray(if s.mode==i {255} else {146},1.0),true)
         }
+        label(mut v,425,w-343.0,74.0,"PIANO  [P]",11.0,gray(204,1.0),true)
         label(mut v,424,w-244.0,74.0,"SYSTEM  [M]",11.0,gray(204,1.0),true)
         label(mut v,415,w-140.0,70.0,"−",18.0,gray(204,1.0),false)
         label(mut v,416,w-103.0,74.0,"${(s.zoom*100.0).to_u64()}%",11.0,gray(229,1.0),true)

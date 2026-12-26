@@ -1,0 +1,136 @@
+namespace atlas
+
+// Coordinates are physical vectors in y-up metres, drawn as a side elevation.
+@derive(Copy) pub struct Bench {k:f32,x:f32,y:f32}
+priv fn pos2(q:Bench,x:f32,y:f32) -> ui.canvas.Pt {pt(q.x+x*q.k,q.y+y*q.k)}
+priv fn joint(q:Bench,x:f32,y:f32,r:Arm) -> ui.canvas.Pt {
+    pos2(q,x+r.x.to_f32()*1000.0,y-r.y.to_f32()*1000.0)
+}
+priv fn disc(mut c:ui.canvas.Ctx,p:ui.canvas.Pt,r:f32,col:ui.Color) {
+    c.arc(p,0.5*r,0.0,6.284,stroke(col,r))
+}
+priv fn hinge(mut c:ui.canvas.Ctx,q:Bench,x:f32,y:f32) {
+    let p=pos2(q,x,y)
+    disc(mut c,p,13.0*q.k,gray(16,1.0))
+    c.arc(p,11.0*q.k,0.0,6.284,stroke(gray(223,1.0),1.5*q.k))
+    disc(mut c,p,4.0*q.k,gray(243,1.0))
+}
+priv fn note(mut v:ui.View<Msg>,q:Bench,id:u64,x:f32,y:f32,text:str,sz:f32,col:ui.Color,mono:bool) {
+    let p=pos2(q,x,y)
+    label(mut v,id,p.x,p.y,text,sz*q.k,col,mono)
+}
+
+pub fn piano_view(s:State,p:Lens,mut v:ui.View<Msg>) {
+    let a=s.action
+    let k=std.num.min(p.w/1280.0,p.h/720.0)
+    let q=Bench {k,x:(p.w-1280.0*k)*0.5,y:(p.h-720.0*k)*0.5}
+    let size=ui.Size {w:p.w,h:p.h}
+    let white=gray(246,1.0)
+    let dim=gray(168,1.0)
+    let blue=ice(1.0)
+    let phase:u64=if a.tick>=1152 {3} else if a.hits>0 {2} else if a.released {1} else {0}
+    let missed=phase==3 && a.hits==0
+    let key_col=if phase==0 {blue} else {white}
+    let hammer_col=if phase==1 || missed {blue} else {white}
+    let string_col=if phase==2 {blue} else {white}
+    let finger=joint(q,430.0,474.0,turn(-0.25,0.0,a.key))
+    let front=joint(q,430.0,474.0,turn(-0.293,0.0,a.key))
+    let back=joint(q,430.0,474.0,turn(0.375,0.0,a.key))
+    let toe=joint(q,430.0,474.0,turn(KEY_ARM,0.0,a.key))
+    let end=joint(q,602.0,365.0,turn(TIP,0.0,a.hammer))
+    let felt=joint(q,602.0,365.0,turn(TIP,FELT,a.hammer))
+    let slip=if a.released {std.num.clamp((a.tick-a.released_at).to_f32()/28.0,0.0,1.0)*std.num.clamp((1650.0-a.tick.to_f32())/160.0,0.0,1.0)} else {0.0}
+    let jack=pt(toe.x-36.0*k*slip,toe.y-(96.0-30.0*slip)*k)
+    let lift=std.num.min(28.0,a.key.to_f32()*300.0)
+    v.canvas("bed",size) {mut c,_ =>
+        for i:u64 in 0..55 {
+            let x=100.0+20.0*i.to_f32()
+            let wide=i%5==0
+            c.line(pos2(q,x,565.0),pos2(q,x,if wide {552.0} else {559.0}),stroke(gray(135,0.56),k))
+            if wide {c.line(pos2(q,x,168.0),pos2(q,x,550.0),stroke(gray(121,0.14),0.8*k))}
+        }
+        for i:u64 in 0..8 {
+            let y=200.0+50.0*i.to_f32()
+            c.line(pos2(q,100.0,y),pos2(q,1180.0,y),stroke(gray(128,0.12),0.8*k))
+        }
+        c.line(pos2(q,100.0,566.0),pos2(q,1180.0,566.0),stroke(gray(88,1.0),k))
+        c.tri_solid(pos2(q,430.0,476.0),pos2(q,401.0,545.0),pos2(q,459.0,545.0),gray(88,1.0),0)
+        c.line(pos2(q,389.0,546.0),pos2(q,471.0,546.0),stroke(gray(120,1.0),5.0*k))
+        c.line(pos2(q,602.0,365.0),pos2(q,602.0,314.0),stroke(gray(78,1.0),14.0*k))
+        c.line(pos2(q,559.0,314.0),pos2(q,625.0,314.0),stroke(gray(123,1.0),5.0*k))
+        c.line(pos2(q,122.0,534.0),pos2(q,211.0,534.0),stroke(gray(99,1.0),9.0*k))
+        let prev=pos2(q,974.0,335.0)
+        for i:u64 in 1..=48 {
+            let next=joint(q,602.0,365.0,turn(TIP,FELT,0.283*i.to_f64()/48.0))
+            if i%2==0 {c.line(prev,next,stroke(ice(0.62),1.5*k))}
+            prev=next
+        }
+    }
+    v.canvas("mechanism",size) {mut c,_ =>
+        // The damper lifts with the back of the key. String displacement is
+        // one clamped mode, visually magnified. The contact calculation uses SI units.
+        let prev=pos2(q,366.0,210.0)
+        for j:u64 in 1..=128 {
+            let t=j.to_f32()/128.0
+            let y=210.0-a.offset.to_f32()*2400.0*std.f32.sin(t*3.141593)
+            let next=pos2(q,366.0+804.0*t,y)
+            c.line(prev,next,stroke(string_col,2.3*k))
+            prev=next
+        }
+        for i:u64 in 0..2 {
+            let x=366.0+i.to_f32()*804.0
+            disc(mut c,pos2(q,x,210.0),7.0*k,dim)
+            disc(mut c,pos2(q,x,210.0),3.0*k,gray(12,1.0))
+        }
+        let damper=if phase==3 && !missed {blue} else {dim}
+        c.line(pos2(q,788.0,201.0-lift),pos2(q,846.0,201.0-lift),stroke(damper,15.0*k))
+        c.line(pos2(q,817.0,162.0-lift),pos2(q,817.0,194.0-lift),stroke(damper,4.0*k))
+        c.line(toe,jack,stroke(gray(69,1.0),14.0*k))
+        c.line(toe,jack,stroke(if phase==0 {blue} else {dim},3.0*k))
+        disc(mut c,jack,7.0*k,gray(212,1.0))
+        c.line(front,back,stroke(gray(67,1.0),28.0*k))
+        c.line(pt(front.x,front.y-5.0*k),pt(back.x,back.y-5.0*k),stroke(key_col,18.0*k))
+        c.line(pos2(q,602.0,365.0),end,stroke(gray(85,1.0),15.0*k))
+        c.line(pos2(q,602.0,365.0),end,stroke(hammer_col,8.0*k))
+        c.line(end,felt,stroke(hammer_col,14.0*k))
+        disc(mut c,felt,22.0*k,hammer_col)
+        disc(mut c,felt,13.0*k,gray(86,1.0))
+        c.arc(felt,17.0*k,0.0,6.284,stroke(gray(87,1.0),k))
+        hinge(mut c,q,430.0,474.0)
+        hinge(mut c,q,602.0,365.0)
+        disc(mut c,toe,6.0*k,gray(40,1.0))
+        if a.tick>=120 && a.tick<1152 {
+            arrow(mut c,pt(finger.x,finger.y-101.0*k),pt(finger.x,finger.y-22.0*k),key_col,3.0*k)
+            c.line(pt(finger.x,finger.y+26.0*k),pos2(q,430.0,500.0),stroke(ice(0.65),1.4*k))
+        }
+        if a.hits>0 && a.tick-a.struck<100 {
+            let t=(a.tick-a.struck).to_f32()*0.01
+            c.arc(pos2(q,951.0,210.0),(8.0+46.0*t)*k,0.0,6.284,stroke(ice(1.0-t),2.4*k))
+        }
+    }
+    note(mut v,q,610,51.0,33.0,"MATH ATLAS    /    MECHANICS",12.0,dim,true)
+    let heading=match phase {0=>"Press the key",1=>"Release the hammer",2=>"Strike the string",_=>if missed {"The hammer fell short"} else {"Damp the vibration"}}
+    let text=match phase {
+        0=>"A downward force turns the key about its pivot. The jack pushes the hammer up."
+        1=>"The jack slips away. The hammer continues rotating under its own momentum."
+        2=>"Contact transfers momentum to the string. The hammer rebounds and the string oscillates."
+        _=>if a.hits==0 {"The press was too light to reach the string. Try a stronger force."} else {"The key returns and the damper removes energy from the string."}
+    }
+    let math=match phase {0=>"τ = r ∧ F",1=>"r′ = R r R̃",2=>"J = ∫ F dt",_=>if missed {"J = 0 N·s"} else {"q″ + 2γ q′ + ω² q = 0"}}
+    note(mut v,q,611,49.0,57.0,heading,36.0,white,false)
+    note(mut v,q,612,51.0,110.0,math,24.0,blue,false)
+    note(mut v,q,613,51.0,597.0,text,18.0,white,false)
+    note(mut v,q,614,378.0,177.0,"STRING",12.0,string_col,true)
+    note(mut v,q,615,847.0,157.0-lift,"DAMPER",12.0,if phase==3 && !missed {blue} else {dim},true)
+    note(mut v,q,616,378.0,514.0,"PIVOT",12.0,dim,true)
+    note(mut v,q,617,548.0,278.0,"HINGE",12.0,dim,true)
+    note(mut v,q,618,737.0,393.0-140.0*a.key.to_f32(),"JACK",12.0,if phase==0 {blue} else {dim},true)
+    label(mut v,619,felt.x+39.0*k,felt.y+7.0*k,"HAMMER",12.0*k,hammer_col,true)
+    if a.tick>=120 && a.tick<1152 {label(mut v,620,finger.x-27.0*k,finger.y-137.0*k,"${number(a.force)} N",15.0*k,key_col,true)}
+    note(mut v,q,621,978.0,49.0,"SLOW MOTION   /   ${a.tick*1000/2400} ms",13.0,dim,true)
+    note(mut v,q,622,978.0,78.0,"TORQUE    ${number(a.torque)} N·m",13.0,white,true)
+    note(mut v,q,623,978.0,104.0,"IMPULSE   ${number(a.impulse)} N·s",13.0,white,true)
+    let footer=if s.film {"ONE KEY     /     TWO ROTORS     /     ONE STRING MODE"} else {"Space  Strike     ← →  Force     Return  Pause / resume     Esc  Map     M  System"}
+    note(mut v,q,624,51.0,665.0,footer,12.0,dim,true)
+    note(mut v,q,625,990.0,665.0,"STRING MOTION  ×2.4",12.0,dim,true)
+}
