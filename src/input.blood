@@ -38,28 +38,45 @@ pub fn smooth_zoom(mut s:State) {
 pub fn bar_start(w:f32) -> f32 { w-418.0 }
 pub fn seek(mut s:State,x:f32,w:f32) {
     let u=std.num.clamp((x-155.0)/std.num.max(1.0,w-315.0),0.0,1.0)
-    s.focus=(u*249.0+0.5).to_u64()
+    s.focus=(u*(N-1).to_f32()+0.5).to_u64()
     s.tick=0
 }
 pub fn touch(mut s:State,kind:u64,x:f32,y:f32,w:f32,h:f32,dy:f32) {
+    if s.links.active {
+        let q=backplate(lens(s,w,h))
+        if kind==1 {index_click(mut s,(x-q.x)/q.k,(y-q.y)/q.k)}
+        return
+    }
     if s.compare.active {
         if kind==1 {s.running= !s.running}
         if kind==4 && dy>1.0 {s.compare.leaving=true;s.running=true}
         return
     }
     let p=lens(s,w,h)
+    if kind==1 && !s.in_lab && !s.piano && x>w-554.0 && x<w-439.0 && y<60.0 {toggle_index(mut s);return}
+    if (s.in_lab || s.piano) && kind==1 {
+        let q=backplate(p)
+        let u=(x-q.x)/q.k
+        let b=(y-q.y)/q.k
+        let heat=s.lab.scene==7 && !s.piano
+        if u>1079.0 && b>=0.0 && b<(if heat {51.0} else {32.0}) {back_to_map(mut s);return}
+        if (heat && u>1079.0 && b>=51.0 && b<91.0) || (!heat && u>925.0 && u<1079.0 && b>=0.0 && b<32.0) {toggle_index(mut s);return}
+    }
     if s.flight>0 {
         if kind==1 && s.flight>=48 && s.flight<70 {
             let k=std.num.min(w/1280.0,h/720.0)
             let u=(x-w*0.5)/k+640.0
             let b=(y-h*0.5)/k+360.0
-            if u>=90.0 && u<440.0 && b>=180.0 && b<600.0 {
+            if s.lab.scene==7 && !s.piano {
+                if u>=40.0 && u<440.0 && b>=150.0 && b<586.0 {prerequisite(mut s,((b-150.0)/109.0).to_u64())}
+            } else if u>=90.0 && u<440.0 && b>=180.0 && b<600.0 {
                 prerequisite(mut s,((b-180.0)/105.0).to_u64())
             }
         }
         return
     }
-    if (s.in_lab || s.piano) && kind==1 {
+    if s.in_lab && s.lab.scene==7 && s.plate.hold.checks {return}
+    if ((s.in_lab && s.lab.scene!=7) || s.piano) && kind==1 {
         let k=std.num.min(w/1280.0,h/720.0)
         let u=(x-w*0.5)/k+640.0
         let b=(y-h*0.5)/k+360.0
@@ -69,6 +86,16 @@ pub fn touch(mut s:State,kind:u64,x:f32,y:f32,w:f32,h:f32,dy:f32) {
         }
     }
     if s.in_lab && s.lab.scene==7 {
+        let q=backplate(p)
+        let u=(x-q.x)/q.k
+        let b=(y-q.y)/q.k
+        if (kind==1 && b>=630.0 && b<=666.0) || s.drag==8 {
+            if kind==2 || kind==0 {s.drag=0;return}
+            s.drag=8
+            s.running=false
+            sample_heat(mut s.plate,std.num.clamp((u-53.0)/1174.0,0.0,1.0).to_f64())
+            return
+        }
         if kind==4 {s.plate.scale=std.num.clamp(s.plate.scale*std.f64.exp(-0.003*dy.to_f64()),0.42,2.5)}
         else if kind==1 {s.drag=7;s.x=x;s.y=y;s.moved=false}
         else if kind==3 && s.drag==7 {
@@ -106,20 +133,10 @@ pub fn touch(mut s:State,kind:u64,x:f32,y:f32,w:f32,h:f32,dy:f32) {
         s.drag=0
         if y>=h-104.0 && y<h-69.0 {
             from_topic(mut s,x,w)
-            if s.flight>0 {
-        if kind==1 && s.flight>=48 && s.flight<70 {
-            let k=std.num.min(w/1280.0,h/720.0)
-            let u=(x-w*0.5)/k+640.0
-            let b=(y-h*0.5)/k+360.0
-            if u>=90.0 && u<440.0 && b>=180.0 && b<600.0 {
-                prerequisite(mut s,((b-180.0)/105.0).to_u64())
-            }
-        }
-        return
-    }
+            if s.flight>0 {return}
         }
         if y>=h-63.0 {
-            if x<62.0 {s.focus=(s.focus+249)%N}
+            if x<62.0 {s.focus=(s.focus+N-1)%N}
             else if x<101.0 {s.playing= !s.playing; return}
             else if x<143.0 {s.focus=(s.focus+1)%N}
             else if x<w-149.0 {s.drag=2; seek(mut s,x,w)}
@@ -161,7 +178,7 @@ pub fn touch(mut s:State,kind:u64,x:f32,y:f32,w:f32,h:f32,dy:f32) {
         return
     }
     if kind==2 {
-        if s.drag==1 && !s.moved && s.detail && s.focus<242 {
+        if s.drag==1 && !s.moved && s.detail && (s.focus<242 || s.focus>=250) {
             if !experiment(s.focus) && (x<w*0.27 || x>w*0.73) && y>=h*0.29 && y<h*0.69 {
                 let list=neighbors(s,if x<w*0.5 {0} else {1})
                 let count=std.num.min(7,list.len())

@@ -1,6 +1,6 @@
 namespace atlas
 
-pub fn experiment(i:u64) -> bool {i>=242 || (i>=217 && i<=222)}
+pub fn experiment(i:u64) -> bool {(i>=242 && i<250) || (i>=217 && i<=222)}
 
 // Local coordinates are centered at the input point and its image.
 // The last three experiments compute (z+h)^2-z^2, its derivative and

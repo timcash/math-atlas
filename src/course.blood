@@ -253,6 +253,7 @@ pub fn course() -> Vec<Vec<str>> {
     rows.push("Squaring the plane~Geometric algebra~I² = −1~The unit plane squares to −1. Multiply the product by itself to double its angle. Try 90° to see I².~~~a, b~Transform~result".split("~"))
     rows.push("Reflection~Geometric algebra~a′ = bab~Sandwich a between two copies of the unit vector b. This reflects a across the line through b.~~~a, b~Transform~result".split("~"))
     rows.push("Rotors~Geometric algebra~a′ = RaR̃~A rotor uses half the angle on each side of a vector. The two actions together rotate it by the full angle.~~~a, b~Transform~result".split("~"))
+    applied_course(mut rows)
     move rows
 }
 

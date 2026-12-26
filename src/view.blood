@@ -26,17 +26,17 @@ pub fn mesh(s:State,p:Lens,flying:bool,mut v:ui.View<Msg>) {
     guides(s,p,mut v)
     let show=Vec.filled<bool>(M,true)
     if flying {
-        let seen:[bool;900]=[false;900]
+        let seen=Vec.filled<bool>(GROUPS*GROUPS,false)
         for j in 0..M {
             let k=BASE+EDGE*j
             let a=s.d[k+1].to_u64()-N
             let b=s.d[k+4].to_u64()-N
             if a==b || s.d[k].to_u64()==s.focus || s.d[k+5].to_u64()==s.focus {continue}
-            show[j]= !seen[a*30+b]
-            seen[a*30+b]=true
+            show[j]= !seen[a*GROUPS+b]
+            seen[a*GROUPS+b]=true
         }
     }
-    for batch:u64 in 0..10 {
+    for batch:u64 in 0..(M+63)/64 {
         v.canvas("links$batch",ui.Size {w:p.w,h:p.h}) {mut c,_ =>
             for j in batch*64..std.num.min(M,(batch+1)*64) {
                 if !show[j] {continue}
@@ -59,15 +59,17 @@ pub fn mesh(s:State,p:Lens,flying:bool,mut v:ui.View<Msg>) {
             }
         }
     }
-    v.canvas("nodes",ui.Size {w:p.w,h:p.h}) {mut c,_ =>
-        for i:u64 in 0..N {
+    for batch:u64 in 0..(N+239)/240 {
+    v.canvas("nodes$batch",ui.Size {w:p.w,h:p.h}) {mut c,_ =>
+        for i:u64 in batch*240..std.num.min(N,(batch+1)*240) {
             let u=pos(s,p,i)
             if u.x< -8.0 || u.y< -8.0 || u.x>p.w+8.0 || u.y>p.h+8.0 {continue}
             let z=s.d[HEADER+POINT*i+14].to_f32()
             let r=if i==s.focus {3.0} else {1.63+z*0.7}
             c.arc(u,r,0.0,6.284,stroke(if i==s.focus {ice(1.0)} else {gray(242,0.85+z*0.15)},r*2.0))
         }
-        c.arc(pos(s,p,s.focus),12.0,0.0,6.284,stroke(ice(1.0),1.3))
+        if batch==0 {c.arc(pos(s,p,s.focus),12.0,0.0,6.284,stroke(ice(1.0),1.3))}
+    }
     }
 }
 pub fn hud(s:State,p:Lens,mut v:ui.View<Msg>) {
@@ -78,6 +80,7 @@ pub fn hud(s:State,p:Lens,mut v:ui.View<Msg>) {
     label(mut v,400,30.0,31.0,"MATH ATLAS    /    $subject",11.0,gray(170,1.0),true)
     label(mut v,401,30.0,53.0,s.topics[s.focus][0],if s.topics[s.focus][0].len()>26 {24.0} else {31.0},gray(255,1.0),false)
     label(mut v,402,30.0,94.0,s.topics[s.focus][2],if s.topics[s.focus][2].len()>32 {16.0} else {22.0},ice(1.0),false)
+    label(mut v,431,w-547.0,33.0,"LINKS  [I]",12.0,gray(232,1.0),true)
     if !s.detail {
         for i:u64 in 0..5 {
             label(mut v,410+i,bar_start(w)+i.to_f32()*80.0,33.0,layout_name(i),12.0,gray(if s.mode==i {255} else {146},1.0),true)
@@ -94,12 +97,16 @@ pub fn hud(s:State,p:Lens,mut v:ui.View<Msg>) {
         label(mut v,417,w-44.0,70.0,"+",18.0,gray(204,1.0),false)
         label(mut v,418,w-231.0,h-95.0,"BUNDLE",11.0,gray(156,1.0),true)
         let guide=if s.mode==2 {"Drag to rotate XW / YZ"} else if s.mode==0 || s.mode==4 {"Drag to pan"} else {"Drag to rotate"}
-        label(mut v,419,31.0,h-96.0,"$guide    /    Scroll to zoom    /    Enter to open",11.0,gray(156,1.0),true)
+        let slots=0u64
+        for i:u64 in 0..8 {if uses_topic(i,s.focus) {slots+=1}}
+        if w-245.0-slots.to_f32()*100.0>415.0 {
+            label(mut v,419,31.0,h-96.0,"$guide    /    Scroll to zoom    /    Enter to open",11.0,gray(156,1.0),true)
+        }
     } else {
         label(mut v,426,w-139.0,74.0,"PHYSICS  [L]",11.0,ice(1.0),true)
         label(mut v,420,w-139.0,34.0,"←  BACK TO MAP",12.0,gray(232,1.0),true)
     }
-    label(mut v,421,w-136.0,y-7.0,"${s.focus+1} / 250",12.0,gray(205,1.0),true)
+    label(mut v,421,w-136.0,y-7.0,"${s.focus+1} / $N",12.0,gray(205,1.0),true)
     label(mut v,422,w-62.0,y-7.0,if s.detail {"MAP"} else {"OPEN"},12.0,gray(255,1.0),true)
     v.canvas("hud",ui.Size {w,h}) {mut c,_ =>
         let bright=gray(251,1.0)
@@ -124,7 +131,7 @@ pub fn hud(s:State,p:Lens,mut v:ui.View<Msg>) {
             c.line(pt(85.0,y-6.0),pt(85.0,y+6.0),stroke(bright,3.0))
         } else { c.tri_solid(pt(77.0,y-7.0),pt(89.0,y),pt(77.0,y+7.0),bright,0) }
         let span=w-315.0
-        let atx=155.0+span*s.focus.to_f32()/249.0
+        let atx=155.0+span*s.focus.to_f32()/(N-1).to_f32()
         c.line(pt(155.0,y),pt(w-160.0,y),stroke(gray(84,1.0),1.0))
         for i:u64 in 0..51 {
             let x=155.0+span*i.to_f32()/50.0

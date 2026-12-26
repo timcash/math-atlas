@@ -6,6 +6,14 @@ A local Apple silicon app for exploring a directed graph of mathematical concept
 
 Press **D** to explore the [thermal plate model](DISTORTION.md). Use **G** for actual or enlarged deformation, the arrow keys to change time or absorbed power, and the mouse to orbit and zoom. The original **W** scene remains the separate seam tracking experiment.
 
+The live **D** scene loops automatically. Drag the timeline to seek, press **Space** to resume, and use **Back to map** at the top right to exit. A simplified table follows the same PGA camera into the full simulation. **C** releases or reapplies the pads, **X** moves their posts between fixture holes, **V** shows the numerical checks and **R** restarts automatic release. The [validation report](VALIDATION.md) separates numerical checks from the outstanding measurements.
+
+## Follow the learning graph
+
+Press **I** on the map, on a lesson or inside a simulation. The index pauses playback. Select a name to follow a connection, use **← / →** for more results, **Enter** to open the selected lesson or simulation, **Esc** to retrace a step and **I** to return to the original state. The two sides of a lesson show which ideas it builds on and which lessons and simulations it helps explain. These are curated teaching relationships. The app does not record a learner’s personal activity.
+
+The welding scene has 70 connections. Try **D → I → Elastic springback → Midspan bow → Ritz approximation** to work backward from a measured height to a model of the whole surface. Or follow **Rigid motors → Motor composition → Affine camera frame → Orthographic projection** to see how the geometry gets to the screen. The validation and benchmark entries describe checks performed outside the live simulation.
+
 ## One orbit, four views
 
 Press **Q** on the map to follow the Geometry to algebra node into the unit circle. The pair view plots the solutions of **x² + y² = 1**. The square areas and the point share the same angle. After one turn the view opens into four panels. The sine and cosine plots drive the two coordinates. Adding time gives a helix, and projecting that helix onto the coordinate plane recovers the circle.
@@ -100,11 +108,11 @@ Press **G**. For unit vectors a and b in a Euclidean plane, the scalar term is c
 | 0 | Recenter the map, or set the experiment angle to 90° |
 | Control + Command + F | Toggle full screen |
 
-The overview starts paused. Color follows the focused concept and its direct links. Zooming reveals neighborhoods and individual points. All 250 concepts share the same 623 dependencies across layouts. Eight geometric algebra lessons and six conformal geometry lessons have dedicated interactive displays. The remaining lessons use a shared view with explanations, an operation and up to seven neighbors on each side. Some captions describe a construction to imagine. The dependency list is curated and does not prove every prerequisite is present.
+The overview starts paused. Color follows the focused concept and its direct links. Zooming reveals neighborhoods and individual points. All 299 concepts share the same 774 dependencies across layouts. Eight geometric algebra lessons and six conformal geometry lessons have dedicated interactive displays. The remaining lessons use a shared view with explanations, an operation and up to seven neighbors on each side. Some captions describe a construction to imagine. The dependency list is curated and does not prove every prerequisite is present.
 
 ## Geometric algebra and physics
 
-Press **G**, then **L**. The camera follows the geometric product from the map, unfolds the four prerequisite links and settles on a rotating arm. Press **Space** during the move to hold the dependency diagram. Select a lesson on the left or press Space again to continue. Each simulation also has four clickable lesson links above the drawing. On a linked lesson you can click a cyan destination near the timeline or zoom farther in. Escape exits the experiment. Press P for the piano.
+Press **G**, then **L**. The camera follows the geometric product from the map, unfolds the four prerequisite links and settles on a rotating arm. Press **Space** during the move to hold the dependency diagram. Select a lesson on the left or press Space again to continue. Use **I** to explore the full list of connections. On a linked lesson you can click a red destination near the timeline or zoom farther in. Escape exits the experiment. Press P for the piano.
 
 | Scene | Experiment | Direct mathematical inputs |
 | --- | --- | --- |
@@ -131,7 +139,7 @@ for _ in 0..HZ {simulate(mut w)}
 
 An inverse mass of zero fixes translation. Zero inverse inertia locks rotation. A body can carry several local circle offsets. A Link with positive stiffness is a spring with optional damping. Zero stiffness on a Link means a rigid rod, so the uncoupled demo omits the spring entirely. The solver uses 480 steps per second, projected rod constraints and contact impulses with optional restitution and friction. It targets small scenes. Contact checks are pairwise and discrete, so objects can tunnel at high speeds. The piano retains its separate 2,400 Hz action model and shares the plane algebra.
 
-Define initial conditions and timing in `src/lab.blood`, draw from that state in `src/lab_view.blood` and register prerequisites and their physical meaning in `src/routes.blood`. The same mapping drives the two directions of navigation. The eight simulations are endpoints attached to the 250-lesson graph. Their 32 direct links are separate from the 623 lesson edges. They identify the main mathematical tools for each example.
+Define initial conditions and timing in [lab.blood](src/lab.blood) and draw from that state in [lab_view.blood](src/lab_view.blood). Register four featured links and their purposes in [routes.blood](src/routes.blood) and the other inputs in [connections.blood](src/connections.blood). Eight simulation endpoints have 186 links to the 299 lessons. Each connection supplies both navigation directions. The 774 concept edges in [course.blood](src/course.blood) and [applied.blood](src/applied.blood) run from an earlier idea to a lesson it helps explain. The graph tests require forward edges, unique simulation inputs and reversible index navigation.
 
 ### Reproduce the reel
 
@@ -192,7 +200,7 @@ blood build --release atlas.movie.main -o ../atlas-film
 ../atlas-film conformal,stretch,223 ~/Movies/angles.mp4 2160 30 7 hevc
 ```
 
-Arguments after the filename are height (720, 1080, 1440 or 2160), FPS (24, 30 or 60), seconds per shot (1–120) and codec (h264 or hevc). Defaults are 1080, 60, 7 and h264. Use a comma-separated list of scene names or 1-based lesson numbers. Output is a silent, 16:9 MP4. Up to 250 shots share one encoder.
+Arguments after the filename are height (720, 1080, 1440 or 2160), FPS (24, 30 or 60), seconds per shot (1–120) and codec (h264 or hevc). Defaults are 1080, 60, 7 and h264. Use a comma-separated list of scene names or 1-based lesson numbers. Output is a silent, 16:9 MP4. Up to 299 shots share one encoder.
 
 The Blood timeline samples exact rational frame times. The CPU evaluates geometry, Metal draws it offscreen, and Blood reads BGRA pixels directly into a locked Core Video buffer. AVFoundation requires a hardware encoder. The renderer waits for writer capacity, drains temporary objects every frame and checks system memory pressure every 30 frames. Monitor disk space on long exports. MP4 output uses a temporary sibling and a hard link for safe publication on APFS.
 

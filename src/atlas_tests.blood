@@ -77,7 +77,7 @@ test "zoom holds its anchor, selection opens a lesson, the timeline reaches both
     seek(mut s,155.0,1200.0)
     assert s.focus==0
     seek(mut s,1040.0,1200.0)
-    assert s.focus==249
+    assert s.focus==N-1
 }
 
 test "conformal linear map preserves the 45 degree angle while a stretch and critical point change it" {
@@ -106,4 +106,55 @@ test "wheel zoom accumulates and eases while keeping the same cursor anchor" {
         assert ui.canvas.Pt.dist(a,b)<0.002
     }
     assert s.goal==0.0 && s.zoom==3.375
+}
+
+test "every terminal relation is unique, reversible and reachable through the index" {
+    let s=State {d:dataset(),topics:course()}
+    for scene:u64 in 0..8 {
+        let ids=applications(scene)
+        for j in 0..ids.len() {
+            let id=ids[j]
+            assert id<N
+            for k in 0..j {assert ids[k]!=id}
+            assert related(s,id,1).contains(N+scene)
+            s.links=IndexView {active:true,id:N+scene,page:j/24}
+            index_click(mut s,100.0+400.0*((j%24)/8).to_f32(),225.0+52.0*(j%8).to_f32())
+            assert s.links.id==id
+            previous_link(mut s)
+            assert s.links.id==N+scene && s.links.page==j/24
+        }
+    }
+    for id:u64 in 250..N {assert !related(s,id,0).is_empty() && !related(s,id,1).is_empty()}
+}
+test "the weld index pauses and restores playback and navigates past the first seven learning edges" {
+    let s=State {d:dataset(),topics:course()}
+    start_route(mut s,7)
+    s.flight=0
+    toggle_index(mut s)
+    assert s.links.active && !s.running && s.links.id==N+7
+    page_link(mut s,true)
+    assert s.links.page==1
+    visit(mut s.links,62)
+    let ids=related(s,62,1)
+    assert ids.len()>8
+    page_link(mut s,true)
+    index_click(mut s,1000.0,225.0)
+    assert s.links.id==ids[8]
+    previous_link(mut s)
+    assert s.links.page==1 && s.links.id==62
+    toggle_index(mut s)
+    assert s.running && !s.links.active && s.in_lab
+    touch(mut s,1,1130.0,30.0,1280.0,720.0,0.0)
+    assert !s.in_lab && !s.detail && !s.running
+}
+test "seek in both directions on the weld timeline then return to the initial cold frame" {
+    let s=State {d:dataset(),topics:course()}
+    start_route(mut s,7)
+    s.flight=0
+    touch(mut s,1,640.0,648.0,1280.0,720.0,0.0)
+    assert s.plate.phase==0.5 && !s.running && s.plate.ticks>200
+    touch(mut s,3,53.0,640.0,1280.0,720.0,0.0)
+    touch(mut s,2,53.0,640.0,1280.0,720.0,0.0)
+    assert s.plate.phase==0.0 && s.plate.hot==0.0 && s.plate.edge==0.0 && s.drag==0
+    assert s.plate.hold.mode==3
 }

@@ -1,0 +1,107 @@
+namespace atlas
+pub const WELD_LOOP:u64=1040
+pub const LINK_SHOT:u64=1041
+
+// The preview and full table share a motor and a millimetre frame.
+// Five slabs and a flat coupon replace the 7,200 faces and the bore field.
+priv fn proxy_block(mut c:ui.canvas.Ctx,m:Mill,x:f64,y:f64,z:f64,w:f64,d:f64,h:f64,l:u8,a:f32) {
+    let p=pix(m,x,y,z)
+    let r=pix(m,x+w,y,z)
+    let t=pix(m,x+w,y+d,z)
+    face(mut c,p,r,pix(m,x+w,y,z-h),pix(m,x,y,z-h),gray(61,a))
+    face(mut c,r,t,pix(m,x+w,y+d,z-h),pix(m,x+w,y,z-h),gray(39,a))
+    face(mut c,p,r,t,pix(m,x,y+d,z),gray(l,a))
+}
+priv fn preview_table(mut v:ui.View<Msg>,p:Lens,q:Bench,t:f32,opacity:f32) {
+    let z=ease(t,0.26,0.53)
+    let u=ease(t,0.60,0.925)
+    let scale=(0.022+0.136*z+0.145*u)
+    let m=mount(q,0.49,0.43,scale,831.0-191.0*u,315.0-57.0*u)
+    let size=ui.Size {w:p.w,h:p.h}
+    v.canvas("proxy",size) {mut c,_ =>
+        for y in [824.0f64,-824.0] {
+            for x in [-824.0f64,824.0] {
+                proxy_block(mut c,m,x-80.0,y-80.0,-140.0,160.0,160.0,620.0,91,opacity)
+            }
+        }
+        proxy_block(mut c,m,-1000.0,-1000.0,0.0,2000.0,2000.0,140.0,115,opacity)
+        for i:u64 in 0..11 {
+            let a=i.to_f64()*200.0-1000.0
+            c.line(pix(m,a,-1000.0,0.0),pix(m,a,1000.0,0.0),stroke(gray(65,opacity),q.k))
+            c.line(pix(m,-1000.0,a,0.0),pix(m,1000.0,a,0.0),stroke(gray(65,opacity),q.k))
+        }
+        proxy_block(mut c,m,-300.0,-150.0,8.0,600.0,300.0,8.0,210,opacity)
+        c.line(pix(m,-240.0,0.0,9.0),pix(m,240.0,0.0,9.0),stroke(ice(opacity),2.0*q.k))
+    }
+    if t>0.58 {
+        let a=ease(t,0.58,0.90)*opacity
+        for j:u64 in 0..5 {
+            v.canvas("dots$j",size) {mut c,_ =>
+                for y in j*5..j*5+5 {
+                    for x:u64 in 0..25 {
+                        let dx=fixture_at(2*x)
+                        let dy=fixture_at(2*y)
+                        if dx.abs()>300.0 || dy.abs()>150.0 {
+                            disc(mut c,pix(m,dx,dy,0.0),6.5*m.zoom,gray(15,a))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+pub fn weld_flight(s:State,p:Lens,t:f32,mut v:ui.View<Msg>) {
+    let q=backplate(p)
+    let z=ease(t,0.0,0.47)
+    let spread=ease(t,0.14,0.48)
+    let ids=requirements(7)
+    let focus=if uses_topic(7,s.focus) {s.focus} else {ids[0]}
+    let src=pos(s,p,focus)
+    let goal=glide(src,pos2(q,831.0,315.0),z)
+    let zoom=1.0+2.8*z
+    let cam=Lens {w:p.w,h:p.h,x:goal.x+(p.x-src.x)*zoom,y:goal.y+(p.y-src.y)*zoom,rx:p.rx*zoom,ry:p.ry*zoom}
+    if spread<1.0 {
+        graph_layer(s,cam,t>0.025,mut v)
+        if spread>0.0 {shade(mut v,p,spread)}
+    }
+    let reveal=ease(t,0.92,1.0)
+    if reveal>0.0 {
+        thermal_view(s,p,mut v)
+        if reveal<1.0 {shade(mut v,p,1.0-reveal)}
+    }
+    let fade=spread*(1.0-ease(t,0.63,0.79))
+    if fade>0.0 {
+        note(mut v,q,800,53.0,34.0,"MATH ATLAS    /    APPLIED PHYSICS",13.0,ice(fade),true)
+        title_at(mut v,q,801,51.0,57.0,"Weld distortion",39.0,gray(249,fade))
+        for j:u64 in 0..4 {
+            let y=165.0+109.0*j.to_f32()
+            let start=glide(pos(s,cam,ids[j]),pos2(q,413.0,y+23.0),spread)
+            let end=pos2(q,831.0,315.0)
+            let col=if ids[j]==focus {ice(fade)} else {gray(186,fade)}
+            v.canvas("prereq$j",ui.Size {w:p.w,h:p.h}) {mut c,_ =>
+                c.quad_bezier(start,pt(end.x-235.0*q.k,start.y),end,stroke(col,1.3*q.k))
+                disc(mut c,start,4.0*q.k,col)
+            }
+            note(mut v,q,810+j,54.0,y,s.topics[ids[j]][0],21.0,gray(250,fade),false)
+            formula(mut v,q,820+j,54.0,y+30.0,s.topics[ids[j]][2],19.0,ice(fade))
+            note(mut v,q,830+j,54.0,y+59.0,purpose(7,j),14.0,gray(204,fade),false)
+        }
+    }
+    if t>0.24 && reveal<1.0 {preview_table(mut v,p,q,t,ease(t,0.24,0.45)*(1.0-reveal))}
+}
+pub fn back_to_map(mut s:State) {
+    s.detail=false
+    s.flight=0
+    s.running=false
+    s.playing=false
+    s.in_lab=false
+    s.piano=false
+    s.drag=0
+}
+pub fn nav_lab(s:State,p:Lens,mut v:ui.View<Msg>) {
+    let q=backplate(p)
+    if s.film {return}
+    let y=if s.lab.scene==7 && !s.piano {24.0} else {7.0}
+    note(mut v,q,1775,1095.0,y,"←  BACK TO MAP",14.0,gray(252,1.0),true)
+    note(mut v,q,1776,if s.lab.scene==7 && !s.piano {1095.0} else {943.0},if s.lab.scene==7 && !s.piano {y+36.0} else {y},"LINKS   [I]",14.0,ice(1.0),true)
+}

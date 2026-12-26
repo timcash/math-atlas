@@ -1,7 +1,6 @@
 namespace atlas
 
-// Each row adds one terminal vertex to the course DAG. These edges drive
-// both the incoming links on the lab and the outgoing links on lessons.
+// Four featured edges per flight. The index includes all application edges.
 pub fn requirements(scene:u64) -> [u64;4] {
     match scene {
         0=>[244,245,246,249]
@@ -9,7 +8,7 @@ pub fn requirements(scene:u64) -> [u64;4] {
         2=>[52,63,67,249]
         3=>[64,73,215,249]
         4=>[62,244,245,249]
-        7=>[62,68,246,249]
+        7=>[259,270,282,289]
         6=>[216,242,246,249]
         _=>[244,245,246,249]
     }
@@ -44,14 +43,14 @@ pub fn purpose(i:u64,j:u64) -> str {
         25=>"Normalize the travel direction."
         26=>"Compose the tilt and heading."
         27=>"Turn the torch with the curve."
-        28=>"Locate the plate in millimeters."
-        29=>"Map curvature to plate deflection."
-        30=>"Compose rigid motions in PGA."
-        _=>"Orient the camera and torch."
+        28=>"Place the table and torch."
+        29=>"Spread heat across the plate."
+        30=>"Fit a bent surface."
+        _=>"Measure lift after release."
     }
 }
 pub fn uses_topic(i:u64,topic:u64) -> bool {
-    for d in requirements(i) {if d==topic {return true}}
+    for d in applications(i) {if d==topic {return true}}
     false
 }
 pub fn route_name(i:u64) -> str {
@@ -60,12 +59,20 @@ pub fn route_name(i:u64) -> str {
 pub fn route_title(i:u64) -> str {
     if i==4 {"Piano action"} else {lab_title(i)}
 }
+// Keep the shortcuts between the help text and the bundle slider even
+// for concepts used in every experiment.
+pub fn route_pitch(topic:u64,w:f32) -> f32 {
+    let count=0u64
+    for i:u64 in 0..8 {if uses_topic(i,topic) {count+=1}}
+    std.num.min(100.0,std.num.max(1.0,w-263.0)/std.num.max(1u64,count).to_f32())
+}
 pub fn routes(s:State,p:Lens,mut v:ui.View<Msg>) {
     let slot=0u64
+    let pitch=route_pitch(s.focus,p.w)
     for i:u64 in 0..8 {
         if uses_topic(i,s.focus) {
-            let x=p.w-245.0-100.0*(slot+1).to_f32()
-            label(mut v,960+i,x,p.h-95.0,"↗  ${route_name(i)}",13.0,ice(1.0),false)
+            let x=p.w-245.0-pitch*(slot+1).to_f32()
+            label(mut v,960+i,x,p.h-95.0,"↗  ${route_name(i)}",std.num.min(13.0,pitch*0.19),ice(1.0),false)
             slot+=1
         }
     }
@@ -73,7 +80,7 @@ pub fn routes(s:State,p:Lens,mut v:ui.View<Msg>) {
 pub fn start_route(mut s:State,i:u64) {
     if i==6 || i==7 {
         s.lab=Lab {scene:i}
-        if i==7 {s.plate=plate_new(3600.0)} else {s.seam=Seam {}}
+        if i==7 {s.plate=plate_new(3600.0);s.plate.hold.mode=3;sample_heat(mut s.plate,0.0)} else {s.seam=Seam {}}
         s.in_lab=true
         s.piano=false
         s.playing=false
@@ -83,21 +90,27 @@ pub fn start_route(mut s:State,i:u64) {
         strike(mut s)
     } else {lab_open(mut s,i)}
     s.flight=1
+    s.detail=false
     s.running=true
     s.drag=0
 }
 pub fn from_topic(mut s:State,x:f32,w:f32) {
     let slot=0u64
+    let pitch=route_pitch(s.focus,w)
     for i:u64 in 0..8 {
         if uses_topic(i,s.focus) {
-            let left=w-245.0-100.0*(slot+1).to_f32()
-            if x>=left-7.0 && x<left+93.0 {start_route(mut s,i);return}
+            let left=w-245.0-pitch*(slot+1).to_f32()
+            if x>=left-7.0 && x<left+pitch-7.0 {start_route(mut s,i);return}
             slot+=1
         }
     }
 }
 pub fn prerequisite(mut s:State,j:u64) {
     let id=requirements(if s.piano {4} else {s.lab.scene})[j]
+    open_lesson(mut s,id)
+}
+pub fn open_lesson(mut s:State,id:u64) {
+    s.playing=false
     s.focus=id
     s.detail=true
     s.in_lab=false
@@ -111,6 +124,7 @@ pub fn prerequisite(mut s:State,j:u64) {
 pub fn credits(s:State,p:Lens,mut v:ui.View<Msg>) {
     let k=std.num.min(p.w/1280.0,p.h/720.0)
     let q=Bench {k,x:p.w*0.5-640.0*k,y:p.h*0.5-360.0*k}
+    nav_lab(s,p,mut v)
     let ids=requirements(if s.piano {4} else {s.lab.scene})
     for j:u64 in 0..4 {
         let name=s.topics[ids[j]][0]
@@ -134,6 +148,7 @@ pub fn shade(mut v:ui.View<Msg>,p:Lens,alpha:f32) {
 // Preserve the projection and exact node positions until the four incoming
 // links separate. The destination dial moves to the simulation pivot.
 pub fn flight_view(s:State,p:Lens,i:u64,t:f32,mut v:ui.View<Msg>) {
+    if i==7 {weld_flight(s,p,t,mut v);return}
     let m=ease(t,0.02,0.44)
     let spread=ease(t,0.26,0.51)
     let close=ease(t,0.74,0.985)

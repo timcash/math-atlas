@@ -18,6 +18,7 @@ pub fn learn(path:str) -> u8 needs {std.sys.Fs,std.sys.Stdio} {
 pub fn main() -> u8 {
     provide {Engine,std.sys.Host} {
         let args=std.os.args()
+        if args.len()==1 && args[0]=="clamps" {return atlas.clamp_report()}
         if args.len()==1 && args[0]=="thermal" {return atlas.thermal_dump()}
         if args.len()==1 && args[0]=="drift" {drift(false);drift(true);rotation_drift(0);rotation_drift(3);return 0}
         if args.len()==1 {benchmark(args[0]=="smoke");return 0}

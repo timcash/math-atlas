@@ -1,7 +1,7 @@
 namespace atlas
 
 pub enum Msg {
-    Heat, Gain, Circle, Panels(u64), Weld, Compare, Sync, LabOpen, LabSelect(u64), Restart, Tune(f64), Piano, Strike, PauseAction, System, Poll, Send, Clear, Edit(str)
+    Links, HoldDown, Station, Verify, Heat, Gain, Circle, Panels(u64), Weld, Compare, Sync, LabOpen, LabSelect(u64), Restart, Tune(f64), Piano, Strike, PauseAction, System, Poll, Send, Clear, Edit(str)
     Touch(u64,f32,f32,f32,f32,f32)
     Layout(u64)
     Beat(u64)
@@ -10,6 +10,7 @@ pub enum Msg {
 }
 
 pub struct State {
+    links:IndexView=IndexView {}
     plate:Coupon=Coupon {}
     compare:Comparison=Comparison {}
     previews:Vec<f32>=[]
@@ -36,6 +37,7 @@ pub struct State {
     py: f32 = 0.0
     detail: bool = false
     film: bool = false
+    loop_progress:f32= -1.0
     playing: bool = false
     angle: f64 = 1.0471975511965976
     tilt:f32 = 0.77
@@ -91,6 +93,7 @@ pub fn family(f:u64) -> str {
         4 => "Multilinear algebra"
         5 => "Computation"
         6 => "Optimization"
+        8 => "Applied physics"
         _ => "Category theory"
     }
 }
@@ -116,10 +119,19 @@ pub fn draw(s: State, mut v:ui.View<Msg>) {
             v.key(.Char {ch:'q'},ui.Mods {},.Back)
             v.key(.Char {ch:'2'},ui.Mods {},.Panels(2))
             v.key(.Char {ch:'4'},ui.Mods {},.Panels(4))
-            v.key(.Left,ui.Mods {},.Advance(249))
+            v.key(.Left,ui.Mods {},.Advance(N-1))
             v.key(.Right,ui.Mods {},.Advance(1))
             v.key(.Space,ui.Mods {},.PauseAction)
             comparison_view(s,p,mut v)
+            return
+        }
+        v.key(.Char {ch:'i'},ui.Mods {},.Links)
+        if s.links.active {
+            v.key(.Escape,ui.Mods {},.Back)
+            v.key(.Left,ui.Mods {},.Advance(N-1))
+            v.key(.Right,ui.Mods {},.Advance(1))
+            v.key(.Enter,ui.Mods {},.Open)
+            index_view(s,p,mut v)
             return
         }
         if !s.in_lab && !s.piano {v.key(.Char {ch:'q'},ui.Mods {},.Circle)}
@@ -127,7 +139,7 @@ pub fn draw(s: State, mut v:ui.View<Msg>) {
         v.key(.Escape,ui.Mods {},.Back)
         v.key(.Char {ch:'p'},ui.Mods {},.Piano)
         v.key(.Right,ui.Mods {},.Advance(1))
-        v.key(.Left,ui.Mods {},.Advance(249))
+        v.key(.Left,ui.Mods {},.Advance(N-1))
         v.key(.Char {ch:'d'},ui.Mods {},.Heat)
         v.key(.Char {ch:'w'},ui.Mods {},.Weld)
         v.key(.Char {ch:'n'},ui.Mods {},.Compare)
@@ -135,6 +147,7 @@ pub fn draw(s: State, mut v:ui.View<Msg>) {
         if s.flight>0 {
             v.key(.Space,ui.Mods {},.PauseAction)
             flight_view(s,p,if s.piano {4} else {s.lab.scene},s.flight.to_f32()/93.0,mut v)
+            nav_lab(s,p,mut v)
             return
         }
         if s.in_lab {
@@ -144,8 +157,11 @@ pub fn draw(s: State, mut v:ui.View<Msg>) {
                 v.key(.Up,ui.Mods {},.Tune(1.0))
                 v.key(.Down,ui.Mods {},.Tune(-1.0))
                 v.key(.Char {ch:'g'},ui.Mods {},.Gain)
+                v.key(.Char {ch:'c'},ui.Mods {},.HoldDown)
+                v.key(.Char {ch:'x'},ui.Mods {},.Station)
+                v.key(.Char {ch:'v'},ui.Mods {},.Verify)
                 thermal_view(s,p,mut v)
-                credits(s,p,mut v)
+                nav_lab(s,p,mut v)
                 return
             }
             if s.lab.scene==6 {
@@ -224,9 +240,13 @@ pub fn on(mut s:State,move msg:Msg,move cmds:ui.Cmds<Msg>,inbox:std.sync.Channel
     let old_detail=s.detail
     let new_beat=false
     match msg {
+        .Links => toggle_index(mut s)
         .Circle => compare_circle(mut s)
         .Panels(n) => s.compare.count=n
         .Heat => start_route(mut s,7)
+        .HoldDown => {toggle_restraint(mut s.plate);s.running=false}
+        .Station => {station_step(mut s.plate);s.running=false}
+        .Verify => {s.plate.hold.checks= !s.plate.hold.checks;s.running=false}
         .Gain => s.plate.gain=if s.plate.gain>1.0 {1.0} else {50.0}
         .Weld => start_route(mut s,6)
         .Compare => start_route(mut s,5)
@@ -239,15 +259,21 @@ pub fn on(mut s:State,move msg:Msg,move cmds:ui.Cmds<Msg>,inbox:std.sync.Channel
         }
         .Restart => if s.lab.scene==7 {
             let power=s.plate.power
+            let station=s.plate.hold.station
             s.plate=plate_new(power)
+            s.plate.hold=Hold {mode:3,station}
+            sample_heat(mut s.plate,0.0)
             s.running=true
         } else if s.lab.scene==6 {s.seam=Seam {};s.running=true} else if s.lab.scene==5 {begin_duel(mut s)} else {lab_seek(mut s.lab,0); s.running=true}
         .Piano => start_route(mut s,4)
         .Strike => strike(mut s)
-        .PauseAction => if s.compare.active {s.running= !s.running} else {
+        .PauseAction => if s.in_lab && s.lab.scene==7 && s.plate.hold.checks {
+            s.plate.hold.checks=false
+            s.running=true
+        } else if s.compare.active {s.running= !s.running} else {
             if s.flight>0 {
                 s.running= !s.running
-                if !s.running {s.flight=62}
+                if !s.running {s.flight=if s.lab.scene==7 && !s.piano {52} else {62}}
             } else if s.in_lab {s.running= !s.running} else if s.playhead>=420 {strike(mut s)} else {s.running= !s.running}
         }
         .System => {
@@ -290,7 +316,7 @@ pub fn on(mut s:State,move msg:Msg,move cmds:ui.Cmds<Msg>,inbox:std.sync.Channel
         .Clear => if !s.meter.pending {s.meter.lines.clear();s.meter.status="";s.meter.prompt=""}
         .Touch(kind,x,y,w,h,dy) => touch(mut s,kind,x,y,w,h,dy)
         .Layout(m) => layout(mut s,m)
-        .Advance(i) => if s.compare.active {
+        .Advance(i) => if s.links.active {page_link(mut s,i==1)} else if s.compare.active {
             s.compare.angle=std.num.max(0.0,s.compare.angle+if i==1 {0.08726646} else {-0.08726646})
         } else if s.in_lab && s.lab.scene==7 {
             let t=std.num.clamp(s.plate.phase+if i==1 {0.05} else {-0.05},0.0,1.0)
@@ -311,8 +337,8 @@ pub fn on(mut s:State,move msg:Msg,move cmds:ui.Cmds<Msg>,inbox:std.sync.Channel
         .Conformal => {s.detail=true; s.focus=218; s.tick=0; s.playing=false; s.angle=TAU/6.0}
         .Product => {s.detail=true; s.focus=246; s.tick=0; s.playing=false; s.angle=TAU/6.0}
         .Toggle => s.playing = !s.playing
-        .Open => s.detail = !s.detail
-        .Back => if s.compare.active {s.compare.leaving=true;s.running=true} else if s.system {s.system=false} else if s.in_lab {s.flight=0;s.in_lab=false; s.running=false; s.drag=0} else if s.piano {s.flight=0;s.piano=false; s.running=false} else if s.detail {s.detail=false} else {reset(mut s)}
+        .Open => if s.links.active {open_link(mut s)} else {s.detail = !s.detail}
+        .Back => if s.links.active {previous_link(mut s)} else if s.compare.active {s.compare.leaving=true;s.running=true} else if s.system {s.system=false} else if s.in_lab {s.flight=0;s.in_lab=false; s.running=false; s.drag=0} else if s.piano {s.flight=0;s.piano=false; s.running=false} else if s.detail {s.detail=false} else {reset(mut s)}
         .Reset => {
             if s.detail {s.angle=TAU*0.25; s.playing=false}
             else {reset(mut s)}
@@ -321,7 +347,7 @@ pub fn on(mut s:State,move msg:Msg,move cmds:ui.Cmds<Msg>,inbox:std.sync.Channel
             if s.playing && serial==s.timer {
                 new_beat=true
                 s.tick+=1
-                if !s.detail || s.focus>=242 || s.tick>=3 {
+                if !s.detail || (s.focus>=242 && s.focus<250) || s.tick>=3 {
                     s.focus=(s.focus+1)%N
                     s.tick=0
                 }

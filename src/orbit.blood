@@ -264,7 +264,7 @@ pub fn circle_view(s:State,p:Lens,u:f32,theta:f32,m:f32,handoff:f32,mut v:ui.Vie
     let end=glide(start,pos2(q,323.0,375.0),handoff)
     let right=Bench {k:q.k,x:end.x,y:end.y}
     if u<1.0 {
-        chapter(mut v,q,1150,"BLOOD    /    250 CONCEPTS     623 LINKS","Math Atlas","𝑥² + 𝑦² = 1",1.0-ease(u,0.60,0.82))
+        chapter(mut v,q,1150,"BLOOD    /    $N CONCEPTS     $M LINKS","Math Atlas","𝑥² + 𝑦² = 1",1.0-ease(u,0.60,0.82))
     }
     if appear<=0.0 {return}
     let blend=ease(m,0.29,0.77)

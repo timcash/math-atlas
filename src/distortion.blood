@@ -3,10 +3,12 @@ pub const DISTORT:u64=1038
 pub fn sample_heat(mut b:Coupon,phase:f64) {
     let t=std.num.clamp(phase,0.0,1.0)
     let weld=std.num.clamp((t-0.215)/0.42,0.0,1.0)
-    let cool=std.num.clamp((t-0.635)/0.28,0.0,1.0)
+    let cool=std.num.clamp((t-0.635)/if b.hold.mode==0 {0.28} else {0.18},0.0,1.0)
     let end=(480.0*weld+9120.0*cool*cool*cool+0.000001).to_u64()
-    if b.heat.is_empty() || b.ticks!=end {heat_to(mut b,end)}
+    if b.heat.is_empty() {b=plate_new(b.power)}
     b.phase=t
+    if b.ticks!=end {heat_to(mut b,end)}
+    else if b.hold.active!=spring_k(b) {bending(mut b)}
 }
 priv fn metal_color(t:f64,level:f64) -> ui.Color {
     let v=std.num.clamp(t/360.0,0.0,1.0)
@@ -166,41 +168,49 @@ priv fn heat_hud(mut v:ui.View<Msg>,s:State,q:Bench,size:ui.Size,close:f32,cut:f
     let white=gray(250,1.0)
     let gray1=gray(196,1.0)
     let red=ice(1.0)
-    let intro=phase<0.15
+    let intro=phase<0.15 || (b.hold.mode==3 && phase>0.984 && (!s.film || s.loop_progress>=0.0))
     let arc=phase>=0.215 && phase<0.635
-    let stage=if intro {"Fixture geometry"} else if phase<0.215 {"A free steel plate"} else if arc {"Moving heat source"} else if phase<0.87 {"Cooling and shrinkage"} else {"Residual bow"}
-    let eq=if intro {"𝑃′ = 𝑀 𝑃 𝑀⁻¹"} else if phase<0.215 {"600 × 300 × 8 mm"} else if arc {"𝜌𝑐 ∂𝑇/∂𝑡 = 𝑘 ∇²𝑇 + 𝑞"} else if phase<0.87 {"𝜀 = 𝛼 Δ𝑇 + 𝜀ᵖ"} else {"Δ𝑤 = 𝑤ₑ − 𝑤₀"}
+    let testbed=b.hold.mode!=0
+    let held=b.hold.active>0.0
+    let stage=if testbed && !intro {
+        if !held {"Elastic springback"} else if phase<0.215 {"Four hold-downs"} else if arc {"Weld under restraint"} else if phase<0.815 {"Cool under restraint"} else {if b.hold.mode==1 {"Held after cooling"} else {"Release the pads"}}
+    } else if intro {"Fixture geometry"} else if phase<0.215 {"A free steel plate"} else if arc {"Moving heat source"} else if phase<0.87 {"Cooling and shrinkage"} else {"Residual bow"}
+    let eq=if testbed && !intro && !arc {if held {"𝐹 = 𝑘 max(0, 𝑤)"} else {"Δ𝑤 = 𝑤₂ − 𝑤₁"}} else if intro {"𝑃′ = 𝑀 𝑃 𝑀⁻¹"} else if phase<0.215 {"600 × 300 × 8 mm"} else if arc {"𝜌𝑐 ∂𝑇/∂𝑡 = 𝑘 ∇²𝑇 + 𝑞"} else if phase<0.87 {"𝜀 = 𝛼 Δ𝑇 + 𝜀ᵖ"} else {"Δ𝑤 = 𝑤ₑ − 𝑤₀"}
     v.canvas("mask",size) {mut c,_ =>
         for j:u64 in 0..30 {
             let a=j.to_f32()
-            rect_fill(mut c,q,-600.0,-400.0,2480.0,492.0+a*2.8,gray(12,0.142))
-            rect_fill(mut c,q,-600.0,624.0-a*2.87,2480.0,610.0,gray(12,0.18))
+            rect_fill(mut c,q,-600.0,-400.0,2480.0,451.0+a*2.12,gray(12,0.142))
+            rect_fill(mut c,q,-600.0,642.0-a*2.05,2480.0,610.0,gray(12,0.18))
         }
-        segment(mut c,q,53.0,648.0,1227.0,648.0,gray(89,1.0),1.2)
-        segment(mut c,q,53.0,648.0,53.0+1174.0*phase,648.0,red,2.0)
-        for a in [0.215f32,0.635,0.915] {segment(mut c,q,53.0+1174.0*a,644.0,53.0+1174.0*a,652.0,white,1.4)}
     }
-    note(mut v,q,1210,53.0,27.0,"MATH ATLAS    /    PGA    /    WELD DISTORTION",13.0,gray1,true)
-    title_at(mut v,q,1211,51.0,46.0,stage,37.0,white)
-    formula(mut v,q,1212,53.0,93.0,eq,29.0,red)
+    if s.loop_progress<0.0 {draw_track(mut v,q,size,phase,0.0,1.0)}
+    note(mut v,q,1210,53.0,14.0,"MATH ATLAS    /    PGA    /    WELD DISTORTION",13.0,gray1,true)
+    title_at(mut v,q,1211,51.0,33.0,stage,32.0,white)
+    formula(mut v,q,1212,53.0,70.0,eq,25.0,red)
     if intro {
-        note(mut v,q,1213,956.0,40.0,"2,000 × 2,000 mm",22.0,white,false)
-        note(mut v,q,1214,956.0,81.0,"50 × 50    /    Ø 16 mm",15.0,gray1,true)
-        note(mut v,q,1215,956.0,107.0,"40 mm PITCH",15.0,red,true)
+        note(mut v,q,1213,774.0,17.0,"2,000 × 2,000 mm",22.0,white,false)
+        note(mut v,q,1214,774.0,51.0,"50 × 50    /    Ø 16 mm",15.0,gray1,true)
+        note(mut v,q,1215,774.0,77.0,"40 mm PITCH",15.0,red,true)
     } else {
-        note(mut v,q,1213,948.0,34.0,"HOTTEST CELL     ${(b.hot+20.5).to_u64()} °C",16.0,white,true)
-        note(mut v,q,1214,948.0,65.0,"TIME             ${b.ticks/8} s",16.0,gray1,true)
-        note(mut v,q,1215,948.0,96.0,"NET INPUT        ${if arc {b.power.to_u64()} else {0u64}} W",16.0,red,true)
+        note(mut v,q,1213,782.0,18.0,"TOP PEAK         ${(b.hot+20.5).to_u64()} °C",16.0,white,true)
+        note(mut v,q,1214,782.0,46.0,"TIME             ${b.ticks/8} s",16.0,gray1,true)
+        note(mut v,q,1215,782.0,74.0,"NET INPUT        ${if arc {b.power.to_u64()} else {0u64}} W",16.0,red,true)
     }
     let alpha=gray(232,close)
     if close>0.0 {
-        note(mut v,q,1216,54.0,558.0,"MIDSPAN    /    EDGE − CENTER",13.0,alpha,true)
-        title_at(mut v,q,1217,52.0,582.0,"${number(b.edge)} mm",30.0,gray(252,close))
-        note(mut v,q,1218,928.0,558.0,"VERTICAL DISPLACEMENT",13.0,alpha,true)
-        title_at(mut v,q,1219,928.0,582.0,"${b.gain.to_u64()}×",30.0,ice(close))
-        note(mut v,q,1220,1003.0,593.0,if b.gain==1.0 {"Actual scale"} else {"Display only"},16.0,alpha,false)
+        note(mut v,q,1216,54.0,573.0,"MIDSPAN    /    EDGE − CENTER",13.0,alpha,true)
+        title_at(mut v,q,1217,52.0,593.0,"${number(b.edge)} mm",30.0,gray(252,close))
+        note(mut v,q,1218,928.0,573.0,"VERTICAL DISPLACEMENT",13.0,alpha,true)
+        title_at(mut v,q,1219,928.0,593.0,"${b.gain.to_u64()}×",30.0,ice(close))
+        note(mut v,q,1220,1003.0,604.0,if b.gain==1.0 {"Actual scale"} else {"Display only"},16.0,alpha,false)
         v.canvas("section",size) {mut c,_ =>
             segment(mut c,q,403.0,607.0,850.0,607.0,gray(145,0.82*close),1.2)
+            if testbed {
+                for i:u64 in 0..40 {
+                    let y=i.to_f64()*7.5-150.0
+                    segment(mut c,q,403.0+11.175*i.to_f32(),607.0-natural_section(b,y).to_f32()*87.0,410.0+11.175*i.to_f32(),607.0-natural_section(b,y+4.7).to_f32()*87.0,gray(247,close),1.6)
+                }
+            }
             let prev=pos2(q,403.0,607.0-b.edge.to_f32()*87.0)
             for j:u64 in 1..=100 {
                 let y=j.to_f64()*3.0-150.0
@@ -213,7 +223,11 @@ priv fn heat_hud(mut v:ui.View<Msg>,s:State,q:Bench,size:ui.Size,close:f32,cut:f
         }
         note(mut v,q,1221,524.0,617.0,"CROSS SECTION    /    mm",12.0,alpha,true)
     }
-    if !intro {
+    if testbed && !intro {
+        note(mut v,q,1251,443.0,18.0,"STATIONS    ±${b.hold.station.to_u64()} mm",15.0,gray1,true)
+        note(mut v,q,1252,443.0,46.0,if held {"PAD LOAD    ${b.hold.force[0].to_u64()} / ${b.hold.force[1].to_u64()} N"} else {"PADS        RELEASED"},16.0,if held {white} else {red},true)
+        note(mut v,q,1253,443.0,74.0,"FREE BOW    ${number(b.hold.free)} mm",15.0,gray1,true)
+    } else if !intro {
         let text=if arc {"TOP FACE    /    °C"} else {"PASS    ${b.power.to_u64()} W"}
         note(mut v,q,1230,603.0,44.0,text,13.0,gray1,true)
         if arc {
@@ -229,24 +243,34 @@ priv fn heat_hud(mut v:ui.View<Msg>,s:State,q:Bench,size:ui.Size,close:f32,cut:f
             note(mut v,q,1231,603.0,73.0,"PEAK    ${(b.max_temp+20.5).to_u64()} °C",14.0,white,true)
         }
     }
-    let line=if intro {"The table has 2,500 holes on 40 mm centers. The workpiece sits in the middle."}
+    let line=if testbed {
+        if intro {"Four posts anchor to the table grid. Each pair presses against a center support."}
+        else if !held {"The plate springs back by ${number(b.hold.free-b.hold.held)} mm. The shrinkage model is uncalibrated."}
+        else if arc {"White dashes show the free profile. Red shows the restrained plate at the same temperature."}
+        else if phase<0.215 {"Each pad opposes upward motion like a spring."}
+        else if phase<0.815 {"The heat source stops. The pads carry a load as the plate cools."}
+        else {"The temperature is fixed during release. Watch the red profile approach the white one."}
+    } else if intro {"The table has 2,500 holes on 40 mm centers. The workpiece sits in the middle."}
         else if phase<0.215 {"A single straight pass will heat the top face along the centerline."}
         else if arc {"Heat spreads through three layers. Red tracks the hot metal."}
         else if cut<0.65 {"The torch is off. Unequal shrinkage through the thickness bends the plate."}
         else {"The red section shows the remaining bow. The shrinkage law is uncalibrated."}
-    note(mut v,q,1222,53.0,668.0,if s.film {line} else {"Space  Pause     ← →  Time     ↑ ↓  Power     G  Scale     Drag  Orbit     R  Replay     Esc  Back"},if s.film {18.0} else {15.0},white,false)
+    note(mut v,q,1222,53.0,668.0,if s.film {line} else {"Space  Play / pause      Drag  Seek      C  Clamp      X  Position      V  Checks      G  Scale      ↑ ↓  Power      R  Replay"},if s.film {18.0} else {15.0},white,false)
 }
 pub fn thermal_view(s:State,p:Lens,mut v:ui.View<Msg>) {
     let q=backplate(p)
     let b=s.plate
+    if b.hold.checks {evidence(mut v,s,p); return}
     let t=b.phase.to_f32()
     let size=ui.Size {w:p.w,h:p.h}
-    let close=ease(t,0.096,0.216)
-    let cut=ease(t,0.65,0.869)
-    let az=std.num.clamp(0.49-0.29*close.to_f64()+1.31*cut.to_f64()+b.pan,0.018,1.566)
+    let retreat=if b.hold.mode==3 && (!s.film || s.loop_progress>=0.0) {1.0-ease(t,0.945,1.0)} else {1.0}
+    let close=ease(t,0.096,0.216)*retreat
+    let cut=ease(t,0.65,0.869)*retreat
+    let paired=b.hold.mode!=0
+    let az=std.num.clamp(0.49-0.29*close.to_f64()+(if paired {0.72} else {1.31})*cut.to_f64()+b.pan,0.018,1.566)
     let el=std.num.clamp(0.43+0.115*close.to_f64()-0.31*cut.to_f64()+b.tilt,0.10,1.38)
-    let scale=(0.303+1.106*close+0.40*cut)*b.scale.to_f32()
-    let cam=mount(q,az,el,scale,640.0,258.0+110.0*close+6.0*cut)
+    let scale=(0.303+1.027*close+if paired {-0.04*cut} else {0.40*cut})*b.scale.to_f32()
+    let cam=mount(q,az,el,scale,640.0,258.0+96.0*close+6.0*cut)
     fixture_view(cam,size,close,mut v)
     if close>0.0 {shade(mut v,p,close*0.83+cut*0.12)}
     let lift=0.0f64
@@ -254,6 +278,7 @@ pub fn thermal_view(s:State,p:Lens,mut v:ui.View<Msg>) {
         for j:u64 in 0..11 {lift=std.num.max(lift,-b.gain*flex(b,i.to_f64()*30.0-300.0,j.to_f64()*15.0))}
     }
     sheet(mut v,cam,b,lift,size)
+    if paired {clamp_set(mut v,cam,b,lift,size)}
     heat_source(mut v,cam,b,lift,size)
     if cut>0.0 {
         v.canvas("midspan",size) {mut c,_ =>
@@ -271,4 +296,23 @@ pub fn thermal_view(s:State,p:Lens,mut v:ui.View<Msg>) {
         }
     }
     heat_hud(mut v,s,q,size,close,cut)
+}
+
+priv fn draw_track(mut v:ui.View<Msg>,q:Bench,size:ui.Size,phase:f32,start:f32,duration:f32) {
+    let alpha=if start>0.0 {ease(phase,0.012,0.065)*(1.0-ease(phase,0.935,0.988))} else {1.0}
+    if alpha==0.0 {return}
+    v.canvas("weld_time",size) {mut c,_ =>
+        let white=gray(249,alpha)
+        let x=53.0+1174.0*phase
+        segment(mut c,q,53.0,648.0,1227.0,648.0,gray(97,alpha),1.2)
+        segment(mut c,q,53.0,648.0,x,648.0,ice(alpha),2.0)
+        for a in [0.215f32,0.635,0.915] {
+            let u=53.0+1174.0*(start+duration*a)
+            segment(mut c,q,u,644.0,u,652.0,white,1.4)
+        }
+        disc(mut c,pos2(q,x,648.0),4.5*q.k,white)
+    }
+}
+pub fn weld_timeline(mut v:ui.View<Msg>,p:Lens,t:f32,start:f32,duration:f32) {
+    draw_track(mut v,backplate(p),ui.Size {w:p.w,h:p.h},t,start,duration)
 }

@@ -77,7 +77,7 @@ pub fn guides(s:State,p:Lens,mut v:ui.View<Msg>) {
 
 pub fn names(s:State,p:Lens,mut v:ui.View<Msg>) {
     if (s.mode==0 || s.mode==4) && s.zoom<1.5 {
-        for i:u64 in 0..8 {
+        for i:u64 in 0..9 {
             let t=azimuth(i)
             let x=if i==7 {p.x} else {p.x+p.rx*1.21*std.f64.cos(t).to_f32()}
             let y=if i==7 {p.y+17.0} else {p.y+p.ry*1.20*std.f64.sin(t).to_f32()}
@@ -92,7 +92,7 @@ pub fn names(s:State,p:Lens,mut v:ui.View<Msg>) {
     let lx:Vec<f32>=[]
     let ly:Vec<f32>=[]
     let half:Vec<f32>=[]
-    let seen=Vec.filled<bool>(30,false)
+    let seen=Vec.filled<bool>(GROUPS,false)
     for j:u64 in 0..N {
         let i=(s.focus+j)%N
         let g=s.d[HEADER+i*POINT+15].to_u64()%100

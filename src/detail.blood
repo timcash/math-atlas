@@ -26,7 +26,7 @@ pub fn even(a:f64,b:f64) -> str {
 }
 pub fn detail(s:State,p:Lens,mut v:ui.View<Msg>) {
     if s.focus>=217 && s.focus<=222 {conformal(s,p,mut v); return}
-    if s.focus<242 {path_view(s,p,mut v); return}
+    if s.focus<242 || s.focus>=250 {path_view(s,p,mut v); return}
     let kind=s.focus-242
     let d:[f64;15]=[0.0;15]
     d[0]=1.0
@@ -106,14 +106,15 @@ pub fn path_view(s:State,p:Lens,mut v:ui.View<Msg>) {
     draw_path(s,p,src,dst,mut v)
 }
 
-pub fn neighbors(s:State,side:u64) -> Vec<u64> {
+pub fn neighbors(s:State,side:u64) -> Vec<u64> {adjacent(s,s.focus,side)}
+pub fn adjacent(s:State,id:u64,side:u64) -> Vec<u64> {
     let dst:Vec<u64>=[]
     for j in 0..M {
         let k=BASE+j*EDGE
         let a=s.d[k].to_u64()
         let b=s.d[k+5].to_u64()
-        if side==0 && b==s.focus {dst.push(a)}
-        if side==1 && a==s.focus {dst.push(b)}
+        if side==0 && b==id {dst.push(a)}
+        if side==1 && a==id {dst.push(b)}
     }
     move dst
 }

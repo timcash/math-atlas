@@ -15,7 +15,7 @@ test "named shots and numbered lessons share a single timeline" {
 }
 test "reject unsupported dimensions, timings, codecs and scene indexes" {
     assert plan(["0","a.mp4"]) is .None
-    assert plan(["251","a.mp4"]) is .None
+    assert plan(["999","a.mp4"]) is .None
     assert plan(["product","a.mp4","999999"]) is .None
     assert plan(["product","a.mp4","2160","0"]) is .None
     assert plan(["product","a.mp4","720","24","121"]) is .None
@@ -60,4 +60,16 @@ test "hype edit samples all four shots at exact frame boundaries" {
     }
     atlas.sample(mut f,j.shots[0],2399,2400,rate)
     assert f.phase<1.0 && f.phase>0.99 && f.state.focus==249
+}
+test "the weld loop starts restrained before ignition and resets cold after release" {
+    let rate=timeline.Timebase.from_fps(timeline.Fps(60u32))
+    let f=atlas.Film {state:atlas.State {d:atlas.dataset(),topics:atlas.course(),film:true}}
+    atlas.sample(mut f,atlas.WELD_LOOP,0,1800,rate)
+    assert f.state.plate.hold.active==atlas.PAD_K
+    atlas.sample(mut f,atlas.WELD_LOOP,504,1800,rate)
+    assert f.state.plate.ticks==0 && f.state.plate.hold.active==atlas.PAD_K
+    atlas.sample(mut f,atlas.WELD_LOOP,1799,1800,rate)
+    assert f.state.plate.hold.active==0.0 && f.state.plate.ticks==atlas.COOL_END
+    atlas.sample(mut f,atlas.WELD_LOOP,0,1800,rate)
+    assert f.state.plate.hot==0.0 && f.state.plate.hold.active==atlas.PAD_K
 }

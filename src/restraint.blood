@@ -1,0 +1,193 @@
+namespace atlas
+// Four symmetric, unilateral hold-downs, mounted to the 40 mm fixture grid.
+// At each station a pad near each edge opposes lift relative to a centerline
+// support. Reactions balance at that station without a net force or moment.
+pub const CLAMP_SHOT:u64=1039
+pub const PAD_K:f64=10000.0 // illustrative effective N/mm per pad
+pub const PAD_Y:f64=125.0
+pub const POST_Y:f64=180.0
+pub const RIGIDITY:f64=200000.0*512.0/(12.0*(1.0-0.30*0.30))
+pub struct Hold {
+    // 0 free, 1 restrained, 2 released, 3 automatic cooling and release.
+    mode:u64=0
+    station:f64=180.0
+    active:f64=0.0
+    force:[f64;2]=[0.0;2]
+    gap:[f64;2]=[0.0;2]
+    held_force:[f64;2]=[0.0;2]
+    held_residual:f64=0.0
+    baseline:[f64;13]=[0.0;13]
+    free:f64=0.0
+    held:f64=0.0
+    residual:f64=0.0
+    energy:f64=0.0
+    checks:bool=false
+}
+pub fn pad_row(i:u64,x:f64) -> f64 {
+    let (a,b)=exponents(i)
+    if b==0 {return 0.0}
+    monomial(x/300.0,a)*monomial(PAD_Y/150.0,b)
+}
+pub fn spring_k(b:Coupon) -> f64 {
+    if b.hold.mode==1 {return PAD_K}
+    if b.hold.mode==3 {return PAD_K*(1.0-ease(b.phase.to_f32(),0.868,0.915).to_f64())}
+    0.0
+}
+// Solve (1/k + B K^-1 B^T) F = B q_free. K is the stiffness of
+// the half plate in N/mm. Test the two single-contact cases if a pad lifts.
+pub fn restrain_plate(mut b:Coupon) {
+    let stiffness=spring_k(b)
+    let s=b.hold.station
+    let norm=90000.0*90000.0/(25.0*RIGIDITY)
+    let u:[f64;26]=[0.0;26]
+    let h:[f64;4]=[0.0;4]
+    let g:[f64;2]=[0.0;2]
+    for i in 0..MODES {b.hold.baseline[i]=b.coeff[i]}
+    b.hold.free=flex(b,0.0,150.0)
+    for j:u64 in 0..2 {
+        let x=if j==0 {-s} else {s}
+        g[j]=flex(b,x,PAD_Y)-flex(b,x,0.0)
+        for i in 0..MODES {
+            let r=0.0f64
+            for k in 0..MODES {r+=b.compliance[i*MODES+k]*pad_row(k,x)}
+            u[j*MODES+i]=norm*r
+            h[j]+=pad_row(i,-s)*norm*r
+            h[2+j]+=pad_row(i,s)*norm*r
+        }
+    }
+    // Compute a fully held counterfactual even during release.
+    b.hold.residual=0.0
+    b.hold.energy=0.0
+    for pass:u64 in 0..2 {
+        let k=if pass==0 {PAD_K} else {stiffness}
+        let f:[f64;2]=[0.0;2]
+        if k>0.0 {
+            let a=h[0]+1.0/k
+            let d=h[3]+1.0/k
+            let det=a*d-h[1]*h[2]
+            f[0]=(g[0]*d-h[1]*g[1])/det
+            f[1]=(g[1]*a-h[2]*g[0])/det
+            if f[0]<0.0 || f[1]<0.0 {
+                f[0]=std.num.max(0.0,g[0]/a)
+                f[1]=0.0
+                if g[1]>h[2]*f[0] {
+                    f[0]=0.0
+                    f[1]=std.num.max(0.0,g[1]/d)
+                }
+            }
+        }
+        for i in 0..MODES {b.coeff[i]=b.hold.baseline[i]-f[0]*u[i]-f[1]*u[MODES+i]}
+        if pass==0 {
+            b.hold.held=flex(b,0.0,150.0)
+            b.hold.held_residual=0.0
+            for j:u64 in 0..2 {
+                let x=if j==0 {-s} else {s}
+                let delta=flex(b,x,PAD_Y)-flex(b,x,0.0)
+                b.hold.held_force[j]=f[j]
+                b.hold.held_residual=std.num.max(b.hold.held_residual,(f[j]-k*std.num.max(0.0,delta)).abs())
+            }
+            continue
+        }
+        b.hold.active=k
+        for j:u64 in 0..2 {
+            let x=if j==0 {-s} else {s}
+            let delta=flex(b,x,PAD_Y)-flex(b,x,0.0)
+            b.hold.force[j]=f[j]
+            b.hold.gap[j]=delta
+            b.hold.residual=std.num.max(b.hold.residual,(f[j]-k*std.num.max(0.0,delta)).abs())
+            // Excess plate energy above the free minimizer, both halves, N mm.
+            b.hold.energy+=f[j]*(g[j]-delta)
+        }
+    }
+}
+pub fn clamp_report() -> u8 needs {std.sys.Stdio} {
+    std.sys.Stdio.eprintln("power_W,time_s,station_mm,free_mm,held_mm,released_mm,springback_mm,left_pad_N,right_pad_N,plate_mJ,pad_residual_N,energy_error_J")
+    for power in [1800.0f64,2700.0,3600.0] {
+        let b=plate_new(power)
+        for t in [0u64,10,30,60,75,120,600,1200] {
+            heat_to(mut b,t*8)
+            for x in [100.0f64,140.0,180.0,220.0,260.0] {
+                b.hold.station=x
+                b.hold.mode=1
+                bending(mut b)
+                let held=b.edge
+                let f=b.hold.force[0]
+                let g=b.hold.force[1]
+                let energy=b.hold.energy
+                let residual=b.hold.residual
+                b.hold.mode=2
+                bending(mut b)
+                let error=(stored_heat(b)+b.loss-power*std.num.min(t,60).to_f64()).abs()
+                std.sys.Stdio.eprintln("$power,$t,$x,${b.hold.free},$held,${b.edge},${b.edge-held},$f,$g,$energy,$residual,$error")
+                if residual>1e-6 || error>1e-5 || energy< -1e-9 || b.edge!=b.hold.free {return 1}
+            }
+        }
+    }
+    0u8
+}
+
+// Keep the center support on the same x station when the holes change.
+pub fn station_step(mut b:Coupon) {
+    b.hold.station=if b.hold.station>=260.0 {100.0} else {b.hold.station+PITCH_MM}
+    bending(mut b)
+}
+pub fn toggle_restraint(mut b:Coupon) {
+    b.hold.mode=if spring_k(b)>0.0 {2} else {1}
+    bending(mut b)
+}
+pub fn natural_section(b:Coupon,y:f64) -> f64 {
+    let x=y/150.0
+    b.hold.baseline[3]*x*x+b.hold.baseline[8]*x*x*x*x
+}
+
+test "one step of homogeneous diffusion preserves the cosine eigenmode" {
+    let b=plate_new(0.0)
+    let theta=TAU*0.5/NX.to_f64()
+    for i in 0..3*CELLS {
+        b.heat[i]=50.0+40.0*std.f64.cos(theta*((i%NX).to_f64()+0.5))
+    }
+    let _=diffuse(b.heat,mut b.next,mut b.peak)
+    let lambda=1.0-2.0*(0.042/HEAT_CAP)*DT*(1.0-std.f64.cos(theta))/25.0
+    for i in 0..NX {
+        let expected=50.0+40.0*lambda*std.f64.cos(theta*(i.to_f64()+0.5))
+        assert (b.next[CELLS+i]-expected).abs()<1e-11
+    }
+}
+test "spring pads cannot pull across a negative gap and loading is mirror symmetric" {
+    let b=plate_new(0.0)
+    b.hold.mode=1
+    for i in 0..CELLS {b.heat[i]=20.0}
+    bending(mut b)
+    assert b.edge==b.hold.free && b.hold.force[0]==0.0 && b.hold.force[1]==0.0
+    for i in 0..CELLS {b.heat[i]=0.0;b.heat[i+2*CELLS]=20.0}
+    bending(mut b)
+    assert b.hold.force[0]>0.0 && (b.hold.force[0]-b.hold.force[1]).abs()<1e-7
+    assert b.hold.residual<1e-7 && b.hold.energy>0.0 && b.edge<b.hold.free
+    assert (natural_section(b,150.0)-b.hold.free).abs()<1e-10
+}
+test "four pad release preserves heat and returns the free shape at every grid station" {
+    let b=plate_new(3600.0)
+    heat_to(mut b,600)
+    let free=b.edge
+    let heat=stored_heat(b)
+    for _ in 0..5 {
+        station_step(mut b)
+        assert (b.hold.station-20.0).to_u64()%40==0
+        b.hold.mode=1
+        bending(mut b)
+        assert b.hold.energy>0.0 && b.hold.residual<1e-6 && b.edge<free
+        toggle_restraint(mut b)
+        assert b.edge==free && b.hold.energy==0.0 && stored_heat(b)==heat
+    }
+}
+test "automatic release is a fixed temperature comparison, also when seeking backwards" {
+    let b=plate_new(2700.0)
+    b.hold.mode=3
+    sample_heat(mut b,0.85)
+    let edge=b.edge
+    assert b.ticks==COOL_END && b.hold.active==PAD_K
+    sample_heat(mut b,0.95)
+    assert b.ticks==COOL_END && b.edge>edge && b.edge==b.hold.free
+    sample_heat(mut b,0.85)
+    assert (b.edge-edge).abs()<1e-9
+}

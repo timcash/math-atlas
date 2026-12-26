@@ -12,6 +12,7 @@ pub const HEAT_CAP:f64=0.0043175 // volumetric J/(mm³ K)
 pub const PASS_STEPS:u64=480
 pub const COOL_END:u64=9600
 pub struct Coupon {
+    hold:Hold=Hold {}
     heat:Vec<f64>=[]
     next:Vec<f64>=[]
     peak:Vec<f64>=[]
@@ -176,6 +177,7 @@ pub fn bending(mut p:Coupon) {
         for j in 0..MODES {w+=p.compliance[i*MODES+j]*load[j]}
         p.coeff[i]=w
     }
+    restrain_plate(mut p)
     p.edge=flex(p,0.0,150.0)
     p.span=0.0
     for i:u64 in 0..61 {
@@ -221,7 +223,9 @@ pub fn plate_power(mut b:Coupon,delta:f64) {
     let pan=b.pan
     let tilt=b.tilt
     let scale=b.scale
+    let hold=move b.hold
     b=plate_new(power)
+    b.hold=move hold
     b.gain=gain
     b.pan=pan
     b.tilt=tilt

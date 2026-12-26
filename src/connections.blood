@@ -1,0 +1,181 @@
+namespace atlas
+
+// Terminal vertices use N..N+7 only in the learning graph. Projection
+// anchors in the map buffer are never dereferenced as lessons.
+pub fn applications(scene:u64) -> Vec<u64> {
+    let ids:Vec<u64>=[]
+    for id in requirements(scene) {ids.push(id)}
+    let extra:Vec<u64>=match scene {
+        0=>[62,63,64,67,73,215,242,243,247,252,253,293]
+        1=>[52,63,64,67,244,249,253,293,294]
+        2=>[62,64,69,73,215,242,244,253,285,293]
+        3=>[52,62,63,67,69,242,244,253,293,294]
+        4=>[63,64,69,73,215,246,253,266,285,293,294]
+        5=>[62,63,64,67,73,76,93,178,242,250,251,252,253,254,291,293,295,296,297,298]
+        6=>[32,62,63,64,65,67,69,73,215,244,245,253,268,291,297,298]
+        _=>[29,31,32,39,52,55,62,63,64,65,66,68,69,71,73,74,93,105,175,215,242,243,244,245,246,247,249]
+    }
+    for id in extra {ids.push(id)}
+    if scene==7 {for id:u64 in 250..293 {if !ids.contains(id) {ids.push(id)}}}
+    move ids
+}
+pub fn related(s:State,id:u64,side:u64) -> Vec<u64> {
+    if id>=N {
+        if side==0 {return applications(id-N)}
+        return []
+    }
+    let ids=adjacent(s,id,side)
+    if side==1 {
+        for scene:u64 in 0..8 {if uses_topic(scene,id) {ids.push(N+scene)}}
+    }
+    move ids
+}
+pub struct IndexView {
+    active:bool=false
+    id:u64=0
+    page:u64=0
+    trail:Vec<u64>=[]
+    resume:bool=false
+    play:bool=false
+}
+pub fn toggle_index(mut s:State) {
+    if s.links.active {
+        s.links.active=false
+        s.running=s.links.resume
+        s.playing=s.links.play
+    } else {
+        let id=if s.piano {N+4} else if s.in_lab {N+s.lab.scene} else {s.focus}
+        s.links=IndexView {active:true,id,resume:s.running,play:s.playing}
+        s.running=false
+        s.playing=false
+    }
+    s.drag=0
+}
+pub fn visit(mut l:IndexView,id:u64) {
+    l.trail.push(l.id)
+    l.trail.push(l.page)
+    l.id=id
+    l.page=0
+}
+pub fn previous_link(mut s:State) {
+    let n=s.links.trail.len()
+    if n<2 {toggle_index(mut s);return}
+    s.links.page=s.links.trail[n-1]
+    s.links.id=s.links.trail[n-2]
+    s.links.trail=s.links.trail.slice(0,n-2)
+}
+pub fn open_link(mut s:State) {
+    let id=s.links.id
+    toggle_index(mut s)
+    if id<N {open_lesson(mut s,id)}
+    else if !(s.piano && id==N+4) && !(s.in_lab && id==N+s.lab.scene) {start_route(mut s,id-N)}
+}
+priv fn page_count(s:State) -> u64 {
+    let n=related(s,s.links.id,0).len()
+    if s.links.id>=N {return (n+23)/24}
+    std.num.max(1u64,(std.num.max(n,related(s,s.links.id,1).len())+7)/8)
+}
+pub fn page_link(mut s:State,forward:bool) {
+    let n=page_count(s)
+    s.links.page=(s.links.page+if forward {1} else {n-1})%n
+}
+priv fn lookup(s:State,col:u64) -> Vec<u64> {
+    let sim=s.links.id>=N
+    let ids=related(s,s.links.id,if sim || col==0 {0} else {1})
+    let offset=if sim {s.links.page*24+col*8} else {s.links.page*8}
+    if offset>=ids.len() {return []}
+    ids.slice(offset,std.num.min(ids.len(),offset+8))
+}
+pub fn index_click(mut s:State,x:f32,y:f32) {
+    if y<94.0 && x>1040.0 {toggle_index(mut s);return}
+    if y>=630.0 {
+        if x<275.0 {previous_link(mut s)}
+        else if x>1010.0 {page_link(mut s,x>1110.0)}
+        else {open_link(mut s)}
+        return
+    }
+    if x<40.0 || x>=1240.0 || y<202.0 || y>=618.0 {return}
+    let col=((x-40.0)/400.0).to_u64()
+    if col==1 && s.links.id<N {open_link(mut s);return}
+    let ids=lookup(s,col)
+    let j=((y-202.0)/52.0).to_u64()
+    if j<ids.len() {visit(mut s.links,ids[j])}
+}
+priv fn link_name(s:State,id:u64) -> str {
+    if id<N {s.topics[id][0].clone()} else {route_title(id-N)}
+}
+// Distinguish the working solver, its verification and its mathematical
+// background. The benchmark and the live predictor take different paths.
+priv fn role(s:State,scene:u64,id:u64) -> str {
+    if scene==5 && id==295 {return "GA benchmark"}
+    if scene==7 {
+        if id>=250 && id<=262 {return "PGA camera and torch"}
+        if id==263 {return "Mounting geometry"}
+        if id==274 || id==275 {return "Numerical checks"}
+        if id>=264 && id<=273 {return "Heat transport"}
+        if id>=276 && id<=284 {return "Plate deformation"}
+        if id>=285 && id<=287 {return "Clamp mechanics"}
+        if id==288 || id==289 {return "Release measurement"}
+        if id>=290 && id<=292 {return "Validation methods"}
+        return "Mathematical foundations"
+    }
+    s.topics[id][1].clone()
+}
+pub fn index_view(s:State,p:Lens,mut v:ui.View<Msg>) {
+    let q=backplate(p)
+    let id=s.links.id
+    let sim=id>=N
+    let white=gray(247,1.0)
+    let dim=gray(183,1.0)
+    let red=ice(1.0)
+    let pages=page_count(s)
+    note(mut v,q,1800,53.0,29.0,if sim {"MATH ATLAS    /    SIMULATION"} else {"MATH ATLAS    /    LEARNING GRAPH"},13.0,dim,true)
+    title_at(mut v,q,1801,51.0,53.0,link_name(s,id),38.0,white)
+    note(mut v,q,1802,1100.0,40.0,"CLOSE   [I]",15.0,white,true)
+    if sim {
+        note(mut v,q,1803,53.0,113.0,"${applications(id-N).len()} connections    /    Select a concept to follow the mathematics behind this simulation.",18.0,dim,false)
+    } else {
+        note(mut v,q,1803,53.0,113.0,s.topics[id][3],18.0,dim,false)
+    }
+    v.canvas("relations",ui.Size {w:p.w,h:p.h}) {mut c,_ =>
+        segment(mut c,q,53.0,632.0,1227.0,632.0,gray(98,1.0),1.0)
+        if !sim {
+            for side:u64 in [0u64,2] {
+                let n=lookup(s,side).len()
+                let x=if side==0 {361.0} else {888.0}
+                let end=if side==0 {481.0} else {799.0}
+                for j in 0..n {
+                    let y=227.0+52.0*j.to_f32()
+                    c.quad_bezier(pos2(q,x,y),pos2(q,(x+end)*0.5,y),pos2(q,end,410.0),stroke(gray(130,0.74),1.2*q.k))
+                }
+            }
+        }
+    }
+    for col:u64 in 0..3 {
+        if !sim && col==1 {
+            let eq=s.topics[id][2]
+            let width=v.measure_text(eq,ui.Font.sized(28.0,ui.FACE_USER))
+            let em=28.0*std.num.min(1.0,290.0/std.num.max(1.0,width))
+            formula(mut v,q,1804,640.0-width*em/56.0,390.0,eq,em,red)
+            note(mut v,q,1805,554.0,456.0,"OPEN LESSON   ↗",15.0,white,true)
+            continue
+        }
+        let x=53.0+400.0*col.to_f32()+if !sim && col==2 {47.0} else {0.0}
+        let ids=lookup(s,col)
+        let header=if sim {if ids.is_empty() {""} else {"CONCEPTS    ${1+s.links.page*24+col*8} – ${s.links.page*24+col*8+ids.len()}"}} else if col==0 {"BUILDS ON    ${related(s,id,0).len()}"} else {"HELPS LEARN    ${related(s,id,1).len()}"}
+        note(mut v,q,1810+col,x,169.0,header,14.0,red,true)
+        for j in 0..ids.len() {
+            let target=ids[j]
+            let y=211.0+52.0*j.to_f32()
+            let key=1830+col*20+j*2
+            let name=link_name(s,target)
+            let width=v.measure_text(name,ui.Font.sized(19.0,ui.FACE_MEDIUM))
+            let em=19.0*std.num.min(1.0,295.0/std.num.max(1.0,width))
+            note(mut v,q,key,x,y,name,em,white,false)
+            note(mut v,q,key+1,x,y+24.0,if target>=N {"SIMULATION   ↗"} else if sim {role(s,id-N,target)} else {s.topics[target][1].clone()},12.0,if target>=N {red} else {dim},true)
+        }
+    }
+    note(mut v,q,1891,53.0,667.0,"←  BACK   [ESC]",15.0,white,true)
+    note(mut v,q,1892,504.0,667.0,if sim {"OPEN SIMULATION   [ENTER]"} else {"OPEN LESSON   [ENTER]"},15.0,white,true)
+    if pages>1 {note(mut v,q,1893,1035.0,667.0,"←    ${s.links.page+1} / $pages    →",16.0,white,true)}
+}

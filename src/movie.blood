@@ -31,12 +31,28 @@ pub fn sample(mut film:Film,requested:u64,index:u64,length:u64,rate:timeline.Tim
         else {shot=FORGE;frame=index-c;frames=length-c}
     }
     let u=rate.frame_to_ns(frame).to_f64()/rate.frame_to_ns(frames).to_f64()
+    film.state.loop_progress= -1.0
     film.handoff=requested==HYPE
     film.shot=shot
     film.phase=u
-    if shot==DISTORT {
-        if frame==0 {film.state.plate=Coupon {}}
-        sample_heat(mut film.state.plate,u)
+    if shot==LINK_SHOT {
+        film.state.links=IndexView {active:true,id:if u<0.33 {N+7} else if u<0.66 {289} else {259}}
+    } else if shot==WELD_LOOP {
+        if frame==0 {
+            layout(mut film.state,0)
+            film.state.focus=259
+            film.state.plate=plate_new(3600.0)
+            film.state.plate.hold.mode=3
+        }
+        film.state.loop_progress=u.to_f32()
+        sample_heat(mut film.state.plate,(u-0.15)/0.75)
+    } else if shot==DISTORT || shot==CLAMP_SHOT {
+        if frame==0 {
+            film.state.plate=plate_new(3600.0)
+            if shot==CLAMP_SHOT {film.state.plate.hold.mode=3}
+        }
+        sample_heat(mut film.state.plate,if shot==CLAMP_SHOT {std.num.min(1.0,u/0.82)} else {u})
+        if shot==CLAMP_SHOT && u>=0.82 {film.state.plate.hold.checks=true}
     } else if shot==ORBIT || shot==FORGE {
         if frame==0 {
             layout(mut film.state,1)
@@ -101,7 +117,15 @@ impl ui.App<Msg> for Film {
         let p=lens(f.state,v.width(),v.height())
         let bg=v.style(ui.Style {bg:.Some(gray(12,1.0)),clip_children:true})
         v.stack("film",ui.Box {h:.Fill,style:bg}) {mut v =>
-            if f.shot==DISTORT {thermal_view(f.state,p,mut v)}
+            if f.shot==LINK_SHOT {index_view(f.state,p,mut v)}
+            else if f.shot==WELD_LOOP {
+                let t=f.phase.to_f32()
+                if t<0.15 {weld_flight(f.state,p,t/0.15,mut v)}
+                else if t>=0.90 {weld_flight(f.state,p,(1.0-t)/0.10,mut v)}
+                else {thermal_view(f.state,p,mut v)}
+                weld_timeline(mut v,p,t,0.15,0.75)
+            }
+            else if f.shot==DISTORT || f.shot==CLAMP_SHOT {thermal_view(f.state,p,mut v)}
             else if f.shot==ORBIT {
                 let t=f.phase.to_f32()
                 circle_view(f.state,p,std.num.min(1.0,t*3.2),std.num.max(0.0,t-0.262)*(12.56637/0.738),ease(t,0.573,0.661),if f.shot==ORBIT && f.handoff {ease(t,0.925,1.0)} else {0.0},mut v)
@@ -125,7 +149,7 @@ impl ui.App<Msg> for Film {
                     3 => "Pyramid"
                     _ => "Force clusters"
                 }
-                label(mut v,405,36.0*scale,34.0*scale,"MATH ATLAS    /    250 CONCEPTS",11.0*scale,gray(175,1.0),true)
+                label(mut v,405,36.0*scale,34.0*scale,"MATH ATLAS    /    $N CONCEPTS",11.0*scale,gray(175,1.0),true)
                 label(mut v,406,36.0*scale,55.0*scale,title,34.0*scale,gray(249,1.0),false)
                 label(mut v,407,36.0*scale,p.h-52.0*scale,"ab = a · b + a ∧ b",20.0*scale,ice(1.0),false)
             } else {
@@ -155,6 +179,9 @@ pub fn plan(args:Vec<str>) -> Option<Job> {
     let job=Job {shots:[]}
     for token in args[0].split(",") {
         let shot=match token.trim() {
+            "loop" => atlas.WELD_LOOP
+            "links" => atlas.LINK_SHOT
+            "clamp" => atlas.CLAMP_SHOT
             "heat" => atlas.DISTORT
             "hype" => atlas.HYPE
             "circle" => atlas.ORBIT
@@ -184,7 +211,7 @@ pub fn plan(args:Vec<str>) -> Option<Job> {
         }
         job.shots.push(shot)
     }
-    if job.shots.len()==0 || job.shots.len()>250 {return .None}
+    if job.shots.len()==0 || job.shots.len()>atlas.N {return .None}
     if args.len()>2 {job.height=std.text.parse_u64(args[2]) ?? 0}
     if args.len()>3 {job.fps=std.text.parse_u64(args[3]) ?? 0}
     if args.len()>4 {job.seconds=std.text.parse_u64(args[4]) ?? 0}
@@ -309,7 +336,7 @@ priv fn run(job:Job,path:str) -> bool needs {ui.WindowHost,Mac,atlas.infer.ML,at
 priv fn cli(args:Vec<str>) -> u8 needs {ui.WindowHost,Mac,atlas.infer.ML,atlas.ga.Engine,std.sys.Env,std.sys.Stdio,std.sys.Clock,std.sys.Process,std.sys.Fs} fails {std.sys.IoError} {
     let .Some(job)=plan(args) else {
         std.sys.Stdio.eprintln("atlas-film SHOTS OUTPUT.mp4 [720|1080|1440|2160] [24|30|60] [SECONDS_PER_SHOT] [h264|hevc]")
-        std.sys.Stdio.eprintln("Shots are comma-separated. Use heat, hype, circle, training, rollout, weld, neural, reel, rotor, impact, pendulums, cradle, piano, product, conformal, stretch, rings, sphere, 4d, pyramid, force or 1–250.")
+        std.sys.Stdio.eprintln("Shots are comma-separated. Use loop, links, clamp, heat, hype, circle, training, rollout, weld, neural, reel, rotor, impact, pendulums, cradle, piano, product, conformal, stretch, rings, sphere, 4d, pyramid, force or 1–250.")
         std.sys.Stdio.eprintln("Example    atlas-film rings,sphere,product lesson.mp4 1080 60 7")
         if args.len()==0 || args[0]=="--help" {return 0}
         return 2
@@ -351,7 +378,7 @@ priv fn ask(prompt:str,fallback:str) -> str needs {std.sys.Stdio} fails {std.sys
 priv fn wizard() -> u8 needs {ui.WindowHost,Mac,atlas.infer.ML,atlas.ga.Engine,std.sys.Env,std.sys.Stdio,std.sys.Clock,std.sys.Process,std.sys.Fs} fails {std.sys.IoError} {
     let home=std.sys.Env.var("HOME") ?? "."
     let dest="$home/Movies/Math-Atlas-${std.sys.Clock.wall().ns/1000000000}.mp4"
-    std.sys.Stdio.write_out("\nMATH ATLAS    /    FILM\n\nChoose one scene or list several in order, separated by commas.\n   heat   hype   circle   training   rollout   weld   neural   reel   rotor   impact   pendulums   cradle\n   piano   rings   sphere   4d   pyramid   force   product   conformal   stretch\n   You can also use lesson numbers from 1 to 250.\n\n")?
+    std.sys.Stdio.write_out("\nMATH ATLAS    /    FILM\n\nChoose one scene or list several in order, separated by commas.\n   loop   links   clamp   heat   hype   circle   training   rollout   weld   neural   reel   rotor   impact   pendulums   cradle\n   piano   rings   sphere   4d   pyramid   force   product   conformal   stretch\n   You can also use lesson numbers from 1 to 250.\n\n")?
     let scenes=ask("Scenes","product")?
     let height=ask("Height in pixels   720 / 1080 / 1440 / 2160","1080")?
     let fps=ask("Frames per second   24 / 30 / 60","60")?

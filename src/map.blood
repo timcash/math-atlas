@@ -1,8 +1,9 @@
 namespace atlas
 
-pub const N: u64 = 250
-pub const M: u64 = 623
-pub const K: u64 = N + 38
+pub const N: u64 = 299
+pub const M: u64 = 774
+pub const GROUPS:u64=35
+pub const K: u64 = N + GROUPS + 9
 pub const BASE: u64 = HEADER + K * POINT
 pub const TAU: f64 = 6.283185307179586
 
@@ -20,30 +21,29 @@ pub fn point(mut d: [f64], i: u64, t: f64, r: f64, lon: f64, lat: f64, phase: f6
     d[a+9] = fy + 0.065*std.f64.sin(i.to_f64()*2.4)
 }
 
-pub fn azimuth(f: u64) -> f64 { TAU*((f.to_f64()-1.0)/7.0-0.25) }
+pub fn azimuth(f: u64) -> f64 { TAU*(((if f==8 {7.0} else {f.to_f64()})-1.0)/8.0-0.25) }
 
 pub fn place(mut d: [f64], i: u64, f: u64, g: u64, slot: u64, j: u64, count: u64) {
     let theta = azimuth(f)
     let center = f == 7
-    let lone = f == 3
     let q = slot.to_f64()
-    let a = theta + if lone { 0.0 } else if slot < 3 { (q-1.0)*0.267 } else { (q-3.5)*0.37 }
-    let r = if center { 0.0 } else if lone { 0.83 } else if slot < 3 { 0.92 } else { 0.615 }
+    let a = theta + if center { 0.0 } else if slot < 3 { (q-1.0)*0.252 } else { (q-3.5)*0.37 }
+    let r = if center { 0.0 } else if slot < 3 { 0.92 } else { 0.615 }
     let z = g.to_f64()
     let lon = if center { 0.0 } else { z*2.39996 }
-    let lat = if center { 0.0 } else { (z/29.0-0.5)*2.61 }
+    let lat = if center { 0.0 } else { (z/(GROUPS-1).to_f64()-0.5)*2.61 }
     let phase = 0.88*std.f64.sin(z*1.83)
     let ht = if center { 0.12 } else { 0.33 + 0.14*q }
     let fx = r*std.f64.cos(a)
     let fy = r*std.f64.sin(a)
     point(mut d,N+g,a,r,lon,lat,phase,ht,fx,fy)
-    point(mut d,N+30+f,theta,if center { 0.0 } else { 0.32 },theta,0.0,0.0,0.36,fx*0.32,fy*0.32)
+    point(mut d,N+GROUPS+f,theta,if center { 0.0 } else { 0.32 },theta,0.0,0.0,0.36,fx*0.32,fy*0.32)
     let m = j.to_f64()
     let spread = std.f64.sqrt((m+0.25)/count.to_f64())
     let dx = spread*std.f64.cos(m*2.39996+q)
     let dy = spread*std.f64.sin(m*2.39996+q)
-    let angle = if center { (if j > 4 { m-1.0 } else { m })*TAU/11.0 } else { a+dx*(if lone { 0.25 } else if slot < 3 { 0.117 } else { 0.165 }) }
-    let rad = if center { if j == 4 { 0.0 } else { 0.18 } } else { r+dy*(if lone { 0.16 } else { 0.098 }) }
+    let angle = if center { (if j > 4 { m-1.0 } else { m })*TAU/11.0 } else { a+dx*(if slot < 3 { 0.117 } else { 0.165 }) }
+    let rad = if center { if j == 4 { 0.0 } else { 0.18 } } else { r+dy*0.098 }
     point(mut d,i,angle,rad,lon+dx*0.26/std.f64.cos(lat),lat+dy*0.235,phase+dx*0.34,ht+dy*0.10,fx,fy)
     let k = HEADER+POINT*i
     d[k+15] = (100*f+g).to_f64()
@@ -55,8 +55,8 @@ pub fn link(mut d: [f64], j: u64, a: u64, b: u64) {
     let q = d[HEADER+POINT*b+15].to_u64()
     d[k] = a.to_f64()
     d[k+1] = (N+h%100).to_f64()
-    d[k+2] = (N+30+h/100).to_f64()
-    d[k+3] = (N+30+q/100).to_f64()
+    d[k+2] = (N+GROUPS+h/100).to_f64()
+    d[k+3] = (N+GROUPS+q/100).to_f64()
     d[k+4] = (N+q%100).to_f64()
     d[k+5] = b.to_f64()
 }
@@ -68,6 +68,7 @@ pub fn dataset() -> Vec<f64> {
     d[6] = M.to_f64()
     d[7] = 0.90
     seed(mut d)
+    applied_seed(mut d)
     step(mut d,0)
     move d
 }
