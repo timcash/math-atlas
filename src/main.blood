@@ -1,7 +1,7 @@
 namespace atlas
 
 pub enum Msg {
-    Circle, Panels(u64), Weld, Compare, Sync, LabOpen, LabSelect(u64), Restart, Tune(f64), Piano, Strike, PauseAction, System, Poll, Send, Clear, Edit(str)
+    Heat, Gain, Circle, Panels(u64), Weld, Compare, Sync, LabOpen, LabSelect(u64), Restart, Tune(f64), Piano, Strike, PauseAction, System, Poll, Send, Clear, Edit(str)
     Touch(u64,f32,f32,f32,f32,f32)
     Layout(u64)
     Beat(u64)
@@ -10,6 +10,7 @@ pub enum Msg {
 }
 
 pub struct State {
+    plate:Coupon=Coupon {}
     compare:Comparison=Comparison {}
     previews:Vec<f32>=[]
     flight:u64=0
@@ -127,6 +128,7 @@ pub fn draw(s: State, mut v:ui.View<Msg>) {
         v.key(.Char {ch:'p'},ui.Mods {},.Piano)
         v.key(.Right,ui.Mods {},.Advance(1))
         v.key(.Left,ui.Mods {},.Advance(249))
+        v.key(.Char {ch:'d'},ui.Mods {},.Heat)
         v.key(.Char {ch:'w'},ui.Mods {},.Weld)
         v.key(.Char {ch:'n'},ui.Mods {},.Compare)
         v.key(.Char {ch:'l'},ui.Mods {},.LabOpen)
@@ -138,6 +140,14 @@ pub fn draw(s: State, mut v:ui.View<Msg>) {
         if s.in_lab {
             v.key(.Space,ui.Mods {},.PauseAction)
             v.key(.Char {ch:'r'},ui.Mods {},.Restart)
+            if s.lab.scene==7 {
+                v.key(.Up,ui.Mods {},.Tune(1.0))
+                v.key(.Down,ui.Mods {},.Tune(-1.0))
+                v.key(.Char {ch:'g'},ui.Mods {},.Gain)
+                thermal_view(s,p,mut v)
+                credits(s,p,mut v)
+                return
+            }
             if s.lab.scene==6 {
                 weld_view(s,p,mut v)
                 credits(s,p,mut v)
@@ -216,16 +226,22 @@ pub fn on(mut s:State,move msg:Msg,move cmds:ui.Cmds<Msg>,inbox:std.sync.Channel
     match msg {
         .Circle => compare_circle(mut s)
         .Panels(n) => s.compare.count=n
+        .Heat => start_route(mut s,7)
+        .Gain => s.plate.gain=if s.plate.gain>1.0 {1.0} else {50.0}
         .Weld => start_route(mut s,6)
         .Compare => start_route(mut s,5)
         .Sync => s.duel.anchored= !s.duel.anchored
         .LabOpen => {let i=lab_for(s.focus);start_route(mut s,i)}
         .LabSelect(i) => lab_open(mut s,i)
-        .Tune(t) => {
+        .Tune(t) => if s.lab.scene==7 {plate_power(mut s.plate,t*450.0)} else {
             let u=s.lab.setting+t*if s.lab.scene==3 {0.5} else {0.05}
             tune(mut s.lab,u)
         }
-        .Restart => if s.lab.scene==6 {s.seam=Seam {};s.running=true} else if s.lab.scene==5 {begin_duel(mut s)} else {lab_seek(mut s.lab,0); s.running=true}
+        .Restart => if s.lab.scene==7 {
+            let power=s.plate.power
+            s.plate=plate_new(power)
+            s.running=true
+        } else if s.lab.scene==6 {s.seam=Seam {};s.running=true} else if s.lab.scene==5 {begin_duel(mut s)} else {lab_seek(mut s.lab,0); s.running=true}
         .Piano => start_route(mut s,4)
         .Strike => strike(mut s)
         .PauseAction => if s.compare.active {s.running= !s.running} else {
@@ -276,6 +292,10 @@ pub fn on(mut s:State,move msg:Msg,move cmds:ui.Cmds<Msg>,inbox:std.sync.Channel
         .Layout(m) => layout(mut s,m)
         .Advance(i) => if s.compare.active {
             s.compare.angle=std.num.max(0.0,s.compare.angle+if i==1 {0.08726646} else {-0.08726646})
+        } else if s.in_lab && s.lab.scene==7 {
+            let t=std.num.clamp(s.plate.phase+if i==1 {0.05} else {-0.05},0.0,1.0)
+            sample_heat(mut s.plate,t)
+            s.running=false
         } else if s.in_lab && s.lab.scene==6 {
             let phase=std.num.clamp(s.seam.phase+if i==1 {0.05} else {-0.05},0.0,0.9999)
             seam_sample(mut s.seam,phase)
@@ -315,6 +335,9 @@ pub fn on(mut s:State,move msg:Msg,move cmds:ui.Cmds<Msg>,inbox:std.sync.Channel
             else if s.running && s.flight>0 {
                 s.flight+=1
                 if s.flight>=93 {s.flight=0}
+            } else if s.running && s.in_lab && s.lab.scene==7 {
+                let phase=s.plate.phase+1.0/1200.0
+                sample_heat(mut s.plate,if phase>1.0 {0.0} else {phase})
             } else if s.running && s.in_lab && s.lab.scene==6 {
                 let phase=s.seam.phase+1.0/1200.0
                 seam_sample(mut s.seam,if phase>=1.0 {0.0} else {phase})

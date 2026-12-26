@@ -1,0 +1,267 @@
+namespace atlas
+
+// Half-domain by symmetry about the centerline. Positions in mm, time in s,
+// power in W. Store temperature rise above 20 C, top, middle, then bottom.
+pub const NX:u64=120
+pub const NY:u64=30
+pub const CELLS:u64=NX*NY
+pub const MODES:u64=13
+pub const DT:f64=0.125
+pub const DZ:f64=8.0/3.0
+pub const HEAT_CAP:f64=0.0043175 // volumetric J/(mm³ K)
+pub const PASS_STEPS:u64=480
+pub const COOL_END:u64=9600
+pub struct Coupon {
+    heat:Vec<f64>=[]
+    next:Vec<f64>=[]
+    peak:Vec<f64>=[]
+    kernel:Vec<f64>=[]
+    compliance:Vec<f64>=[]
+    coeff:[f64;13]=[0.0;13]
+    ticks:u64=0
+    power:f64=3600.0
+    loss:f64=0.0
+    hot:f64=0.0
+    max_temp:f64=0.0
+    span:f64=0.0
+    edge:f64=0.0
+    gain:f64=50.0
+    phase:f64=0.0
+    pan:f64=0.0
+    tilt:f64=0.0
+    scale:f64=1.0
+}
+pub fn cell_x(i:u64) -> f64 {5.0*i.to_f64()-297.5}
+pub fn cell_y(j:u64) -> f64 {5.0*j.to_f64()+2.5}
+pub fn plate_new(power:f64) -> Coupon {
+    let p=Coupon {heat:Vec.filled<f64>(3*CELLS,0.0),next:Vec.filled<f64>(3*CELLS,0.0),peak:Vec.filled<f64>(3*CELLS,0.0),kernel:Vec.filled<f64>(MODES*CELLS,0.0),compliance:Vec.filled<f64>(MODES*MODES,0.0),power}
+    prepare_bending(mut p)
+    move p
+}
+priv fn diffuse(src:[f64],mut dst:[f64],mut peak:[f64]) -> f64 {
+    let loss=0.0f64
+    let diffusivity=0.042/HEAT_CAP
+    let a=diffusivity*DT/25.0
+    let b=diffusivity*DT/(DZ*DZ)
+    for k:u64 in 0..3 {
+        let cooling=DT*(if k==0 {0.00003} else if k==2 {0.000085} else {0.0})/(HEAT_CAP*DZ)
+        for j in 0..NY {
+            let row=k*CELLS+j*NX
+            for i in 0..NX {
+                let n=row+i
+                let t=src[n]
+                let d=0.0f64
+                if i>0 {d+=src[n-1]-t}
+                if i+1<NX {d+=src[n+1]-t}
+                if j>0 {d+=src[n-NX]-t}
+                if j+1<NY {d+=src[n+NX]-t}
+                let dz=0.0f64
+                if k>0 {dz+=src[n-CELLS]-t}
+                if k<2 {dz+=src[n+CELLS]-t}
+                dst[n]=t+a*d+b*dz-cooling*t
+                loss+=cooling*t
+                peak[n]=std.num.max(peak[n],dst[n])
+            }
+        }
+    }
+    loss*HEAT_CAP*25.0*DZ*2.0
+}
+pub fn heat_step(mut p:Coupon) {
+    p.loss+=diffuse(p.heat,mut p.next,mut p.peak)
+    if p.ticks<PASS_STEPS && p.power>0.0 {
+        // Cell-normalized moving Gaussian. Each half gets exactly P dt / 2.
+        let center= -240.0+(p.ticks.to_f64()+0.5)*8.0*DT
+        let sum=0.0f64
+        let weights:[f64;720]=[0.0;720]
+        for j:u64 in 0..6 {
+            let y=cell_y(j)
+            for i in 0..NX {
+                let x=cell_x(i)-center
+                if x.abs()>30.0 {continue}
+                let g=std.f64.exp(-(x*x+y*y)/(2.0*3.6*3.6))
+                weights[j*NX+i]=g
+                sum+=g
+            }
+        }
+        let inc=p.power*DT/(2.0*sum*HEAT_CAP*25.0*DZ)
+        for i:u64 in 0..720 {
+            p.next[i]+=inc*weights[i]
+            p.peak[i]=std.num.max(p.peak[i],p.next[i])
+        }
+    }
+    let old=move p.heat
+    p.heat=move p.next
+    p.next=move old
+    p.ticks+=1
+}
+// Polynomial Ritz plate on normalized coordinates. Remove rigid translation
+// and tilt. Only even transverse modes survive the symmetry condition.
+priv fn exponents(n:u64) -> (u64,u64) {((n+2)%5,2*((n+2)/5))}
+priv fn monomial(x:f64,n:u64) -> f64 {
+    match n {0=>1.0,1=>x,2=>x*x,3=>x*x*x,_=>x*x*x*x}
+}
+priv fn hessian(n:u64,x:f64,y:f64) -> W3 {
+    let (a,b)=exponents(n)
+    let xx=if a<2 {0.0} else {(a*(a-1)).to_f64()*monomial(x,a-2)*monomial(y,b)}
+    let yy=if b<2 {0.0} else {4.0*(b*(b-1)).to_f64()*monomial(x,a)*monomial(y,b-2)}
+    let xy=if a==0 || b==0 {0.0} else {2.0*(a*b).to_f64()*monomial(x,a-1)*monomial(y,b-1)}
+    xyz(xx,yy,xy)
+}
+// Invert the constant positive definite stiffness once. K_ij is the
+// isotropic plate bending bilinear form, scaled by D and a common area.
+priv fn prepare_bending(mut p:Coupon) {
+    let mat=Vec.filled<f64>(MODES*MODES,0.0)
+    let nu=0.30f64
+    for j in 0..NY {
+        for i in 0..NX {
+            let d:[W3;13]=[xyz(0.0,0.0,0.0);13]
+            for r in 0..MODES {
+                d[r]=hessian(r,cell_x(i)/300.0,cell_y(j)/150.0)
+                let a=d[r]
+                p.kernel[(j*NX+i)*MODES+r]=(a.x+a.y)*(1.0+nu)*90000.0
+                for b in 0..=r {
+                    let v=d[b]
+                    mat[r*MODES+b]+=a.x*v.x+a.y*v.y+nu*(a.x*v.y+a.y*v.x)+2.0*(1.0-nu)*a.z*v.z
+                }
+            }
+        }
+    }
+    for r in 0..MODES {
+        p.compliance[r*MODES+r]=1.0
+        for b in 0..r {mat[b*MODES+r]=mat[r*MODES+b]}
+    }
+    for r in 0..MODES {
+        let diag=mat[r*MODES+r]
+        for j in 0..MODES {
+            mat[r*MODES+j]/=diag
+            p.compliance[r*MODES+j]/=diag
+        }
+        for i in 0..MODES {
+            if i==r {continue}
+            let f=mat[i*MODES+r]
+            for j in 0..MODES {
+                mat[i*MODES+j]-=f*mat[r*MODES+j]
+                p.compliance[i*MODES+j]-=f*p.compliance[r*MODES+j]
+            }
+        }
+    }
+}
+pub fn flex(p:Coupon,x:f64,y:f64) -> f64 {
+    let total=0.0f64
+    for i in 0..MODES {
+        let (a,b)=exponents(i)
+        total+=p.coeff[i]*monomial(x/300.0,a)*monomial(y/150.0,b)
+    }
+    total
+}
+// Illustrative inherent-strain law. A fraction of restrained expansion
+// above a threshold is retained as shortening. No stress return mapping.
+pub fn eigenstrain(rise:f64,peak:f64) -> f64 {
+    0.000012*rise-0.32*std.num.max(0.0,0.000012*peak-0.0014)
+}
+pub fn bending(mut p:Coupon) {
+    p.hot=0.0
+    let load:[f64;13]=[0.0;13]
+    for i in 0..CELLS {
+        p.hot=std.num.max(p.hot,p.heat[i])
+        p.max_temp=std.num.max(p.max_temp,p.peak[i])
+        let top=eigenstrain(p.heat[i],p.peak[i])
+        let base=eigenstrain(p.heat[i+2*CELLS],p.peak[i+2*CELLS])
+        // -12/h³ times first moment of three constant layer strains.
+        let natural=(base-top)/6.0
+        for r in 0..MODES {load[r]+=p.kernel[i*MODES+r]*natural}
+    }
+    for i in 0..MODES {
+        let w=0.0f64
+        for j in 0..MODES {w+=p.compliance[i*MODES+j]*load[j]}
+        p.coeff[i]=w
+    }
+    p.edge=flex(p,0.0,150.0)
+    p.span=0.0
+    for i:u64 in 0..61 {
+        let x=i.to_f64()*10.0-300.0
+        p.span=std.num.max(p.span,(flex(p,x,150.0)-flex(p,x,0.0)).abs())
+    }
+}
+pub fn heat_to(mut p:Coupon,end:u64) {
+    if p.heat.is_empty() {p=plate_new(p.power)}
+    if end<p.ticks {
+        for i in 0..3*CELLS {p.heat[i]=0.0;p.peak[i]=0.0}
+        p.ticks=0
+        p.max_temp=0.0
+        p.loss=0.0
+    }
+    while p.ticks<end {heat_step(mut p)}
+    bending(mut p)
+}
+pub fn stored_heat(p:Coupon) -> f64 {
+    let sum=0.0f64
+    for t in p.heat {sum+=t}
+    sum*2.0*25.0*DZ*HEAT_CAP
+}
+pub fn thermal_dump() -> u8 needs {std.sys.Stdio} {
+    std.sys.Stdio.eprintln("power_W,time_s,hot_C,peak_C,mid_edge_mm,max_cross_bow_mm,stored_J,lost_J")
+    for power in [1800.0f64,2700.0,3600.0] {
+        let p=plate_new(power)
+        for t:u64 in [0u64,8,16,24,30,40,48,60,61,65,75,90,120,240,600,1200] {
+            heat_to(mut p,t*8)
+            std.sys.Stdio.eprintln("$power,$t,${p.hot+20.0},${p.max_temp+20.0},${p.edge},${p.span},${stored_heat(p)},${p.loss}")
+        }
+    }
+    0u8
+}
+
+pub fn plate_power(mut b:Coupon,delta:f64) {
+    // Re-run the entire history at a different constant power so results
+    // at the same instant can be compared without mixing heat histories.
+    let power=std.num.clamp(b.power+delta,0.0,3600.0)
+    if power==b.power {return}
+    let t=b.phase
+    let gain=b.gain
+    let pan=b.pan
+    let tilt=b.tilt
+    let scale=b.scale
+    b=plate_new(power)
+    b.gain=gain
+    b.pan=pan
+    b.tilt=tilt
+    b.scale=scale
+    sample_heat(mut b,t)
+}
+
+test "a plate with no heat remains flat, and symmetric heating causes no bow" {
+    let b=plate_new(0.0)
+    heat_to(mut b,20)
+    assert b.span==0.0 && b.hot==0.0 && b.loss==0.0
+    for i in 0..CELLS {
+        b.heat[i]=500.0
+        b.heat[2*CELLS+i]=500.0
+        b.peak[i]=600.0
+        b.peak[2*CELLS+i]=600.0
+    }
+    bending(mut b)
+    assert b.span==0.0
+}
+test "constant gradient reproduces analytic free curvature with correct sign" {
+    let b=plate_new(0.0)
+    for i in 0..CELLS {b.heat[i]=20.0}
+    bending(mut b)
+    let k= -20.0*0.000012/6.0
+    assert (b.edge-0.5*k*150.0*150.0).abs()<1e-7
+    assert (flex(b,300.0,0.0)-0.5*k*300.0*300.0).abs()<1e-7
+    for i in 0..CELLS {b.heat[i]=0.0;b.heat[2*CELLS+i]=20.0}
+    bending(mut b)
+    assert (b.edge+0.5*k*150.0*150.0).abs()<1e-7
+}
+test "heat accounting stays closed after cooling, seek reproduces the same pass" {
+    let b=plate_new(3600.0)
+    heat_to(mut b,80)
+    let w=b.edge
+    heat_to(mut b,600)
+    assert (stored_heat(b)+b.loss-216000.0).abs()<0.0001
+    assert b.edge>0.0 && b.hot<b.max_temp
+    for t in b.heat {assert t>=0.0 && t<=b.max_temp}
+    heat_to(mut b,80)
+    assert (w-b.edge).abs()<1e-9
+    assert (stored_heat(b)+b.loss-36000.0).abs()<0.0001
+}

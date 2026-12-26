@@ -1,0 +1,123 @@
+namespace atlas
+pub const TABLE_MM:f64=2000.0
+pub const PITCH_MM:f64=40.0
+pub const BORE_MM:f64=16.0
+pub const ROWS:u64=50
+pub fn fixture_at(i:u64) -> f64 {PITCH_MM*(i.to_f64()+0.5)-0.5*TABLE_MM}
+priv fn slab(mut c:ui.canvas.Ctx,m:Mill,x:f64,y:f64,z:f64,w:f64,d:f64,h:f64,level:f64) {
+    let a=pix(m,x,y,z)
+    let b=pix(m,x+w,y,z)
+    let e=pix(m,x,y+d,z)
+    let f=pix(m,x+w,y+d,z)
+    let g=pix(m,x,y,z-h)
+    let i=pix(m,x+w,y,z-h)
+    let j=pix(m,x+w,y+d,z-h)
+    face(mut c,a,b,i,g,gray(level.to_u8(),1.0))
+    face(mut c,b,f,j,i,gray((level*0.48).to_u8(),1.0))
+    face(mut c,a,b,f,e,gray((level*1.36).to_u8(),1.0))
+    c.line(b,i,stroke(gray(172,0.76),m.k))
+    c.line(a,b,stroke(gray(202,0.88),m.k))
+}
+priv fn leg(mut c:ui.canvas.Ctx,m:Mill,x:f64,y:f64) {
+    slab(mut c,m,x-93.0,y-93.0,-760.0,186.0,186.0,30.0,66.0)
+    slab(mut c,m,x-37.0,y-37.0,-671.0,74.0,74.0,89.0,129.0)
+    for j:u64 in 0..7 {
+        let h= -684.0-10.0*j.to_f64()
+        c.line(pix(m,x-37.0,y-37.0,h),pix(m,x+37.0,y-37.0,h),stroke(gray(36,1.0),1.1*m.k))
+    }
+    slab(mut c,m,x-63.0,y-63.0,-116.0,126.0,126.0,574.0,58.0)
+    slab(mut c,m,x-72.0,y-72.0,-604.0,144.0,144.0,80.0,47.0)
+    slab(mut c,m,x-85.0,y-85.0,-135.0,170.0,170.0,70.0,79.0)
+    c.line(pix(m,x-52.0,y-63.0,-190.0),pix(m,x-52.0,y-63.0,-602.0),stroke(gray(101,0.9),1.8*m.k))
+}
+priv fn bore(mut c:ui.canvas.Ctx,o:ui.canvas.Pt,r:f32,h:f32,light:f32) {
+    // Rounded screen footprint with a bright machined lip and a dark bore.
+    let a=pt(o.x-r+h,o.y)
+    let b=pt(o.x+r-h,o.y)
+    c.line(pt(a.x,a.y+light),pt(b.x,b.y+light),stroke(gray(203,0.96),2.0*h+light))
+    c.line(a,b,stroke(gray(15,1.0),2.0*h))
+    c.line(pt(a.x,a.y-0.35*h),pt(b.x,b.y-0.35*h),stroke(gray(4,1.0),h))
+}
+pub fn fixture_view(m:Mill,size:ui.Size,close:f32,mut v:ui.View<Msg>) {
+    let k=m.k
+    if close<0.97 || m.zoom/m.k<0.97 {
+        v.canvas("frame",size) {mut c,_ =>
+            for j:u64 in 0..14 {
+                let w=200.0-11.0*j.to_f64()
+                c.line(pix(m,-830.0,0.0,-790.0),pix(m,830.0,0.0,-790.0),stroke(gray(0,0.15),w.to_f32()*k))
+            }
+            leg(mut c,m,-824.0,824.0)
+            leg(mut c,m,824.0,824.0)
+            slab(mut c,m,-848.0,-830.0,-510.0,66.0,1660.0,72.0,60.0)
+            slab(mut c,m,790.0,-830.0,-510.0,66.0,1660.0,72.0,65.0)
+            slab(mut c,m,-824.0,785.0,-510.0,1648.0,72.0,72.0,57.0)
+        }
+        v.canvas("frontframe",size) {mut c,_ =>
+            leg(mut c,m,-824.0,-824.0)
+            leg(mut c,m,824.0,-824.0)
+            slab(mut c,m,-824.0,-850.0,-511.0,1648.0,72.0,72.0,66.0)
+        }
+        v.canvas("apron",size) {mut c,_ =>
+            slab(mut c,m,-1000.0,-1000.0,0.0,2000.0,2000.0,140.0,82.0)
+            for i:u64 in 0..25 {
+                let x=fixture_at(i*2)+20.0
+                for j:u64 in 0..2 {
+                    let z= -49.0-j.to_f64()*54.0
+                    for o in [pix(m,x,-1000.0,z),pix(m,1000.0,x,z)] {
+                        disc(mut c,pt(o.x,o.y+0.84*k),10.5*m.zoom,gray(135,0.73))
+                        disc(mut c,o,10.5*m.zoom,gray(13,1.0))
+                    }
+                }
+            }
+        }
+    }
+    v.canvas("top",size) {mut c,_ =>
+        for j:u64 in 0..60 {
+            let y=j.to_f64()*(2000.0/60.0)-1000.0
+            let y1=y+34.0
+            let f=y/1000.0
+            let l=106.0+36.0*std.f64.exp(-3.4*(f+0.63)*(f+0.63))-18.0*f*f+2.0*std.f64.sin(y)
+            face(mut c,pix(m,-1000.0,y,0.0),pix(m,1000.0,y,0.0),pix(m,1000.0,y1,0.0),pix(m,-1000.0,y1,0.0),gray(l.to_u8(),1.0))
+        }
+        for j:u64 in 0..21 {
+            let x=j.to_f64()*100.0-1000.0
+            c.line(pix(m,x,-1000.0,0.0),pix(m,x,1000.0,0.0),stroke(gray(42,0.42),0.85*k))
+            c.line(pix(m,-1000.0,x,0.0),pix(m,1000.0,x,0.0),stroke(gray(42,0.42),0.85*k))
+        }
+    }
+    v.canvas("brushed",size) {mut c,_ =>
+        for i:u64 in 0..248 {
+            let x=((i*1543)%1709).to_f64()-920.0
+            let y=((i*263)%1999).to_f64()-1000.0
+            c.line(pix(m,x,y,0.0),pix(m,x+148.0,y,0.0),stroke(gray(if i%2==0 {233} else {17},0.1),k))
+        }
+    }
+    let r=m.zoom*(BORE_MM*0.5).to_f32()
+    let h=std.num.max(0.65*k,r*std.f64.sin(m.el).to_f32())
+    for j in 0..ROWS {
+        let y=fixture_at(j)
+        v.canvas("drill$j",size) {mut c,_ =>
+            for i in 0..ROWS {
+                let o=pix(m,fixture_at(i),y,0.0)
+                if o.x< -r || o.y< -r || o.x>size.w+r || o.y>size.h+r {continue}
+                bore(mut c,o,r,h,0.92*k)
+            }
+        }
+    }
+    v.canvas("rim",size) {mut c,_ =>
+        let a=pix(m,-1000.0,-1000.0,0.0)
+        let b=pix(m,1000.0,-1000.0,0.0)
+        let e=pix(m,1000.0,1000.0,0.0)
+        c.line(a,b,stroke(gray(232,1.0),1.6*k))
+        c.line(b,e,stroke(gray(205,1.0),1.45*k))
+        for j:u64 in 0..101 {
+            let u=j.to_f64()*20.0-1000.0
+            let z=if j%5==0 {-19.0} else {-9.0}
+            c.line(pix(m,u,-1000.0,0.0),pix(m,u,-1000.0,z),stroke(gray(242,0.8),k))
+        }
+    }
+}
+test "50 bores per row with 20 mm margins" {
+    assert ROWS*ROWS==2500 && fixture_at(0)== -980.0 && fixture_at(ROWS-1)==980.0
+    for i in 1..ROWS {assert fixture_at(i)-fixture_at(i-1)==40.0}
+}

@@ -1,0 +1,59 @@
+namespace atlas
+// Even Euclidean PGA Cl+(3,0,1) as dual quaternions. Quaternion imaginary
+// units correspond to -e23,-e31,-e12. epsilon is the central nilpotent unit.
+@derive(Copy) pub struct Spin {w:f64,x:f64,y:f64,z:f64}
+@derive(Copy) pub struct Motor {r:Spin,d:Spin}
+pub fn spin(w:f64,x:f64,y:f64,z:f64) -> Spin {Spin {w,x,y,z}}
+pub fn qmul(a:Spin,b:Spin) -> Spin {
+    spin(a.w*b.w-a.x*b.x-a.y*b.y-a.z*b.z,
+        a.w*b.x+b.w*a.x+a.y*b.z-a.z*b.y,
+        a.w*b.y+b.w*a.y+a.z*b.x-a.x*b.z,
+        a.w*b.z+b.w*a.z+a.x*b.y-a.y*b.x)
+}
+pub fn qrev(r:Spin) -> Spin {spin(r.w,-r.x,-r.y,-r.z)}
+pub fn motor(r:Spin,t:W3) -> Motor {
+    Motor {r,d:qmul(spin(0.0,0.5*t.x,0.5*t.y,0.5*t.z),r)}
+}
+pub fn motor_product(a:Motor,b:Motor) -> Motor {
+    let u=qmul(a.r,b.d)
+    let v=qmul(a.d,b.r)
+    Motor {r:qmul(a.r,b.r),d:spin(u.w+v.w,u.x+v.x,u.y+v.y,u.z+v.z)}
+}
+pub fn rotate_vec(r:Spin,p:W3) -> W3 {
+    let a=qmul(qmul(r,spin(0.0,p.x,p.y,p.z)),qrev(r))
+    xyz(a.x,a.y,a.z)
+}
+pub fn apply_motor(m:Motor,p:W3) -> W3 {
+    let t=qmul(m.d,qrev(m.r))
+    shift(rotate_vec(m.r,p),xyz(t.x,t.y,t.z),2.0)
+}
+// Evaluate the motor once on the frame, then use its affine columns for
+// the 2,500 bores, plate mesh, torch, section marks and sparks.
+pub struct Mill {
+    u:W3,v:W3,h:W3,origin:W3,k:f32,zoom:f32,el:f64,az:f64
+}
+pub fn mount(q:Bench,az:f64,el:f64,scale:f32,cx:f32,cy:f32) -> Mill {
+    let (a,b)=std.f64.sin_cos(-az*0.5)
+    let (c,d)=std.f64.sin_cos(0.5*el-TAU/8.0)
+    let yaw=motor(spin(b,0.0,0.0,a),xyz(0.0,0.0,0.0))
+    let pitch=motor(spin(d,c,0.0,0.0),xyz(0.0,0.0,0.0))
+    let z=scale*q.k
+    let t=motor(spin(1.0,0.0,0.0,0.0),xyz(((q.x+cx*q.k)/z).to_f64(),-((q.y+cy*q.k)/z).to_f64(),0.0))
+    let m=motor_product(t,motor_product(pitch,yaw))
+    Mill {u:rotate_vec(m.r,xyz(1.0,0.0,0.0)),v:rotate_vec(m.r,xyz(0.0,1.0,0.0)),h:rotate_vec(m.r,xyz(0.0,0.0,1.0)),origin:apply_motor(m,xyz(0.0,0.0,0.0)),k:q.k,zoom:z,el,az}
+}
+priv fn pix(cam:Mill,x:f64,y:f64,z:f64) -> ui.canvas.Pt {
+    pt((cam.origin.x+x*cam.u.x+y*cam.v.x+z*cam.h.x).to_f32()*cam.zoom,
+       -(cam.origin.y+x*cam.u.y+y*cam.v.y+z*cam.h.y).to_f32()*cam.zoom)
+}
+test "motor translation affects points but preserves directions and rigid distances" {
+    let c=std.f64.sqrt(0.5)
+    let m=motor(spin(c,0.0,0.0,c),xyz(10.0,20.0,30.0))
+    let a=apply_motor(m,xyz(40.0,0.0,0.0))
+    assert (a.x-10.0).abs()<1e-10 && (a.y-60.0).abs()<1e-10 && (a.z-30.0).abs()<1e-10
+    let b=rotate_vec(m.r,xyz(40.0,0.0,0.0))
+    assert b.x.abs()<1e-10 && (b.y-40.0).abs()<1e-10
+    let n=motor(spin(1.0,0.0,0.0,0.0),xyz(0.0,5.0,0.0))
+    let d=apply_motor(motor_product(m,n),xyz(40.0,0.0,0.0))
+    assert (d.x-5.0).abs()<1e-10 && (d.y-60.0).abs()<1e-10
+}

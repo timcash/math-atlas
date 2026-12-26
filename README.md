@@ -2,6 +2,10 @@
 
 A local Apple silicon app for exploring a directed graph of mathematical concepts. The lessons, physics, training and UI are written in Blood. A native Objective-C bridge handles the acceleration lab. The Blood UI package provides native macOS windowing, type and Metal rendering. The signed app bundle runs offline on this Mac without a compiler, browser, web server or WebAssembly runtime.
 
+## Welding and deformation
+
+Press **D** to explore the [thermal plate model](DISTORTION.md). Use **G** for actual or enlarged deformation, the arrow keys to change time or absorbed power, and the mouse to orbit and zoom. The original **W** scene remains the separate seam tracking experiment.
+
 ## One orbit, four views
 
 Press **Q** on the map to follow the Geometry to algebra node into the unit circle. The pair view plots the solutions of **x² + y² = 1**. The square areas and the point share the same angle. After one turn the view opens into four panels. The sine and cosine plots drive the two coordinates. Adding time gives a helix, and projecting that helix onto the coordinate plane recovers the circle.
@@ -127,7 +131,7 @@ for _ in 0..HZ {simulate(mut w)}
 
 An inverse mass of zero fixes translation. Zero inverse inertia locks rotation. A body can carry several local circle offsets. A Link with positive stiffness is a spring with optional damping. Zero stiffness on a Link means a rigid rod, so the uncoupled demo omits the spring entirely. The solver uses 480 steps per second, projected rod constraints and contact impulses with optional restitution and friction. It targets small scenes. Contact checks are pairwise and discrete, so objects can tunnel at high speeds. The piano retains its separate 2,400 Hz action model and shares the plane algebra.
 
-Define initial conditions and timing in `src/lab.blood`, draw from that state in `src/lab_view.blood` and register prerequisites and their physical meaning in `src/routes.blood`. The same mapping drives the two directions of navigation. The seven simulations are endpoints attached to the 250-lesson graph. Their 28 direct links are separate from the 623 lesson edges. They identify the main mathematical tools for each example.
+Define initial conditions and timing in `src/lab.blood`, draw from that state in `src/lab_view.blood` and register prerequisites and their physical meaning in `src/routes.blood`. The same mapping drives the two directions of navigation. The eight simulations are endpoints attached to the 250-lesson graph. Their 32 direct links are separate from the 623 lesson edges. They identify the main mathematical tools for each example.
 
 ### Reproduce the reel
 

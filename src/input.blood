@@ -68,6 +68,23 @@ pub fn touch(mut s:State,kind:u64,x:f32,y:f32,w:f32,h:f32,dy:f32) {
             return
         }
     }
+    if s.in_lab && s.lab.scene==7 {
+        if kind==4 {s.plate.scale=std.num.clamp(s.plate.scale*std.f64.exp(-0.003*dy.to_f64()),0.42,2.5)}
+        else if kind==1 {s.drag=7;s.x=x;s.y=y;s.moved=false}
+        else if kind==3 && s.drag==7 {
+            let dx=x-s.x
+            let delta=y-s.y
+            if s.moved || dx.abs()+delta.abs()>2.0 {
+                s.plate.pan=std.num.clamp(s.plate.pan+dx.to_f64()*0.005,-1.5,1.5)
+                s.plate.tilt=std.num.clamp(s.plate.tilt+delta.to_f64()*0.005,-0.6,1.3)
+                s.x=x;s.y=y;s.moved=true
+            }
+        } else if kind==2 || kind==0 {
+            if kind==2 && s.drag==7 && !s.moved {s.running= !s.running}
+            s.drag=0
+        }
+        return
+    }
     if s.in_lab && s.lab.scene>=5 {if kind==1 {s.running= !s.running};return}
     if s.in_lab {lab_touch(mut s,kind,x,y,w,h);return}
     if s.piano {if kind==1 {strike(mut s)}; return}
@@ -110,6 +127,7 @@ pub fn touch(mut s:State,kind:u64,x:f32,y:f32,w:f32,h:f32,dy:f32) {
             s.tick=0
             return
         }
+        if !s.detail && x>w-862.0 && x<=w-770.0 && y>=65.0 && y<105.0 {start_route(mut s,7);return}
         if !s.detail && x>w-770.0 && x<=w-666.0 && y>=65.0 && y<105.0 {compare_circle(mut s);return}
         if !s.detail && x>w-666.0 && x<=w-565.0 && y>=65.0 && y<105.0 {start_route(mut s,6);return}
         if !s.detail && x>w-565.0 && x<=w-464.0 && y>=65.0 && y<105.0 {start_route(mut s,5);return}

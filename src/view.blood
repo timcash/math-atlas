@@ -82,6 +82,7 @@ pub fn hud(s:State,p:Lens,mut v:ui.View<Msg>) {
         for i:u64 in 0..5 {
             label(mut v,410+i,bar_start(w)+i.to_f32()*80.0,33.0,layout_name(i),12.0,gray(if s.mode==i {255} else {146},1.0),true)
         }
+        label(mut v,430,w-850.0,74.0,"HEAT  [D]",11.0,ice(1.0),true)
         label(mut v,429,w-757.0,74.0,"CIRCLE  [Q]",11.0,ice(1.0),true)
         label(mut v,428,w-653.0,74.0,"WELD  [W]",11.0,ice(1.0),true)
         label(mut v,427,w-547.0,74.0,"NPU  [N]",11.0,ice(1.0),true)

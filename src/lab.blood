@@ -8,7 +8,7 @@ pub struct Lab {
     frame:u64=0
 }
 pub fn lab_title(i:u64) -> str {
-    match i {6=>"Following a weld seam",5=>"Neural rotor lab",0=>"Turning an impulse",1=>"A glancing collision",2=>"Coupled pendulums",_=>"Newton’s cradle"}
+    match i {7=>"Weld distortion",6=>"Following a weld seam",5=>"Neural rotor lab",0=>"Turning an impulse",1=>"A glancing collision",2=>"Coupled pendulums",_=>"Newton’s cradle"}
 }
 pub fn lab_for(i:u64) -> u64 {
     for j:u64 in 0..5 {if uses_topic(j,i) {return j}}

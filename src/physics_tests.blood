@@ -88,9 +88,9 @@ test "cradle transmits one, two or three moving balls and can rewind" {
     }
 }
 
-test "all twenty-eight simulation edges navigate both ways through live input" {
+test "all thirty-two simulation edges navigate both ways through live input" {
     let s=State {d:dataset(),topics:course()}
-    for i:u64 in 0..7 {
+    for i:u64 in 0..8 {
         let ids=requirements(i)
         for j:u64 in 0..4 {
             let id=ids[j]
