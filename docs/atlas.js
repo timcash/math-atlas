@@ -1,20 +1,20 @@
-import {clipFor,lessons,graphData} from './film.js?v=blood1'
+import {clipFor,lessons,graphData} from './film.js?v=sphere1'
 const $=s=>document.querySelector(s),canvas=$('canvas'),c=canvas.getContext('2d'),movie=$('video')
 // The same module runs at the personal homepage and at /math-atlas/.
 const asset=file=>new URL(file,import.meta.url).href
 import {sample} from './columns.js'
-const slides=lessons(),{points,zones,samples,source}=graphData()
+const slides=lessons(),{points,zones,samples,source,relations}=graphData()
 const N=slides.length,F=N+samples.length,red='#ff344b',tau=2*Math.PI
 const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v))
 const mix=(x,y,t)=>x+(y-x)*t
 function fade(a,b,x){const t=clamp((x-a)/(b-a));return t*t*(3-2*t)}
 const glyphs=['r ∧ J','v · n','−kx','Δp','τ','RaR̃','T(s)','∇²T','σ','ΔL','M','κᵣ','s²','ε','κ','κᵧ','κᵣ','Q','εₚ','Δb','g(x)','∂T/∂x','∇²T']
-const edges=points.flatMap(({inputs},id)=>(id>=N&&id<F?inputs.filter((n,k)=>k<4||points[n].template):inputs).map(from=>[from,id]))
-points.forEach(({lab},id)=>{if(lab<samples.length)edges.push([id,N+lab])})
+const inbound=points.map(()=>[]),outbound=points.map(()=>[])
+for(const edge of relations){inbound[edge.dst].push(edge);outbound[edge.src].push(edge)}
 const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
 const sheet=new Image()
-sheet.src=asset('previews.jpg')
-let w,h,portrait,pts,labels=[],focus=336,level=0,depth=0,phase=0,playing=true
+sheet.src=asset('previews.jpg?v=sphere1')
+let w,h,portrait,pts,labels=[],focus=228,level=0,depth=0,phase=0,playing=true
 let zoom=1,tx=0,ty=0,cam={x:0,y:0,z:1},last=0,frame=0,hover=-1
 let gate=0,delta=0,lastWheel=0,gesture,drag,clock=0,media,origin=0,choice=0
 const pointers=new Map()
@@ -37,7 +37,67 @@ function dot(x,y,r,ink){c.beginPath();c.arc(x,y,r,0,tau);c.fillStyle=ink;c.fill(
 function line(a,b,ink,width=1){
   c.beginPath();c.moveTo(...a);c.lineTo(...b);c.lineWidth=width;c.strokeStyle=ink;c.stroke()
 }
+const coreZone=zones.findIndex(z=>z.title==='Category theory')
+let yaw=0,pitch=0,bundle=.9,flat=false,page=0
+const globeRadius=()=>Math.min(w*(portrait?.445:.32),h*(w/h<1.27?.217:.397))
+function rotate([x,y,z]){
+  const d=z*Math.cos(yaw)-x*Math.sin(yaw)
+  return [x*Math.cos(yaw)+z*Math.sin(yaw),y*Math.cos(pitch)-d*Math.sin(pitch),y*Math.sin(pitch)+d*Math.cos(pitch)]
+}
+function globePt(v){
+  const [x,y,z]=rotate(v),r=globeRadius()
+  return [w/2+r*x,h*.48+r*y,z]
+}
+function wireframe(){
+  const [x,y]=mapPoint(globePt([0,0,0])),r=globeRadius()*cam.z
+  const glow=c.createRadialGradient(x,y,0,x,y,r)
+  glow.addColorStop(0,'#221115');glow.addColorStop(.32,'#101012');glow.addColorStop(1,'#171719')
+  c.beginPath();c.arc(x,y,r,0,tau);c.fillStyle=glow;c.fill();c.strokeStyle='#747478';c.lineWidth=1;c.stroke()
+  for(let j=0;j<15;j++){
+    c.beginPath()
+    for(let k=0;k<=96;k++){
+      const t=tau*k/96,lat=(j-11)/4,a=tau*j/16,scale=Math.sqrt(1-lat*lat)
+      const v=j<8?[Math.sin(t)*Math.cos(a),Math.cos(t),Math.sin(t)*Math.sin(a)]:[scale*Math.cos(t),lat,scale*Math.sin(t)]
+      const q=mapPoint(globePt(v))
+      if(k)c.lineTo(...q);else c.moveTo(...q)
+    }
+    c.strokeStyle='#ffffff1a';c.lineWidth=.86;c.stroke()
+  }
+}
+function callouts(hubs){
+  for(const [i,{title,legend}] of zones.entries()){
+    if(i===coreZone)continue
+    const [side,v]=legend,[a,b]=hubs[i],hot=hover===points.length+i
+    const size=portrait?clamp(w*.032,10,14):clamp(w*.013,12,20)
+    const narrow=portrait||w/h<1.27
+    const x=w*(side?.968:.032),y=v*h
+    const mx=side?-1:1,span=Math.min(size*11,w*.158)
+    if(narrow){
+      const index=Math.round((v-.137)*(side?8:7)/.695)
+      const yy=(side?.725:.11)*h+Math.floor(index/3)*h*.048
+      const xx=w*((index%3+.5)/3)
+      text(title,xx,yy,size,hot?red:'#ddd',false,w*.297)
+      labels.push([xx,yy,w*.155,h*.023,points.length+i])
+      if(hot)line([xx,yy],[a,b],red)
+    }else{
+      const end=x+mx*(span+12)
+      line([end,y],[a,b],hot?red:'#ffffff30',hot?1.5:.7)
+      dot(end,y,hot?3.4:2,hot?red:'#888')
+      c.textAlign=side?'right':'left';c.textBaseline='middle';c.font='500 '+size+'px system-ui'
+      c.fillStyle=hot?red:'#eee';c.fillText(title,x,y,span)
+      labels.push([x+mx*span/2,y,span*.58,h*.035,points.length+i])
+    }
+    dot(a,b,hot?4:2.4,hot?red:'#fff')
+  }
+  const [x,y]=hubs[coreZone],sz=clamp(w*.015,14,24)
+  c.fillStyle='#0c0b0cf7'
+  c.fillRect(x-4.8*sz,y+.37*sz,9.6*sz,1.55*sz)
+  text('Category theory',x,y+1.09*sz,sz,'#fff')
+  dot(x,y,5,red)
+  labels.push([x,y+sz*.5,sz*4.7,sz*1.45,points.length+coreZone])
+}
 function zoneAt(i){
+  if(!flat)return globePt(zones[i].world)
   return portrait?[w*(.261+i%2*.478),h*(.125+Math.floor(i/2)*.69/(Math.ceil(zones.length/2)-1)+(i%2)*.012)]:[zones[i].x*w,zones[i].y*h]
 }
 function mapPoint([x,y]){return [w/2+(x-w/2)*cam.z+cam.x,h/2+(y-h/2)*cam.z+cam.y]}
@@ -62,7 +122,7 @@ function region(i,instant=false){
   redraw()
 }
 function home(){
-  zoom=1;tx=ty=0;hover=-1
+  zoom=1;tx=ty=0;hover=-1;yaw=pitch=0;focus=228
   history.replaceState(null,'','#map-337')
   redraw()
 }
@@ -70,6 +130,10 @@ function project(){
   const f=fade(1,2.4,cam.z),k=.39+.61*f
   pts=points.map(({x,y,zone},i)=>{
     const [a,b]=zoneAt(zone)
+    if(!flat){
+      const [gx,gy,depth]=globePt(points[i].world)
+      return [mix(gx,a+x*w,f),mix(gy,b+y*h*(portrait?.95:1),f),depth]
+    }
     const jitter=i<N?0:clamp(w*.01,5,14)*(1-f)
     return [a+x*w*k+jitter*Math.sin(i*2.4),b+y*h*k*(portrait?.57+.38*f:1)+jitter*Math.cos(i*2.4)]
   })
@@ -77,7 +141,7 @@ function project(){
 const search=$('#search')
 let results=null,staged=false,medium=false
 const index=points.map(({title,zone},id)=>[
-  title,zones[zone].title,points[id].template?.keywords||'',id<N?'concept '+slides[id].text.slice(1,3).join(' '):id<F?'simulator simulation lab':'video film bloodshot'
+  title,points[id].kind,points[id].label,zones[zone].title,points[id].template?.keywords||'',id<N?'concept '+slides[id].text.slice(1,3).join(' '):id<F?'simulator simulation lab':'video film bloodshot'
 ].join(' ').toLowerCase())
 function filter(){
   const q=search.value.trim().toLowerCase()
@@ -146,28 +210,40 @@ function algebra(id,x,y,r,a,detail=false){
     text(value,w*.5,h*.815,clamp(w*.019,16,28),red,true,w*.9)
   }
 }
+const pageSize=()=>Math.max(3,Math.floor(h*.59/(portrait?41:49)))
+const pages=()=>Math.max(1,Math.ceil(Math.max(inbound[focus].length,outbound[focus].length)/pageSize()))
 function connections(u){
   const [x,y]=mapPoint(pts[focus]),cx=mix(x,w/2,u),cy=mix(y,h*.51,u)
-  const r=u*Math.min(w*.135,h*.19)
+  const r=u*Math.min(w*.125,h*.19),size=pageSize()
+  page=Math.min(page,pages()-1)
   c.save();c.globalAlpha=u
-  micro(focus,cx,cy,r,phase*tau)
-  const outs=[...slides[focus].outputs]
-  for(let id=N;id<points.length;id++)if(points[id].inputs.includes(focus))outs.push(id)
+  if(focus>=N&&sheet.naturalWidth){
+    c.drawImage(sheet,144*(Math.floor(phase*16)%16),81*(focus-N),144,81,cx-r,cy-r*9/16,2*r,2*r*9/16)
+  }else micro(focus,cx,cy,r,phase*tau)
   for(const side of [-1,1]){
-    const ids=side<0?slides[focus].inputs:outs
-    const mx=w*(.5+side*.337),step=Math.min(30,h*.65/Math.max(1,ids.length))
-    const top=h*.525-step*ids.length/2,span=w*.26
-    text((side<0?'INPUTS   ':'OUTPUTS   ')+ids.length,mx,top-16,clamp(w*.011,10,14),'#aaa',false,span)
-    ids.forEach((id,j)=>{
-      const my=top+step*(j+.5)
-      text((id>=F?'▷  ':id>=N?'∿  ':'')+points[id].title,mx,my,Math.min(step*.82,clamp(w*.014,11,18)),id<N?'#eee':'#bbb',false,span)
-      labels.push([mx,my,span/2,step/2,id])
+    const all=side<0?inbound[focus]:outbound[focus]
+    const list=all.length<=size?all:all.slice(page*size,(page+1)*size)
+    const mx=w*(.5+side*.342),step=Math.min(portrait?46:55,h*.59/Math.max(1,list.length))
+    const top=h*.51-step*list.length/2,span=w*.266
+    text((side<0?'INPUTS   ':'OUTPUTS   ')+all.length,mx,top-17,clamp(w*.011,10,14),'#aaa',false,span)
+    if(!list.length)text(all.length?'—':side<0?'Starting point':'Endpoint',mx,top+15,13,'#888',false,span)
+    list.forEach((edge,j)=>{
+      const id=side<0?edge.src:edge.dst,[ox,oy]=mapPoint(pts[id])
+      const a=mix(ox,mx,u),my=mix(oy,top+step*(j+.5),u)
+      const end=mx-side*span*.52,inner=cx+side*w*.153
+      c.beginPath();c.moveTo(end,my)
+      c.bezierCurveTo((end+inner)/2,my,(end+inner)/2,cy,inner,cy)
+      c.strokeStyle='#ffffff43';c.lineWidth=1;c.stroke()
+      const ax=side<0?inner:end,ay=side<0?cy:my
+      for(const dy of [-3,3])line([ax-5,ay+dy],[ax,ay],'#aaa')
+      text((id>=F?'▷  ':id>=N?'∿  ':'')+points[id].title,a,my-6,clamp(w*.014,12,18),'#fff',false,span)
+      text(edge.label,a,my+12,clamp(w*.009,10,13),'#aaa',false,span)
+      labels.push([a,my,span/2,step/2,id])
     })
-    if(ids.length&&w>650){
-      const px=w*(.5+side*.18),dx=w*.015
-      line([px-dx,cy],[px+dx,cy],'#999')
-      for(const d of [-1,1])line([px+dx,cy],[px+dx-5,cy+d*4],'#aaa')
-    }
+  }
+  if(pages()>1){
+    text('‹     '+(page+1)+' / '+pages()+'     ›',w/2,h*.842,16,'#eee')
+    labels.push([w/2-32,h*.842,32,19,-2],[w/2+32,h*.842,32,19,-3])
   }
   c.restore()
 }
@@ -419,7 +495,7 @@ function graph(u){
   const screen=pts.map(mapPoint).map(([x,y])=>[mix(fx,w/2,u)+(x-fx)*(1+u*3),mix(fy,h/2,u)+(y-fy)*(1+u*3)])
   const hubs=zones.map((_,i)=>mapPoint(zoneAt(i)))
   const lit=hover>=0?hover:results?results[0]:focus
-  const homeZone=near(w*.5,h*.5)
+  const homeZone=results?.length?points[results[0]].zone:near(w*.5,h*.5)
   if(level===0){
     const area=z<1.74?null:zones[homeZone]
     $('h1').textContent=area?.title||'Math Atlas'
@@ -428,19 +504,21 @@ function graph(u){
       $('h1').textContent=points[results[0]]?.title||'No matches'
       $('#math').textContent=results.length+' found'
     }
-    $('footer').textContent='Scroll to zoom    ·    Drag to pan'
+    $('footer').textContent=z<1.7&&!flat?'Drag to rotate    ·    Scroll to zoom':'Scroll to zoom    ·    Drag to pan'
   }
   c.save();c.globalAlpha=1-u
-  const blend=.085+.38*fade(2,6,z)
-  for(const [i,j] of edges){
+  if(!flat&&z<2.5){c.save();c.globalAlpha*=(1-fade(1.35,2.45,z));wireframe();c.restore()}
+  const blend=1-bundle*(1-.38*fade(2,6,z))
+  for(const {src:i,dst:j,properties} of relations){
     if(results&&!results.includes(i)&&!results.includes(j))continue
     const [x,y]=screen[i],[xx,yy]=screen[j],a=points[i].zone,b=points[j].zone
-    if(portrait&&z>3&&a!==homeZone&&b!==homeZone)continue
+    if(z>3&&a!==homeZone&&b!==homeZone)continue
     const [hx,hy]=hubs[a],[kx,ky]=hubs[b]
     if(Math.max(x,xx,hx,kx)<0||Math.min(x,xx,hx,kx)>w||Math.max(y,yy,hy,ky)<0||Math.min(y,yy,hy,ky)>h)continue
     const active=i===lit||j===lit
     c.beginPath();c.moveTo(x,y)
-    if(a===b)c.quadraticCurveTo(mix(hx,(x+xx)/2,.66),mix(hy,(y+yy)/2,.66),xx,yy)
+    if(!bundle)c.lineTo(xx,yy)
+    else if(a===b)c.quadraticCurveTo(mix(hx,(x+xx)/2,.66),mix(hy,(y+yy)/2,.66),xx,yy)
     else{
       const u=mix(hx,x,blend),v=mix(hy,y,blend),s=mix(kx,xx,blend),t=mix(ky,yy,blend)
       const ax=(u+s)/2+(t-v)*.18,ay=(v+t)/2-(s-u)*.18
@@ -448,17 +526,19 @@ function graph(u){
       c.quadraticCurveTo(ax,ay,(ax+s)/2,(ay+t)/2)
       c.quadraticCurveTo(s,t,xx,yy)
     }
-    c.strokeStyle=active?'#ff344bb8':z>2?'#bbbbbb18':a===b?'#bcbcbc32':j>=N?'#ccc4':'#ccc2'
+    c.strokeStyle=active?'#ff344beb':z>2?'#bbbbbb15':a===b?'#cccccc37':properties.featured===false?'#cccccc09':'#cccccc1e'
     c.lineWidth=active?1.3:.72;c.stroke()
   }
   for(const [id,[x,y]] of screen.entries()){
     if(results&&!results.includes(id))continue
-    if(x<0||x>w||y<0||y>h||portrait&&z>3&&points[id].zone!==homeZone)continue
-    dot(x,y,id<N?clamp(w/540,1.35,2.5):clamp(w/285,2.5,4),id===lit?red:id>=N?'#fff':'#d0d0d0')
+    if(x<0||x>w||y<0||y>h||z>3&&points[id].zone!==homeZone)continue
+    const front=flat?1:(pts[id][2]+1)/2
+    dot(x,y,(id<N?clamp(w/570,1.45,2.45):clamp(w/320,2.2,3.6))*(.66+.44*front),id===lit?red:id>=N?'#fff':front<.4?'#999':'#eee')
   }
   if(markers<1){
     c.globalAlpha=(1-u)*(1-markers)
-    zones.forEach(({title,kind,count},i)=>{
+    if(!flat)callouts(hubs)
+    else zones.forEach(({title,kind,count},i)=>{
       const [x,y]=hubs[i],size=portrait?clamp(w*.035,11,16):clamp(w*.014,13,24)
       const yy=y+(portrait?h*.027:h*.055)
       const max=portrait?w*.435:w*.218
@@ -475,7 +555,7 @@ function graph(u){
     const ids=[...(results||points.keys())].sort((a,b)=>(b===lit)-(a===lit)||(b>=N)-(a>=N))
     for(const id of ids){
       const [x,y]=screen[id],p=points[id],film=id>=N
-      if(x<9||x>w-9||y<66||y>h-54||portrait&&z>3&&p.zone!==homeZone)continue
+      if(x<9||x>w-9||y<66||y>h-54||z>3&&p.zone!==homeZone)continue
       const span=film?clamp(w*z*.057,52,154):clamp(w*.12,70,136)
       if(y>h-95&&Math.abs(x-w/2)<190+span/2||y<117&&x<Math.min(360,w*.8))continue
       if(taken.some(([a,b,k])=>Math.abs(a-x)<(span+k)*.515&&Math.abs(b-y)<34+eq*19+anim*65))continue
@@ -510,7 +590,21 @@ function shape(u){
   const project=(a,b,z)=>[cx+k*(.917*a+.399*b),cy+k*(.122*a-.279*b-.953*z)]
   c.save();c.globalAlpha=u
   const spec=points[focus].template
-  if(spec){
+  if(focus===225||focus===228){
+    const r=u*Math.min(w*.29,h*.31),y=cy-r*.23,f=clamp(phase*1.27-.12)
+    line([cx-r,y],[cx+r,y],'#ddd',2.3)
+    c.beginPath();c.moveTo(cx-r,y);c.quadraticCurveTo(cx,y+1.6*r,cx+r,y);c.strokeStyle=red;c.lineWidth=2.6;c.stroke()
+    for(const i of [-1,0,1]){
+      const x=cx+i*r
+      dot(x,y,8,'#fff')
+      text(['A','B','C'][i+1],x,y-41,24,'#fff',true)
+      if(i>=0)for(const dy of [-7,7])line([x-21,y+dy],[x-9,y],'#ddd',2)
+    }
+    line([cx+r-20,y+13],[cx+r-6,y+10],red,2);line([cx+r-5,y+24],[cx+r-6,y+10],red,2)
+    text('f',cx-.5*r,y-23,22,'#ddd',true);text('g',cx+.5*r,y-23,22,'#ddd',true)
+    text('g ∘ f',cx,y+.8*r+28,25,red,true)
+    dot(cx+(2*f-1)*r,y,10,red);dot(cx+(2*f-1)*r,y+3.2*r*f*(1-f),8,'#fff')
+  }else if(spec){
     const extent=spec.scene==='projection'?w*.153:spec.code?w*.24:w*.31
     construction(spec.scene,cx,cy,u*Math.min(extent,h*.247),phase,spec.cycles,true)
   }else if(focus===268||focus===269){
@@ -582,10 +676,10 @@ function draw(now){
   c.clearRect(0,0,w,h)
   project()
   if(depth<1)graph(depth)
-  if(depth>0&&focus<N){
+  if(depth>0&&(focus<N||medium)){
     if(playing&&level===1&&!document.hidden)phase=(phase+dt/7)%1
     if(medium)connections(depth);else shape(depth)
-    if(level===1)$('footer').textContent=slides[focus].text[3+(medium?0:Math.floor(phase*3))]
+    if(level===1)$('footer').textContent=focus>=N?'Zoom in to open this '+points[focus].kind:slides[focus].text[3+(medium?0:Math.floor(phase*3))]
   }
   if(!level&&cam.z>3&&!reduced)clock+=dt*1000
   if(depth!==goal||level===1&&playing||!level&&cam.z>3&&!reduced||Math.abs(cam.x-tx)+Math.abs(cam.y-ty)+Math.abs(cam.z-zoom)>.001)redraw()
@@ -636,15 +730,18 @@ function open(id,steps=false,full=false){
   const old=level
   if(old===2){$('#sample').replaceChildren();movie.pause();movie.classList.remove('active')}
   if(!level||focus!==id)phase=0
-  if(id<N){staged=steps;medium=steps&&!full}
+  page=0
+  const inspecting=steps&&!full
+  if(id<N||inspecting){staged=steps;medium=inspecting}
   else if(!old){staged=false;medium=false}
-  origin=old===1&&id>=N?1:0
+  origin=old===1&&id>=N&&!inspecting?1:0
   if(origin){originLesson=focus;returnMedium=medium}
-  focus=id;level=id<N?1:2;hover=-1;delta=0;gate=performance.now()+400
+  if(id>=N&&!inspecting)medium=false
+  focus=id;level=id<N||inspecting?1:2;hover=-1;delta=0;gate=performance.now()+400
   playing=!reduced
   document.body.classList.remove('overview')
   if(level===1){
-    const [title,,eq]=slides[id].text
+    const [title,,eq]=id<N?slides[id].text:[points[id].title,null,points[id].kind]
     $('h1').textContent=title;$('#math').textContent=eq
     $('#next').textContent=!medium&&points[id].template?.code?'↳  src/columns.blood   /   '+points[id].template.code:staged&&!medium&&points[id].feature!=null?'▷  '+points[F+points[id].feature].title:''
     $('footer').className=''
@@ -652,7 +749,7 @@ function open(id,steps=false,full=false){
     choice=id===N+11?0:1
     showMedia(id<F?samples[id-N]:points[id])
   }
-  const hash=id<N?(medium?'links-':'lesson-')+(id+1):id<F?'sim-'+(id-N+1):'video-'+(id-F+1)
+  const hash=id<N||medium?(medium?'links-':'lesson-')+(id+1):id<F?'sim-'+(id-N+1):'video-'+(id-F+1)
   history.replaceState(null,'','#'+hash)
   last=0;redraw()
 }
@@ -679,9 +776,9 @@ function back(){
 let originLesson=336,priorClip=null
 function descend(){
   if(level===0){
-    if(hover>=0)open(hover,true)
+    if(hover>=0&&hover<points.length)open(hover,true)
     else if(results){if(results.length)open(results[0],true)}
-    else if(zoom<1.8)region(7)
+    else if(zoom<1.8)region(hover>=points.length?hover-points.length:coreZone)
     else{
       const id=hit(w/2,h/2)
       open(id>=0?id:points.findIndex(p=>p.zone===near(w/2,h/2)),true)
@@ -738,10 +835,14 @@ function seek(sign){
 }
 function hit(x,y){
   for(const [a,b,rx,ry,id] of labels)if(Math.abs(a-x)<=rx&&Math.abs(b-y)<=ry)return id
-  if(level||cam.z<1.7)return -1
+  if(level)return -1
+  if(cam.z<1.7){
+    const i=near(x,y),[a,b]=mapPoint(zoneAt(i))
+    return Math.hypot(x-a,y-b)<globeRadius()*.21?points.length+i:-1
+  }
   let best=20,id=-1
   pts.forEach((pt,i)=>{
-    if(results&&!results.includes(i))return
+    if(results&&!results.includes(i)||cam.z>3&&points[i].zone!==near(w/2,h/2))return
     const [a,b]=mapPoint(pt),d=Math.hypot(x-a,y-b)
     if(d<best){id=i;best=d}
   })
@@ -753,6 +854,9 @@ function wheel(d,x,y){
   if(now-lastWheel>240||d*delta<0)delta=0
   lastWheel=now
   if(level){
+    if(level===1&&medium&&pages()>1&&!portrait&&(x<w*.29||x>w*.71)){
+      page=clamp(page+Math.sign(d),0,pages()-1);gate=now+240;redraw();return
+    }
     delta+=d
     if(delta>45)back()
     else if(delta< -45)descend()
@@ -760,6 +864,7 @@ function wheel(d,x,y){
   }
   let id=hit(x,y)
   if(results&&id<0&&hit(w/2,h/2)>=0){x=w/2;y=h/2;id=hit(x,y)}
+  if(d<0&&id>=points.length){[x,y]=mapPoint(zoneAt(id-points.length))}
   const old=zoom
   const z=clamp(zoom*Math.exp(clamp(-d*.005,-.38,.38)),1,14)
   if(d<0&&id>=0&&id<points.length&&cam.z>=3.4&&z>=4.9){open(id,true);return}
@@ -786,7 +891,7 @@ canvas.onpointerdown=e=>{
   canvas.setPointerCapture(e.pointerId)
   pointers.set(e.pointerId,[e.clientX,e.clientY])
   if(pointers.size===2){gesture=gap();drag=null}
-  else drag={x:e.clientX,y:e.clientY,tx,ty,phase,moved:false}
+  else drag={x:e.clientX,y:e.clientY,tx,ty,phase,yaw,pitch,moved:false}
 }
 canvas.onpointermove=e=>{
   const x=e.clientX,y=e.clientY
@@ -799,7 +904,8 @@ canvas.onpointermove=e=>{
     const dx=x-drag.x,dy=y-drag.y
     if(Math.hypot(dx,dy)>4)drag.moved=true
     if(!drag.moved)return
-    if(!level){tx=clamp(drag.tx+dx,-w*zoom,w*zoom);ty=clamp(drag.ty+dy,-h*zoom,h*zoom);cam.x=tx;cam.y=ty}
+    if(!level&&!flat&&zoom<1.36){yaw=drag.yaw+dx*.007;pitch=clamp(drag.pitch-dy*.007,-1.55,1.55)}
+    else if(!level){tx=clamp(drag.tx+dx,-w*zoom,w*zoom);ty=clamp(drag.ty+dy,-h*zoom,h*zoom);cam.x=tx;cam.y=ty}
     else if(level===1){playing=false;phase=(drag.phase+dx/w+10)%1}
   }else{
     hover=hit(x,y)
@@ -812,6 +918,7 @@ canvas.onpointerup=e=>{
   if(drag&&!drag.moved){
     const id=hit(e.clientX,e.clientY)
     if(level===2)toggle()
+    else if(id===-2||id===-3){page=(page+(id===-2?-1:1)+pages())%pages();redraw()}
     else if(id>=0)open(id,true)
     else if(level)descend()
   }
@@ -821,6 +928,9 @@ canvas.onpointercancel=e=>{pointers.delete(e.pointerId);drag=null}
 addEventListener('keydown',e=>{
   if(e.metaKey||e.altKey||e.ctrlKey)return
   if(reader){if(['Escape','-'].includes(e.key))back();return}
+  if(!level&&['2','6'].includes(e.key)){flat=e.key==='6';search.value='';results=null;home();return}
+  if(!level&&e.key==='b'){bundle=bundle>=.99?0:Math.min(1,bundle+.25);redraw();return}
+  if(level===1&&medium&&['ArrowUp','ArrowDown'].includes(e.key)){page=(page+(e.key==='ArrowUp'?-1:1)+pages())%pages();redraw();return}
   if(e.key==='Escape'||e.key==='-')back()
   else if(e.key==='Enter'||e.key==='+')descend()
   else if(e.key==='ArrowLeft'||e.key==='ArrowRight')seek(e.key==='ArrowRight'?1:-1)

@@ -85,3 +85,13 @@ node films/workshop.mjs
 ```
 
 The film lands at `build/workshop/workshop.mp4`. Review it, copy the approved cut to `docs/workshop.mp4`, set its length in `src/templates.blood` and rerun `python3 templates/compose.py --previews`. Use `./films/oscillations.sh build/new-oscillations` to regenerate the separate circle-to-pendulums example in a fresh directory.
+
+## Inside category theory
+
+[Watch the 14-second cut](https://timcash.github.io/#video-36). From the repository root with Node installed and the Atlas graph composed, render the master with
+
+```sh
+ATLAS_GLOBE=1 ./films/bloodshot.sh --fps 30 --shutter-samples 1 -o "$PWD/build/category-sphere.mp4"
+```
+
+[globe.mjs](globe.mjs) reads the published graph geometry, keeps a representative route per directed neighborhood pair and preserves the links at the focal lesson, excluding the film itself. [globe.blood](globe.blood) animates the camera and unfolds the graph into the composition diagram. The master is 2560 × 1440 at 30 fps. The web player uses a 1080p H.264 copy.

@@ -1,7 +1,7 @@
 namespace atlas
 
 pub enum Msg {
-    BodyStep(u64), Force(f64), Bundle, FixtureCase(u64), JointLab(u64), Links, HoldDown, Station, Verify, Heat, Gain, Circle, Panels(u64), Weld, Compare, Sync, LabOpen, LabSelect(u64), Restart, Tune(f64), Piano, Strike, PauseAction, System, Poll, Send, Clear, Edit(str), Filter(str)
+    Live, BodyStep(u64), Force(f64), Bundle, FixtureCase(u64), JointLab(u64), Links, HoldDown, Station, Verify, Heat, Gain, Circle, Panels(u64), Weld, Compare, Sync, LabOpen, LabSelect(u64), Restart, Tune(f64), Piano, Strike, PauseAction, System, Poll, Send, Clear, Edit(str), Filter(str)
     Touch(u64,f32,f32,f32,f32,f32)
     Layout(u64)
     Beat(u64)
@@ -10,6 +10,14 @@ pub enum Msg {
 }
 
 pub struct State {
+    revision:u64=0
+    world:Vec<GlobePoint>=sphere_nodes()
+    globe:bool=false
+    kg:Knowledge=knowledge()
+    inspect_id:u64=PLACES
+    rel_page:u64=0
+    return_site:u64=PLACES
+    spread:f32=1.0
     reading_code:bool=false
     code_top:u64=0
     medium:bool=false
@@ -132,6 +140,7 @@ pub fn layout_name(f:u64) -> str {
 }
 
 pub fn draw(s: State, mut v:ui.View<Msg>) {
+    v.key(.Char {ch:'j'},ui.Mods {cmd:true},.Live)
     if s.system {panel(s,mut v);return}
     let w = v.width()
     let h = v.height()
@@ -282,6 +291,8 @@ pub fn reset(mut s:State) {
 pub fn layout(mut s:State,m:u64) {
     s.reading_code=false
     s.detail=false
+    s.inspect_id=PLACES
+    s.return_site=PLACES
     s.mode=m
     s.d[0]=if m==5 {0.0} else {m.to_f64()}
     s.settle=if m==4 {100} else {0}
@@ -297,6 +308,11 @@ pub fn on(mut s:State,move msg:Msg,move cmds:ui.Cmds<Msg>,inbox:std.sync.Channel
     let new_beat=false
     if msg is .Advance(_) {if !s.links.active {s.flight=0}}
     match msg {
+        .Live => {
+            let data:[f32;9]=[0.0;9]
+            let op=Counters.live(1,mut data)
+            if op>0 {command_view(mut s,op,data[0],data[1])}
+        }
         .Filter(q) => if !s.detail {search_map(mut s,q)}
         .Links => toggle_index(mut s)
         .Circle => compare_circle(mut s)
@@ -388,8 +404,14 @@ pub fn on(mut s:State,move msg:Msg,move cmds:ui.Cmds<Msg>,inbox:std.sync.Channel
         }
         .Clear => if !s.meter.pending {s.meter.lines.clear();s.meter.status="";s.meter.prompt=""}
         .Touch(kind,x,y,w,h,dy) => touch(mut s,kind,x,y,w,h,dy)
-        .Layout(m) => layout(mut s,m)
-        .Advance(i) => if s.links.active {page_link(mut s,i==1)} else if s.clip<CLIPS {
+        .Layout(m) => {
+            s.globe=m==1
+            layout(mut s,if m==1 {5} else {m})
+            if s.globe {s.focus=228}
+        }
+        .Advance(i) => if s.links.active {page_link(mut s,i==1)}
+        else if s.detail && s.medium && pages_for(s,s.viewport_h)>1 {turn_page(mut s,i==1,s.viewport_h)}
+        else if s.clip<CLIPS {
             s.playing=false
             seek_clip=if i==1 {1} else {-1}
         } else if s.compare.active {
@@ -434,7 +456,7 @@ pub fn on(mut s:State,move msg:Msg,move cmds:ui.Cmds<Msg>,inbox:std.sync.Channel
         .Conformal => open_lesson(mut s,218)
         .Product => open_lesson(mut s,246)
         .Toggle => s.playing = !s.playing
-        .Open => if s.links.active {open_link(mut s)} else if s.mode==5 && !s.detail && !s.in_lab && !s.piano && s.hits.len()>0 {if s.best<PLACES {enter_site(mut s,s.best)}} else {deeper(mut s)}
+        .Open => if s.links.active {open_link(mut s)} else if s.mode==5 && !s.detail && !s.in_lab && !s.piano && s.hits.len()>0 {if s.best<PLACES {inspect_site(mut s,s.best)}} else {deeper(mut s)}
         .Back => if s.links.active {previous_link(mut s)} else if s.compare.active {s.compare.leaving=true;s.running=true} else if s.system {s.system=false} else if s.in_lab || s.piano || s.detail {shallower(mut s)} else if s.mode==5 && s.hits.len()>0 {search_map(mut s,"")} else {reset(mut s)}
         .Reset => {
             if s.detail {s.angle=TAU*0.25; s.tick=0; s.playing=false}
@@ -508,6 +530,7 @@ pub fn on(mut s:State,move msg:Msg,move cmds:ui.Cmds<Msg>,inbox:std.sync.Channel
     if s.in_lab || s.piano || s.detail {s.goal=0.0}
     if s.detail && s.focus==CIRCLE && !s.medium && !old_detail && !s.in_lab && !s.piano {compare_circle(mut s)}
     let flying=s.compare.active && (s.compare.zoom<1.0 || (s.compare.quad>0.0 && s.compare.quad<1.0) || (s.compare.count==4 && s.compare.quad==0.0) || (s.compare.count==2 && s.compare.quad==1.0))
+    camera_status(s)
     sync_previews(mut s)
     let moving=previewing(s) || s.cool>0 || (s.detail && s.lift<1.0) || (!s.detail && s.lift>0.0)
     if !s.pending && (moving || flying || s.goal>0.0 || (s.playing && s.detail && s.clip==CLIPS) || s.settle>0 || s.running) {
@@ -518,6 +541,7 @@ pub fn on(mut s:State,move msg:Msg,move cmds:ui.Cmds<Msg>,inbox:std.sync.Channel
 }
 pub fn main() -> u8 {
     provide {ui.WindowHost,Counters,ga.Engine,atlas.movie.Mac,std.sys.Host,std.tasks.PoolTasks} {
+        if std.os.args().contains("--live") {return Counters.command().to_u8()}
         if std.os.args().contains("--neural-check") {return check_duel()}
         if std.os.args().contains("--weld-check") {return check_weld()}
         let home=std.sys.Env.var("HOME") ?? ""
@@ -530,12 +554,15 @@ pub fn main() -> u8 {
         let start_in_system=std.os.args().contains("--system")
         let code=scope {
             let worker=fork {agent_loop(bin,inbox,replies,stop)}
-            let state=State {d:dataset(),topics:course(),focus:336,mode:5,system:start_in_system}
+            let state=State {d:dataset(),topics:course(),focus:228,mode:5,globe:true,system:start_in_system}
             if start_in_system {measure(mut state.meter)}
             let sh=ui.Window.open(1200.0,760.0,"Math Atlas",.Dark,.Standard {})
             let rc=2u8
             if sh.is_open() {
                 math_type(mut sh)
+                let data:[f32;9]=[0.0;9]
+                data[0]=PLACES.to_f32()
+                if Counters.live(0,mut data)==1 {camera_status(state)}
                 let scene=ui.Scene.open<Msg>(512,1200.0,760.0)
                 sh.run_with(mut scene,mut state,16,draw,|mut s,move msg,move cmds| on(mut s,move msg,move cmds,inbox,replies,stop))
                 sh.close()

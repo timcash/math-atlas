@@ -4,9 +4,9 @@ from pathlib import Path
 root=Path('docs')
 import sys
 sys.path.insert(0,str(Path('templates').resolve()))
-from compose import catalog
+from compose import catalog,ordered
 rows,films,labs=catalog()
-cuts=labs+films+[dict(r['film']) for r in rows if r['film']['file']]
+cuts=labs+ordered(films+[dict(r['film']) for r in rows if r['film']['file']])
 w,h,n=144,81,16
 buf=bytearray()
 for row in cuts:

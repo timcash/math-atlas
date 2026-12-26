@@ -56,6 +56,9 @@ pub fn export_catalog() -> u8 needs {std.sys.Stdio} {
     film_cut(11,"Training to welding","training-weld.mp4",0,50,6,[297, 296, 249])
     film_cut(6,"Heat to welding","weld-course.mp4",0,77,7,[267, 268, 269, 336, 270, 276, 316, 332, 330, 288, 278, 339, 341, 324, 325, 342, 340, 289, 308, 309, 310, 327, 333, 321, 320, 319, 323, 345, 343, 344, 346])
     film_cut(3,"Vectors to motion","vectors-motion.mp4",0,84,0,[242, 243, 244, 245, 246, 247, 248, 249])
+    film_cut(3,"Inside category theory","category-sphere.mp4",0,14,12,[228,224,225,226,227])
+    // Preserve public numbers of the two earlier template recordings.
+    std.sys.Stdio.eprintln("position\t36")
     0
 }
 priv fn catalog_sample(title:str,file:str,start:u64,seconds:u64) needs {std.sys.Stdio} {

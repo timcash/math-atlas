@@ -5,6 +5,8 @@ namespace atlas
 // Native read-only counters. The single Mach allocation per sample is released
 // in the same scope. No subprocess, shell, sudo or persistent monitoring daemon.
 pub extern service Counters {
+    fn live(op:i32,@ptr mut data:[f32]) -> i32 = "atlas_live"
+    fn command() -> i32 = "atlas_command"
     fn tiles(@ptr xy:[f32],count:i32,frame:i32,width:f32,height:f32,alpha:f32) -> i32 = "atlas_previews"
     fn clip(chapter:i32,play:i32,step:i32,hidden:i32,file:std.ffi.CStr,start:i32,seconds:i32) -> i32 = "atlas_clip"
     fn host() -> u32 = "mach_host_self"

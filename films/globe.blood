@@ -1,0 +1,132 @@
+namespace bloodshot.atlas_globe
+
+priv struct Point {x:f32,y:f32,z:f32}
+priv struct Rig {pts:Vec<Point>,arcs:Vec<u64>,groups:Vec<u64>,inputs:Vec<str>,outputs:Vec<str>}
+priv fn pt(x:f32,y:f32) -> ui.canvas.Pt {ui.canvas.Pt.new(x,y)}
+priv fn fade(t:f32,a:f32,b:f32) -> f32 {
+    let u=std.num.clamp((t-a)/(b-a),0.0,1.0)
+    u*u*(3.0-2.0*u)
+}
+priv fn ink(f:f32,hot:bool) -> ui.Color {
+    if hot {ui.Color.srgb(255u8,48u8,68u8,f)} else {ui.Color.srgb(242u8,242u8,246u8,f)}
+}
+priv fn pen(k:f32,f:f32,hot:bool) -> ui.canvas.StrokeStyle {
+    ui.canvas.StrokeStyle {ink:ink(f,hot),width:k,caps:ui.CAP_ROUND}
+}
+priv fn dot(mut c:ui.canvas.Ctx,p:ui.canvas.Pt,r:f32,f:f32,hot:bool) {
+    c.arc(p,r*0.5,0.0,6.284,pen(r,f,hot))
+}
+priv fn words(mut v:ui.View<bloodshot.PreviewMsg>,mut stage:bloodshot.Stage,k:str,str0:str,x:f32,y:f32,em:f32,f:f32,lit:bool) {
+    if f<0.01 {return}
+    stage.type_line(mut v,k,str0,x,y,bloodshot.TypeStyle.new(em,ui.FACE_MEDIUM,ink(f,lit)))
+}
+impl bloodshot.Painter for Rig {
+    fn draw(r:Rig,sample:bloodshot.Sample,mut stage:bloodshot.Stage,mut v:ui.View<bloodshot.PreviewMsg>) {
+        let time=bloodshot.ramp(sample.t_ns,0,14000000000)*14.0
+        let t=fade(time,3.0,5.5)*(1.0-fade(time,11.2,14.0))
+        let f=1.0-fade(t,0.05,0.97)
+        let alpha=fade(t,0.15,0.88)
+        let yaw=1.4*std.f32.sin(time*0.44879895)
+        let (sn,cs)=std.f32.sin_cos(yaw)
+        let (sp,cp)=std.f32.sin_cos(0.3*std.f32.sin(0.8975979*time))
+        let rad=282.0f32+19.0*t*t
+        let coords:Vec<ui.canvas.Pt>=[]
+        for q in r.pts {
+            coords.push(pt(640.0+rad*(q.x*cs+q.z*sn),365.0+rad*(q.y*cp-(q.z*cs-q.x*sn)*sp)))
+        }
+        let size=ui.Size {w:1280.0,h:720.0}
+        let bg=v.style(ui.Style {bg:.Some(ui.Color.srgb(10u8,10u8,11u8,1.0))})
+        v.stack("stage",ui.Box {style:bg,w:.Fill,h:.Fill}) {mut v =>
+            if f>0.01 {
+                v.canvas("rim",size) {mut c,_ =>
+                    c.arc(pt(640.0,365.0),rad,0.0,6.284,pen(1.0,f*0.4,false))
+                    for j:u64 in 0..7 {
+                        let a=yaw+j.to_f32()*0.448799
+                        let prev=pt(0.0,0.0)
+                        for m:u64 in 0..57 {
+                            let (u,w)=std.f32.sin_cos(0.11219974*m.to_f32())
+                            let next=pt(640.0+rad*u*std.f32.cos(a),365.0+rad*(w*cp-sp*u*std.f32.sin(a)))
+                            if m>0 {c.line(prev,next,pen(0.75,0.15*f,false))}
+                            prev=next
+                        }
+                    }
+                }
+                for batch:u64 in 0..(r.arcs.len()+159)/160 {
+                    v.canvas("arc$batch",size) {mut c,_ =>
+                        for j in batch*80..std.num.min(batch*80+80,r.arcs.len()/2) {
+                            let a=r.arcs[2*j]
+                            let b=r.arcs[2*j+1]
+                            let x=coords[r.groups[a]]
+                            let y=coords[r.groups[b]]
+                            let hot=a==228 || b==228
+                            let stroke=if hot {pen(1.45,f,true)} else {pen(0.69,0.24*f,false)}
+                            let mid=ui.canvas.Pt.mid(x,y)
+                            c.quad_bezier(coords[a],x,mid,stroke)
+                            c.quad_bezier(mid,y,coords[b],stroke)
+                        }
+                    }
+                }
+                for j:u64 in 0..(SITES+119)/120 {
+                    v.canvas("stars$j",size) {mut c,_ =>
+                        for i in j*120..std.num.min(j*120+120,SITES) {
+                            dot(mut c,coords[i],if i==228 {6.0} else {2.1},f,i==228)
+                        }
+                    }
+                }
+            }
+            if alpha>0.01 {
+                let y=326.0f32
+                let k=142.0*t
+                let phase=std.num.clamp((time-5.25)/4.5,0.0,1.0)
+                v.canvas("arrows",size) {mut c,_ =>
+                    let a=pt(640.0-k,y)
+                    let b=pt(640.0,y)
+                    let d=pt(640.0+k,y)
+                    let m=pt(640.0,y+1.58*k)
+                    c.line(a,d,pen(2.2,alpha,false))
+                    c.quad_bezier(a,m,d,pen(2.4,alpha,true))
+                    for p in [b,d] {
+                        c.line(pt(p.x-23.0,y-7.0),pt(p.x-10.0,y),pen(2.0,alpha,false))
+                        c.line(pt(p.x-23.0,y+7.0),pt(p.x-10.0,y),pen(2.0,alpha,false))
+                    }
+                    c.line(pt(d.x-20.0,y+13.0),pt(d.x-6.0,y+10.0),pen(2.0,alpha,true))
+                    c.line(pt(d.x-5.0,y+24.0),pt(d.x-6.0,y+10.0),pen(2.0,alpha,true))
+                    for p in [a,b,d] {dot(mut c,p,8.0,alpha,false)}
+                    let x=640.0+k*(2.0*phase-1.0)
+                    dot(mut c,pt(x,y),7.0,alpha,true)
+                    dot(mut c,pt(x,y+3.16*k*phase*(1.0-phase)),7.0,alpha,false)
+                }
+                words(mut v,mut stage,"A","A",489.0,277.0,23.0,alpha,false)
+                words(mut v,mut stage,"B","B",632.0,277.0,23.0,alpha,false)
+                words(mut v,mut stage,"C","C",774.0,277.0,23.0,alpha,false)
+                words(mut v,mut stage,"f","f",564.0,296.0,18.0,alpha,false)
+                words(mut v,mut stage,"g","g",703.0,296.0,18.0,alpha,false)
+                words(mut v,mut stage,"h","g ∘ f",614.0,460.0,24.0,alpha,true)
+                words(mut v,mut stage,"eq","(g ∘ f)(x) = g(f(x))",500.0,560.0,30.0,alpha,false)
+                for side:u64 in 0..2 {
+                    let rows=if side==0 {r.inputs.clone()} else {r.outputs.clone()}
+                    let x=if side==0 {95.0f32} else {920.0}
+                    let top=370.0-rows.len().to_f32()*24.0
+                    words(mut v,mut stage,"head$side",if side==0 {"INPUTS"} else {"OUTPUTS"},x,top-46.0,15.0,alpha*0.6,false)
+                    for i in 0..rows.len() {words(mut v,mut stage,"item$side-$i",rows[i],x,top+i.to_f32()*48.0,21.0,alpha,false)}
+                }
+            }
+            words(mut v,mut stage,"title","Category theory",40.0,30.0,39.0,1.0,false)
+            words(mut v,mut stage,"subtitle","A → B → C",42.0,89.0,23.0,1.0,true)
+        }
+    }
+}
+pub fn main() -> u8 {
+    provide {bloodshot.FilmHost} {
+        try {
+        let seq=bloodshot.Seq.new()
+        let _=seq.beat("Category theory")
+        seq.seek(14000000000)
+        let film=bloodshot.Scene<Rig> {
+            title:"Category theory",duration_ns:14000000000,rig:fixture(),shaders:bloodshot.gpu.ShaderTable {},cuts:[],
+            tl:seq.compile_timeline()?,audio:[],spec:bloodshot.CanvasSpec {width_px:bloodshot.EvenPx(2560u32),height_px:bloodshot.EvenPx(1440u32),fps:bloodshot.Fps(30u32),..bloodshot.CanvasSpec.hd1080p60()}
+        }
+        bloodshot.run_cli(film)}
+        catch {e=>{std.sys.Stdio.eprintln(e.detail);1u8}}
+    }
+}

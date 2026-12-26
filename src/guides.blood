@@ -12,7 +12,7 @@ pub fn wire(s:State,p:Lens,j:u64,a:f64) -> ui.canvas.Pt {
         let r=if j==0 {0.21} else if j==1 {0.50} else if j==2 {0.76} else {1.063}
         x*=r
         y*=r
-    } else if s.mode==1 {
+    } else if s.mode==1 || s.mode==5 {
         if j<8 {
             let (sn,cs)=std.f64.sin_cos(j.to_f64()*TAU/16.0)
             x=u*cs
@@ -48,7 +48,7 @@ pub fn wire(s:State,p:Lens,j:u64,a:f64) -> ui.canvas.Pt {
 pub fn guides(s:State,p:Lens,mut v:ui.View<Msg>) {
     let size=ui.Size {w:p.w,h:p.h}
     if s.mode==4 { return }
-    let n:u64=if s.mode==0 {4} else if s.mode==1 {15} else if s.mode==2 {12} else {10}
+    let n:u64=if s.mode==0 {4} else if s.mode==1 || s.mode==5 {15} else if s.mode==2 {12} else {10}
     let multi:u64=if s.mode==0 {1} else {4}
     for batch in 0..(n+multi-1)/multi {
         v.canvas("guide$batch",size) {mut c,_ =>

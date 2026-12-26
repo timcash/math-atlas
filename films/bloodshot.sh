@@ -23,6 +23,18 @@ stage_file() {
     cat >"$draft"
     if cmp -s "$draft" "$file"; then rm "$draft"; else mv "$draft" "$file"; fi
 }
+if [[ ${ATLAS_GLOBE:-0} == 1 ]]; then
+    leaf="$bs/src/examples/studies/atlas_globe"
+    mkdir -p "$leaf"
+    stage_file main <films/globe.blood
+    node films/globe.mjs | stage_file geometry
+    rmdir "$staging"
+    trap - EXIT
+    cd "$bs"
+    ./scripts/bloodshot verify atlas_globe
+    if [[ $# -gt 0 ]]; then exec ./target/atlas_globe "$@"; fi
+    exit 0
+fi
 stage_file main <films/weld/main.blood
 if [[ ${ATLAS_TOPICS:-0} == 1 ]]; then
     python3 films/topics.py | stage_file topics

@@ -78,7 +78,7 @@ pub fn mesh(s:State,p:Lens,flying:bool,mut v:ui.View<Msg>) {
 pub fn explore(s:State,p:Lens,mut v:ui.View<Msg>) {
     if s.mode==5 && s.lift==0.0 {city(s,p,mut v);return}
     let i=clip_for(s.focus)
-    let a=if s.mode==5 {site_point(s,p,s.focus)} else if s.symbol && i<8 && s.mode==0 && s.zoom<1.5 {example_point(p,i)} else {pos(s,p,s.focus)}
+    let a=if s.mode==5 {site_point(s,p,focus_site(s))} else if s.symbol && i<8 && s.mode==0 && s.zoom<1.5 {example_point(p,i)} else {pos(s,p,s.focus)}
     let t=ease(s.lift,0.0,1.0)
     let center=glide(a,pt(p.w*0.5,p.h*0.51),t)
     if t<1.0 {
@@ -96,7 +96,7 @@ pub fn explore(s:State,p:Lens,mut v:ui.View<Msg>) {
         if t>0.0 {shade(mut v,p,t)}
     }
     if t>0.0 {
-        if s.medium {focus_scene(s,p,center,t,mut v)} else if s.focus>=CORE_LESSONS {template_slide(s,p,center,t,mut v)} else if i<CLIPS {
+        if s.medium {focus_scene(s,p,center,t,mut v)} else if s.focus==228 || s.focus==225 {composition_view(s,p,center,t,mut v)} else if s.focus>=CORE_LESSONS {template_slide(s,p,center,t,mut v)} else if i<CLIPS {
             if i==9 || i==10 {
                 v.canvas("derivative",ui.Size {w:p.w,h:p.h}) {mut c,_ =>
                     gaussian(mut c,s.focus,center,s.angle.to_f32(),std.num.min(0.34*p.w,0.39*p.h)*t)
@@ -118,6 +118,11 @@ pub fn explore(s:State,p:Lens,mut v:ui.View<Msg>) {
         v.canvas("playhead",ui.Size {w:p.w,h:p.h}) {mut c,_ =>
             c.line(pt(0.0,p.h-2.0),pt(p.w*(s.angle/TAU).to_f32(),p.h-2.0),stroke(ice(t),2.0))
         }
+    }
+    if s.medium && s.inspect_id<PLACES {
+        label(mut v,401,30.0,26.0,s.kg.nodes[s.inspect_id].label,29.0,white_ink(),false)
+        label(mut v,402,30.0,67.0,symbol_of(s,s.inspect_id),22.0,ice(t),false)
+        return
     }
     label(mut v,401,30.0,26.0,s.topics[s.focus][0],29.0,gray(255,1.0),false)
     formula(mut v,Bench {x:0.0,y:0.0,k:1.0},402,30.0,67.0,s.topics[s.focus][2],if s.topics[s.focus][2].len()>32 {18.0} else {24.0},ice(1.0))

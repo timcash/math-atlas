@@ -1,0 +1,99 @@
+namespace atlas
+
+// Direction always runs from the prerequisite to its consumer. A film's
+// launch shortcut is a separate relation and never a math prerequisite.
+@derive(Copy) pub enum NodeKind { Concept, Algorithm, Simulation, Film }
+@derive(Copy) pub enum EdgeKind { Teaches, Powers, Illustrates, Opens }
+pub enum Value { Text(str), Count(u64), Flag(bool) }
+pub struct Property {key:str,value:Value}
+pub struct Vertex {
+    id:u64
+    kind:NodeKind
+    label:str
+    properties:Vec<Property>=[]
+}
+pub struct Relation {
+    src:u64
+    dst:u64
+    kind:EdgeKind
+    label:str
+    properties:Vec<Property>=[]
+}
+pub struct Knowledge {
+    nodes:Vec<Vertex>=[]
+    edges:Vec<Relation>=[]
+    incoming:Vec<Vec<u64>>=[]
+    outgoing:Vec<Vec<u64>>=[]
+}
+pub fn node_kind(k:NodeKind) -> str {
+    match k {.Concept=>"concept",.Algorithm=>"algorithm",.Simulation=>"simulation",.Film=>"film"}
+}
+pub fn edge_kind(k:EdgeKind) -> str {
+    match k {.Teaches=>"teaches",.Powers=>"powers",.Illustrates=>"illustrates",.Opens=>"opens"}
+}
+priv fn connect(mut g:Knowledge,a:u64,b:u64,move k:EdgeKind) {
+    let j=g.edges.len()
+    let label=if a==358 && b==359 {"supplies readings"} else if a==359 && b==360 {"sets the layout"} else if a==362 && b==363 {"checks the stride"} else if a==226 && b==228 {"identity law"} else if a==227 && b==228 {"associative law"} else {match k {
+        .Teaches=>"leads to"
+        .Powers=>"used in"
+        .Illustrates=>"shown in"
+        .Opens=>"opens"
+    }}
+    let attrs:Vec<Property>=[]
+    if k is .Powers {attrs.push(Property {key:"featured",value:.Flag(for id in requirements(b-N) {if id==a {break true}} else {false})})}
+    g.edges.push(Relation {src:a,dst:b,kind:move k,label,properties:move attrs})
+    g.incoming[b].push(j)
+    g.outgoing[a].push(j)
+}
+pub fn knowledge() -> Knowledge {
+    let g=Knowledge {}
+    let topics=course()
+    for i:u64 in 0..PLACES {
+        let props:Vec<Property>=[]
+        let kind=if i>=FIRST_CLIP {NodeKind.Film} else if i>=N {NodeKind.Simulation} else if code_first(i)>0 {NodeKind.Algorithm} else {NodeKind.Concept}
+        let title=if i<N {topics[i][0].clone()} else if i<FIRST_CLIP {route_title(i-N)} else {clip_title(i-FIRST_CLIP)}
+        if i<N {
+            props.push(Property {key:"symbol",value:.Text(topics[i][2].clone())})
+            if code_first(i)>0 {props.push(Property {key:"line",value:.Count(code_first(i)+1)})}
+        } else if i>=FIRST_CLIP {
+            props.push(Property {key:"seconds",value:.Count(clip_seconds(i-FIRST_CLIP).to_u64())})
+        }
+        g.nodes.push(Vertex {id:i,kind:move kind,label:title,properties:move props})
+        g.incoming.push([])
+        g.outgoing.push([])
+    }
+    let d=dataset()
+    for j in 0..M {
+        let k=BASE+j*EDGE
+        connect(mut g,d[k].to_u64(),d[k+5].to_u64(),.Teaches)
+    }
+    for id in N..FIRST_CLIP {
+        for a in applications(id-N) {connect(mut g,a,id,.Powers)}
+    }
+    for i in 0..CLIPS {
+        for a in clip_math(i) {connect(mut g,a,FIRST_CLIP+i,.Illustrates)}
+        if film_lab(i)<SCENES {connect(mut g,FIRST_CLIP+i,N+film_lab(i),.Opens)}
+    }
+    move g
+}
+priv fn emit_props(props:Vec<Property>) needs {std.sys.Stdio} {
+    for p in props {
+        match p.value {
+            .Text(t)=>std.sys.Stdio.eprintln("property\t${p.key}\ttext\t$t")
+            .Count(v)=>std.sys.Stdio.eprintln("property\t${p.key}\tcount\t$v")
+            .Flag(b)=>std.sys.Stdio.eprintln("property\t${p.key}\tflag\t$b")
+        }
+    }
+}
+pub fn graph_export() -> u8 needs {std.sys.Stdio} {
+    let g=knowledge()
+    for v in g.nodes {
+        std.sys.Stdio.eprintln("node\t${v.id}\t${node_kind(v.kind)}\t${v.label}")
+        emit_props(v.properties)
+    }
+    for e in g.edges {
+        std.sys.Stdio.eprintln("relation\t${e.src}\t${e.dst}\t${edge_kind(e.kind)}\t${e.label}")
+        emit_props(e.properties)
+    }
+    0
+}

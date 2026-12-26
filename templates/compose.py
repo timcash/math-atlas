@@ -34,6 +34,7 @@ def catalog():
         elif kind=='film':
             zone,title,file,start,duration,lab=v
             films.append(dict(zone=int(zone),title=title,file=file,start=int(start),seconds=int(duration),lab=int(lab),inputs=[]))
+        elif kind=='position': films[-1]['position']=int(v[0])
         elif kind=='uses': films[-1]['inputs'].append(int(v[0]))
         else: raise ValueError(line)
     for row in lessons:
@@ -43,6 +44,14 @@ def catalog():
             first=next(i for i,v in enumerate(source) if re.match(r'(pub|priv) fn '+re.escape(row['code'])+r'\(',v))
             row.update(first=first,last=source.index('}',first))
     return lessons,films,labs
+
+def ordered(films):
+    regular=[f for f in films if 'position' not in f]
+    for f in sorted((f for f in films if 'position' in f),key=lambda f:f['position']):
+        if not 1<=f['position']<=len(regular)+1:
+            raise ValueError('Film slot out of range')
+        regular.insert(f['position']-1,f)
+    return regular
 
 def validate(rows,films,media=True):
     families,names,slugs={},{},set()

@@ -20,6 +20,7 @@ pub fn main() -> u8 {
         let args=std.os.args()
         if args.len()==2 && args[0]=="columns" {return atlas.column_export(args[1])}
         if args.len()==1 && args[0]=="catalog" {return atlas.export_catalog()}
+        if args.len()==1 && args[0]=="graph" {return atlas.graph_export()}
         if args.len()==1 && args[0]=="refinement" {return atlas.refinement_snapshot()}
         if args.len()==1 && args[0]=="workshop" {return atlas.workshop()}
         if args.len()==1 && args[0]=="joint-links" {return joint_links()}

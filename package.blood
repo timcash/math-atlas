@@ -3,7 +3,7 @@ Package {
     src: "src"
     entry: "atlas.main"
     ffi: Ffi {
-        macos: Link { c_sources: ["accel/bridge.m", "accel/clip.m"], c_flags: ["-fobjc-arc"], frameworks: ["AppKit", "QuartzCore", "Metal", "Foundation", "AVFoundation", "CoreVideo", "CoreMedia", "VideoToolbox", "CoreML", "IOKit", "CoreFoundation"] }
+        macos: Link { c_sources: ["accel/bridge.m", "accel/clip.m", "accel/control.m"], c_flags: ["-fobjc-arc"], frameworks: ["AppKit", "QuartzCore", "Metal", "Foundation", "AVFoundation", "CoreVideo", "CoreMedia", "VideoToolbox", "CoreML", "IOKit", "CoreFoundation"] }
         symbols: [
             "atlas_*",
             "MLModelConfiguration",

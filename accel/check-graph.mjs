@@ -55,3 +55,23 @@ for(let i=0;i<201;i++){
   const match=chart.match(new RegExp('\\n    '+i+'=>([-.0-9]+)'))
   assert.ok(Math.abs(sample(1,2,0,i)-Number(match[1]))<1e-9)
 }
+
+// Cross-check the compiled, labeled edges against the original prerequisites.
+const {relations}=graphData()
+const links=new Set(relations.map(e=>e.src+'>'+e.dst))
+assert.equal(links.size,relations.length)
+for(const [i,p] of points.entries()){
+  assert.ok(['algorithm','concept','simulation','film'].includes(p.kind)&&p.label)
+  for(const j of p.inputs)assert.ok(links.has(j+'>'+i))
+  const norm=Math.hypot(...p.world)
+  if(zones[p.zone].title==='Category theory')assert.ok(norm<.2)
+  else assert.ok(Math.abs(norm-1)<1e-6)
+}
+assert.equal(Math.hypot(...points[228].world),0)
+const rank=i=>i<slides.length?i:i<firstMovie?points.length+i:i
+for(const edge of relations){
+  assert.ok(edge.label&&edge.properties&&rank(edge.src)<rank(edge.dst))
+  if(edge.kind==='opens')assert.equal(edge.dst,slides.length+points[edge.src].lab)
+  else assert.ok(points[edge.dst].inputs.includes(edge.src))
+}
+console.log(relations.length,'unique labeled directed edges')

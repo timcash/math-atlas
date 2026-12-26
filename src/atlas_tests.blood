@@ -312,3 +312,60 @@ test "each algorithm opens the real function and backs out to the chart" {
     }
     assert count>=6
 }
+
+test "directed property graph covers each site and preserves relation direction" {
+    let g=knowledge()
+    assert g.nodes.len()==PLACES && g.edges.len()>M
+    for i in 0..g.edges.len() {
+        let edge=g.edges[i]
+        assert edge.src!=edge.dst && !edge.label.is_empty()
+        assert g.incoming[edge.dst].contains(i) && g.outgoing[edge.src].contains(i)
+        if edge.kind is .Teaches {assert edge.src<edge.dst && edge.dst<N}
+        if edge.kind is .Powers {assert edge.src<N && edge.dst>=N && edge.dst<FIRST_CLIP}
+        if edge.kind is .Illustrates {assert edge.src<N && edge.dst>=FIRST_CLIP}
+        if edge.kind is .Opens {assert edge.src>=FIRST_CLIP && edge.dst>=N && edge.dst<FIRST_CLIP}
+    }
+    for i in 0..PLACES {
+        assert g.nodes[i].id==i && !g.nodes[i].label.is_empty()
+        assert g.incoming[i].len()+g.outgoing[i].len()>0
+    }
+}
+
+test "sphere camera keeps the category at the origin through rotation and spread" {
+    let s=State {globe:true,d:dataset(),topics:course(),mode:5,focus:228}
+    command_view(mut s,1,68.0,31.0)
+    command_view(mut s,4,1.4,0.0)
+    let p=lens(s,1200.0,760.0)
+    assert ui.canvas.Pt.dist(site_point(s,p,228),pt(p.x,p.y))<0.01
+    for i in 0..PLACES {
+        let q=rotated(s,i)
+        let d=q.x*q.x+q.y*q.y+q.z*q.z
+        if s.sites[i].zone==CORE_ZONE {assert d<0.1} else {assert (d-1.0).abs()<0.00001}
+    }
+    command_view(mut s,8,0.0,0.0)
+    city_pick(mut s,p,p.x,p.y)
+    while s.goal>0.0 {smooth_zoom(mut s)}
+    let q=lens(s,1200.0,760.0)
+    assert site_at(s,q,600.0,380.0)==228
+    command_view(mut s,5,229.0,0.0)
+    assert s.medium && s.focus==228 && s.kg.incoming[228].len()==2
+    deeper(mut s)
+    deeper(mut s)
+    assert s.clip<CLIPS && clip_title(s.clip)=="Inside category theory"
+    shallower(mut s)
+    assert !s.medium && s.focus==228
+}
+test "every application has a readable input view before launch" {
+    let s=State {d:dataset(),topics:course(),mode:5,globe:true}
+    for id in N..PLACES {
+        inspect_site(mut s,id)
+        assert focus_site(s)==id && s.detail && s.medium
+        assert pages_for(s,720.0)*per_page(720.0)>=s.kg.incoming[id].len()
+        deeper(mut s)
+        assert s.in_lab || s.piano || s.clip<CLIPS
+        shallower(mut s)
+        assert s.detail && s.medium && focus_site(s)==id
+        shallower(mut s)
+        assert !s.detail
+    }
+}

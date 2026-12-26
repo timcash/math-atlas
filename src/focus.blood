@@ -80,45 +80,95 @@ pub fn blades(mut c:ui.canvas.Ctx,id:u64,o:ui.canvas.Pt,t:f32,r:f32) {
     }
     c.arc(b,k,0.0,6.284,stroke(ice(1.0),2.0*k))
 }
+pub fn focus_site(s:State) -> u64 {
+    if s.medium && s.inspect_id<PLACES {s.inspect_id} else {s.focus}
+}
+pub fn inspect_site(mut s:State,id:u64) {
+    if id>=PLACES {return}
+    s.rel_page=0
+    s.return_site=PLACES
+    if id<N {enter_site(mut s,id);return}
+    open_lesson(mut s,if id<FIRST_CLIP {requirements(id-N)[0]} else {clip_math(id-FIRST_CLIP)[0]})
+    s.inspect_id=id
+    s.staged=true
+    s.medium=true
+    s.cool=18
+}
+pub fn per_page(h:f32) -> u64 {std.num.max(3u64,(h*0.59/49.0).to_u64())}
+pub fn pages_for(s:State,h:f32) -> u64 {
+    let id=focus_site(s)
+    let n=std.num.max(s.kg.incoming[id].len(),s.kg.outgoing[id].len())
+    std.num.max(1u64,(n+per_page(h)-1)/per_page(h))
+}
+pub fn turn_page(mut s:State,next:bool,h:f32) {
+    let n=pages_for(s,h)
+    s.rel_page=(s.rel_page+if next {1} else {n-1})%n
+}
+priv fn page_slice(s:State,h:f32,side:u64) -> Vec<u64> {
+    let id=focus_site(s)
+    let list=if side==0 {s.kg.incoming[id].clone()} else {s.kg.outgoing[id].clone()}
+    let limit=per_page(h)
+    let offset=if list.len()<=limit {0u64} else {s.rel_page%pages_for(s,h)*limit}
+    if offset>=list.len() {return []}
+    list.slice(offset,std.num.min(list.len(),offset+limit))
+}
+pub fn relation_pick(mut s:State,x:f32,y:f32,w:f32,h:f32) -> bool {
+    if pages_for(s,h)>1 && (x-w*0.5).abs()<78.0 && (y-h*0.83).abs()<25.0 {turn_page(mut s,x>w*0.5,h);return true}
+    if x>=0.295*w && x<=0.705*w {return false}
+    let input=x<w*0.5
+    let list=page_slice(s,h,if input {0} else {1})
+    let j=(y-h*0.51)/49.0+list.len().to_f32()*0.5
+    if j<0.0 || j>=list.len().to_f32() {return false}
+    let edge=s.kg.edges[list[j.to_u64()]]
+    inspect_site(mut s,if input {edge.src} else {edge.dst})
+    true
+}
 pub fn focus_scene(s:State,p:Lens,o:ui.canvas.Pt,u:f32,mut v:ui.View<Msg>) {
-    let r=std.num.min(p.w*0.143,p.h*0.195)*u
-    let area=(s.focus>=243 && s.focus<=246) || s.focus==74 || s.focus==64 || s.focus==65
+    let r=std.num.min(p.w*0.13,p.h*0.185)*u*std.num.min(1.17,s.spread)
+    let id=focus_site(s)
+    let area=(id>=243 && id<=246) || id==74 || id==64 || id==65
     v.canvas("construction",ui.Size {w:p.w,h:p.h}) {mut c,_ =>
-        micro(mut c,s.focus,pt(o.x-if area {r*0.5} else {0.0},o.y),s.angle.to_f32(),r)
+        micro(mut c,id,pt(o.x-if area {r*0.5} else {0.0},o.y),s.angle.to_f32(),r)
     }
-    if u<0.6 {return}
-    let alpha=ease(u,0.6,1.0)
+    let alpha=ease(u,0.25,0.9)
     for side:u64 in 0..2 {
-        let list=related(s,s.focus,side)
-        let n=list.len()
-        let step_y=std.num.min(29.0,p.h*0.69/std.num.max(1.0,n.to_f32()))
-        let top=p.h*0.53-step_y*n.to_f32()*0.5
+        let list=page_slice(s,p.h,side)
+        let n=if side==0 {s.kg.incoming[id].len()} else {s.kg.outgoing[id].len()}
+        let top=p.h*0.51-24.5*list.len().to_f32()
         let x=p.w*if side==0 {0.16} else {0.84}
         let title=if side==0 {"INPUTS"} else {"OUTPUTS"}
-        label(mut v,4600+side,x-43.0,top-29.0,"$title  $n",12.0,gray(162,alpha),true)
-        for j in 0..n {
-            let id=list[j]
-            let name=if id>=FIRST_CLIP {"▷  ${link_name(s,id)}"} else if id>=N {"∿  ${link_name(s,id)}"} else {link_name(s,id)}
-            let size=std.num.min(16.0,step_y*0.82)
-            let w=v.measure_text(name,ui.Font.sized(size,ui.FACE_MEDIUM))
-            let k=std.num.min(1.0,p.w*0.25/std.num.max(1.0,w))
-            let y=top+j.to_f32()*step_y
-            label(mut v,4700+side*PLACES+j,x-w*k*0.5,y,name,size*k,if id>=N {gray(185,alpha)} else {gray(237,alpha)},false)
-        }
-        let dir=if side==0 {-1.0f32} else {1.0f32}
-        let end=pt(o.x+dir*p.w*0.203+21.0,o.y)
-        if n>0 {
-            v.canvas("inout$side",ui.Size {w:p.w,h:p.h}) {mut c,_ =>
-                let pen=stroke(gray(170,alpha),1.6)
-                c.line(pt(end.x-42.0,end.y),end,pen)
-                c.line(pt(end.x-7.0,end.y-5.0),end,pen)
-                c.line(pt(end.x-7.0,end.y+5.0),end,pen)
+        label(mut v,4600+side,x-43.0,top-27.0,"$title  $n",12.0,gray(162,alpha),true)
+        if n==0 {label(mut v,4605+side,x-35.0,top+3.0,if side==0 {"Starting point"} else {"Endpoint"},14.0,gray(156,alpha),false)}
+        for j in 0..list.len() {
+            let edge=s.kg.edges[list[j]]
+            let peer=if side==0 {edge.src} else {edge.dst}
+            let name=s.kg.nodes[peer].label
+            let w=v.measure_text(name,ui.Font.sized(16.0,ui.FACE_MEDIUM))
+            let k=std.num.min(1.0,p.w*0.238/std.num.max(1.0,w))
+            let y=top+(j.to_f32()+0.5)*49.0
+            let target=glide(site_point(s,p,peer),pt(x,y),u)
+            let dir=if side==0 {-1.0f32} else {1.0f32}
+            let a=pt(target.x-dir*p.w*0.128,target.y)
+            let b=pt(o.x+dir*p.w*0.157,o.y)
+            v.canvas("lead$side-$j",ui.Size {w:p.w,h:p.h}) {mut c,_ =>
+                let pen=stroke(gray(152,alpha*0.55),1.0)
+                let mid=glide(a,b,0.5)
+                c.quad_bezier(a,pt(mid.x,a.y),mid,pen)
+                c.quad_bezier(mid,pt(mid.x,b.y),b,pen)
+                let end=if side==0 {b} else {a}
+                c.line(pt(end.x-6.0,end.y-3.0),end,pen)
+                c.line(pt(end.x-6.0,end.y+3.0),end,pen)
             }
+            let key=4700+side*PLACES+j
+            label(mut v,key,target.x-w*k*0.5,target.y-17.0,name,16.0*k,gray(239,alpha),false)
+            let width=v.measure_text(edge.label,ui.Font.sized(12.0,ui.FACE_MEDIUM))
+            label(mut v,8000+key,target.x-width*0.5,target.y+3.0,edge.label,12.0,gray(153,alpha),false)
         }
     }
-    label(mut v,4602,30.0,p.h-45.0,s.topics[s.focus][3],16.0,gray(196,alpha),false)
+    let pages=pages_for(s,p.h)
+    if pages>1 {label(mut v,4604,p.w*0.5-62.0,p.h*0.83,"‹    ${s.rel_page%pages+1} / $pages    ›",15.0,gray(238,alpha),true)}
+    label(mut v,4602,30.0,p.h-45.0,if id>=N {"Zoom in to open this ${node_kind(s.kg.nodes[id].kind)}"} else {s.topics[id][3].clone()},16.0,gray(196,alpha),false)
 }
-
 // The heat source, its tangent and its osculating parabola share a
 // dimensionless section g(x). Only the moving sample carries color.
 pub fn gaussian(mut c:ui.canvas.Ctx,id:u64,o:ui.canvas.Pt,t:f32,r:f32) {

@@ -2,6 +2,45 @@
 
 [Explore the graph](https://timcash.github.io/) · [Watch the narrated workshop · 2m 22s](https://timcash.github.io/math-atlas/workshop.mp4) · [Open the workshop in the Atlas](https://timcash.github.io/#template-workshop-6)
 
+## Explore the sphere
+
+Drag to rotate. Scroll or pinch toward a point to bring it into focus. [Category theory](https://timcash.github.io/#area-18) stays at the center as the other neighborhoods orbit it. On the map, **2** returns to the sphere, **6** switches to the flat layout and **B** changes edge bundling.
+
+| Zoom | What to look for |
+|---|---|
+| 1 · Sphere | Neighborhood names, dots and bundled paths show how areas connect. |
+| 2 · Names | Individual titles identify the points near your target. |
+| 3 · Symbols | Small animations and previews show what each point does. |
+| 4 · Connections | [What is a category?](https://timcash.github.io/#links-229) puts identity and associativity on the left, composition in the middle and related ideas on the right. Select a neighbor to follow that edge. |
+| 5 · Lesson | [Follow two arrows](https://timcash.github.io/#lesson-229) from A to B to C, then trace their composite from A to C. |
+| 6 · Application | [Watch the Bloodshot film](https://timcash.github.io/#video-36), run a linked simulation or inspect the Blood implementation where available. A film or simulator selected directly at level 4 goes straight to playback. |
+
+Level 4 shows direct relationships. For long lists use the page arrows, **↑ ↓** in the browser or **← →** on Mac. Follow successive links to trace indirect dependencies. **Escape** moves back out.
+
+The [Blood property graph](src/property_graph.blood) indexes incoming and outgoing edges for every concept, algorithm, simulation and film. Each vertex and relation has a type, a display label and a list of named text, integer or Boolean properties. Add a relation with `connect` in `knowledge()`. Direction runs from the prerequisite to the idea it teaches, the simulation it powers or the film that illustrates it. An `opens` edge is a navigation shortcut from a film to a simulation. Filter those out for prerequisite analysis. Run `build/ga/bench graph` after composing to inspect the export.
+
+### Control the open Mac window
+
+Launch `open 'build/Math Atlas.app'` from the repository root after packaging. Once the window opens, run each command to see the change in that window.
+
+```sh
+atlas='build/Math Atlas.app/Contents/MacOS/MathAtlas'
+"$atlas" --live status
+"$atlas" --live orbit -18 6
+"$atlas" --live bundle 0.8
+"$atlas" --live spread 1.15
+"$atlas" --live zoom 2.1
+"$atlas" --live focus 229
+"$atlas" --live in
+"$atlas" --live phase 0.42
+"$atlas" --live back
+"$atlas" --live home
+```
+
+Orbit takes absolute yaw and pitch in degrees. Bundling runs from 0 to 1, neighborhood spread from 0.5 to 1.6 and map zoom from 1 to 14. Check `status` again after the zoom settles. Focus uses one-based node numbers, so 229 matches the web link `#links-229`. Phase pauses a lesson at a fraction of its cycle. The [local controller](accel/control.m) talks to the first running copy under your Mac login. It changes the view immediately. Source edits still require rebuilding the binary.
+
+## Follow the welding and data paths
+
 Start at [Release the fixture](https://timcash.github.io/#template-release-4). Its outputs lead to two different ways of studying the same experiment.
 
 * **Manufacturing** — Follow [heat and expansion](https://timcash.github.io/#template-distortion-5) into [joint geometry](https://timcash.github.io/#template-butt-4). Compare [six fixture experiments](https://timcash.github.io/#sim-12). Releasing the clamps removes elastic restraint. Unequal plastic strain can leave a permanent bend. These are [numerical predictions with checks and limits](FIXTURES.md).
@@ -69,15 +108,15 @@ The course, catalog, simulation code, storage type and workshop script live in B
 
 ## Find simulations and movies
 
-[Open the graph](https://timcash.github.io/math-atlas/). The starting view has 17 neighborhoods. Select [Welding lab](https://timcash.github.io/math-atlas/atlas.html#area-8) for the six welding simulators or [Weld films](https://timcash.github.io/math-atlas/atlas.html#area-7) for the path from a moving heat source to weld distortion. **Motion lab** has the other six simulators. **Physics films** and **Experiments** include the piano, learning, geometric algebra and earlier weld recordings.
+[Open the graph](https://timcash.github.io/math-atlas/). The starting view has 18 neighborhoods. Select [Welding lab](https://timcash.github.io/math-atlas/atlas.html#area-8) for the six welding simulators or [Weld films](https://timcash.github.io/math-atlas/atlas.html#area-7) for the path from a moving heat source to weld distortion. **Motion lab** has the other six simulators. **Physics films** and **Experiments** include the piano, learning, geometric algebra and earlier weld recordings.
 
 Type **Geometric product**, **Springback** or **Diffusion length** in the search field. The map filters as you type and centers the strongest match. Combine terms like **weld simulator** or **motion film**. Clear the field to restore the whole map.
 
-Scroll or pinch over a point. Its neighborhood dot gains a title, then a lightweight animated symbol. Zoom again for a larger construction with direct inputs on the left and outputs on the right. The wave marks a simulation and the triangle marks a recording. The next step opens a looping lesson. Of 79 lessons linked to recordings, six open the source reader first. Try [Geometric product](https://timcash.github.io/math-atlas/atlas.html#links-247) for the path to [Vectors to motion](https://timcash.github.io/math-atlas/atlas.html#video-33), or [Springback](https://timcash.github.io/math-atlas/atlas.html#links-343) for six fixture comparisons.
+Scroll or pinch over a point. Its neighborhood dot gains a title, then a lightweight animated symbol. Zoom again for a larger construction with direct inputs on the left and outputs on the right. The wave marks a simulation and the triangle marks a recording. The next step opens a looping lesson. Of 84 lessons linked to recordings, six open the source reader first. Try [Geometric product](https://timcash.github.io/math-atlas/atlas.html#links-247) for the path to [Vectors to motion](https://timcash.github.io/math-atlas/atlas.html#video-33), or [Springback](https://timcash.github.io/math-atlas/atlas.html#links-343) for six fixture comparisons.
 
-Selecting a neighborhood centers the previews. Selecting a simulator or film opens it directly. **Escape** or zooming out retraces the path. **0** resets the map. **Left / right** scrub a focused example. **Space** resumes its loop.
+Selecting a neighborhood centers the previews. Selecting a simulator or film on the sphere shows its links first. Zoom once more to run it. Direct media links open immediately. **Escape** or zooming out retraces the path. **0** resets the map. **Left / right** scrub a focused example. **Space** resumes its loop.
 
-Try [Heat to welding](https://timcash.github.io/math-atlas/atlas.html#video-32) and zoom in again or press **Enter** to enter the plate experiment. The Mac app runs the 12 solvers locally and plays the 35 film entries offline. The browser runs interactive replays of precomputed results. Try **C** to compare free and held frames of the plate, or **↑ ↓** to select heat input on a joint or switch fixture cases. The [plate controls and validation report](https://timcash.github.io/math-atlas/plate.html) remain available.
+Try [Heat to welding](https://timcash.github.io/math-atlas/atlas.html#video-32) and zoom in again or press **Enter** to enter the plate experiment. The Mac app runs the 12 solvers locally and plays the 36 film entries offline. The browser runs interactive replays of precomputed results. Try **C** to compare free and held frames of the plate, or **↑ ↓** to select heat input on a joint or switch fixture cases. The [plate controls and validation report](https://timcash.github.io/math-atlas/plate.html) remain available.
 
 The [map generator](films/map.py) builds both catalogs. A [preview generator](films/previews.py) samples 16 frames per application into one shared image. Zooming does not launch dozens of simulations or video decoders. Bundles use the concept dependencies, four featured prerequisites per simulator, film inputs and film-to-lab routes. **I** opens the complete input list in the native app.
 
@@ -189,13 +228,13 @@ Press **G**. For unit vectors a and b in a Euclidean plane, the scalar term is c
 
 | Input | Action |
 | --- | --- |
-| 6 | Neighborhood map with films and live simulators |
+| 6 | Flat neighborhood map with films and live simulators |
 | 1, 2, 3, 4, 5 | Nested rings, sphere, projected 3-sphere, pyramid, clustered forces |
 | N | Open the Neural Engine comparison |
 | Drag map | Pan rings or forces, rotate the other projections |
 | Scroll in / out | Move between the graph, lesson and application |
 | B | Cycle between direct chords and bundled paths |
-| Click point | Open a lesson |
+| Click point | Show inputs, animation and outputs |
 | Return / Escape | Descend / ascend one level |
 | I | Explore connections, including films and simulations |
 | Left / Right | Scrub the focused example and pause. On the map, select a concept |
