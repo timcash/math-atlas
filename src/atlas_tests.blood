@@ -1,0 +1,94 @@
+namespace atlas
+
+test "every concept has a complete row and all dependencies point forward" {
+    let topics=course()
+    let d=dataset()
+    assert topics.len()==N
+    for i in 0..N {
+        assert topics[i].len()==9
+        assert topics[i][0].len()>0
+        assert topics[i][2].len()>0
+        assert topics[i][3].len()>0
+    }
+    for j in 0..M {
+        let e=BASE+j*EDGE
+        assert d[e]<d[e+5]
+        assert d[e+5]<N.to_f64()
+        for a in 1..5 {
+            assert d[e+a]>=N.to_f64() && d[e+a]<K.to_f64()
+        }
+    }
+}
+
+test "sphere radius, 4D periodicity, pyramid faces and stable force positions" {
+    let d=dataset()
+    for mode:u64 in 0..5 {
+        d[0]=mode.to_f64()
+        step(mut d,0)
+        if mode==4 {for _ in 0..100 {step(mut d,1)}}
+        for i in 0..N {
+            let k=HEADER+POINT*i+12
+            let x=d[k]
+            let y=d[k+1]
+            let z=d[k+2]
+            let rr=x*x+y*y+z*z
+            assert rr<5.0
+            if mode==1 {assert (rr-1.0).abs()<0.00001}
+            if mode==2 {assert rr<1.01}
+            if mode==3 {assert (std.num.max(x.abs(),z.abs())-0.89*(y+0.96)/1.65).abs()<0.00001}
+        }
+    }
+    d[0]=2.0
+    step(mut d,0)
+    let x=d[HEADER+12]
+    d[3]=TAU
+    step(mut d,0)
+    assert (x-d[HEADER+12]).abs()<0.00001
+}
+
+test "zero bundling puts all four intermediate points on the chord" {
+    let d=dataset()
+    d[7]=0.0
+    step(mut d,0)
+    for j in 0..M {
+        let e=BASE+j*EDGE
+        for axis in 0..2 {
+            let a=d[HEADER+POINT*d[e].to_u64()+12+axis]
+            let b=d[HEADER+POINT*d[e+5].to_u64()+12+axis]
+            for t in 0..4 {
+                assert (d[e+6+t*2+axis]-a-(b-a)*(t.to_f64()+1.0)/5.0).abs()<0.00001
+            }
+        }
+    }
+}
+
+test "zoom holds its anchor, selection opens a lesson, the timeline reaches both ends" {
+    let s=State {d:dataset(),topics:course()}
+    let a=pos(s,lens(s,1200.0,760.0),246)
+    touch(mut s,4,a.x,a.y,1200.0,760.0,-90.0)
+    assert s.zoom>1.0
+    let b=pos(s,lens(s,1200.0,760.0),246)
+    assert (a.x-b.x).abs()<0.001 && (a.y-b.y).abs()<0.001
+    touch(mut s,1,b.x,b.y,1200.0,760.0,0.0)
+    touch(mut s,2,b.x,b.y,1200.0,760.0,0.0)
+    assert s.detail
+    touch(mut s,4,b.x,b.y,1200.0,760.0,30.0)
+    assert !s.detail
+    seek(mut s,155.0,1200.0)
+    assert s.focus==0
+    seek(mut s,1040.0,1200.0)
+    assert s.focus==249
+}
+
+test "conformal linear map preserves the 45 degree angle while a stretch and critical point change it" {
+    for i:u64 in [218u64,219,222] {
+        let a=mapped(i,0.75,1.0,0.0)
+        let b=mapped(i,0.75,0.70710678,0.70710678)
+        let cross=a.x*b.y-a.y*b.x
+        let dot=a.x*b.x+a.y*b.y
+        assert cross>0.0
+        if i==218 {assert (cross-dot).abs()<0.00001}
+        if i==219 {assert (cross*2.0-dot).abs()<0.00001}
+        if i==222 {assert dot.abs()<0.00001}
+    }
+}

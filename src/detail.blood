@@ -1,0 +1,173 @@
+namespace atlas
+
+// Orthographic view of the e1,e2 plane. A tilt of one looks straight down.
+@derive(Copy)
+pub struct Plane {x:f32,y:f32,r:f32,tilt:f32}
+
+priv fn plane(q:Plane,x:f32,y:f32) -> ui.canvas.Pt {
+    pt(q.x+q.r*(0.959*x+0.284*y),q.y+q.r*q.tilt*(0.284*x-0.959*y))
+}
+priv fn arrow(mut c:ui.canvas.Ctx,a:ui.canvas.Pt,b:ui.canvas.Pt,col:ui.Color,width:f32) {
+    let length=std.num.max(0.01,ui.canvas.Pt.dist(a,b))
+    let x=(b.x-a.x)/length
+    let y=(b.y-a.y)/length
+    let tail=pt(b.x-15.0*x,b.y-15.0*y)
+    c.line(a,tail,stroke(col,width))
+    c.tri_solid(b,pt(tail.x-5.8*y,tail.y+5.8*x),pt(tail.x+5.8*y,tail.y-5.8*x),col,0)
+}
+priv fn number(x:f64) -> str {
+    let k=(x.abs()*1000.0+0.5).to_u64()
+    let sign=if x<0.0 && k>0 {"−"} else {""}
+    "$sign${k/1000}.${(k/100)%10}${(k/10)%10}${k%10}"
+}
+priv fn even(a:f64,b:f64) -> str {
+    let sign=if b< -0.0005 {"−"} else {"+"}
+    "${number(a)} $sign ${number(b.abs())} I"
+}
+pub fn detail(s:State,p:Lens,mut v:ui.View<Msg>) {
+    if s.focus>=217 && s.focus<=222 {conformal(s,p,mut v); return}
+    if s.focus<242 {path_view(s,p,mut v); return}
+    let kind=s.focus-242
+    let d:[f64;15]=[0.0;15]
+    d[0]=1.0
+    d[2]=s.angle
+    algebra(mut d)
+    let x=d[3].to_f32()
+    let y=d[4].to_f32()
+    let square=kind==5
+    let show_area=kind>0 && kind<=4
+    let r=std.num.max(28.0,std.num.min((p.h*0.5-158.0)/std.num.max(1.22,s.tilt*1.5),p.w*0.186))
+    let q=Plane {x:p.w*0.5-(if show_area {r*0.28} else {0.0}),y:p.h*0.52,r,tilt:s.tilt}
+    let o=plane(q,0.0,0.0)
+    let a=plane(q,1.0,0.0)
+    let b=plane(q,x,y)
+    let tip=plane(q,1.0+x,y)
+    let dest=if kind==6 {plane(q,d[7].to_f32(),d[8].to_f32())} else if square {plane(q,d[13].to_f32(),d[14].to_f32())} else if kind==7 {plane(q,d[11].to_f32(),d[12].to_f32())} else {b}
+    let white=gray(249,1.0)
+    let ink=ice(1.0)
+    let size=ui.Size {w:p.w,h:p.h}
+    v.canvas("plane",size) {mut c,_ =>
+        for i:u64 in 0..21 {
+            let m=(i.to_f32()-10.0)*0.20
+            let pen=stroke(gray(161,if i==10 {0.53} else {0.075}),0.78)
+            c.line(plane(q,m,-1.30),plane(q,m,1.30),pen)
+            if m.abs()<1.31 {c.line(plane(q,-2.0,m),plane(q,2.0,m),pen)}
+        }
+        let last=a
+        for i:u64 in 1..=96 {
+            let t=i.to_f32()*6.283185/96.0
+            let (sn,cs)=std.f32.sin_cos(t)
+            let next=plane(q,cs,sn)
+            c.line(last,next,stroke(gray(181,0.48),1.0))
+            if i%4==0 {c.line(next,plane(q,cs*1.04,sn*1.04),stroke(gray(209,0.74),1.1))}
+            last=next
+        }
+        if show_area {
+            c.tri_solid(o,a,tip,ice(0.15),0)
+            c.tri_solid(o,tip,b,ice(0.15),0)
+            c.line(a,tip,stroke(ice(0.8),1.4))
+            c.line(b,tip,stroke(ice(0.8),1.4))
+            c.line(b,plane(q,x,0.0),ui.canvas.StrokeStyle {width:1.5,ink:white,dash_period:7.0,dash_duty:0.5})
+            if kind==4 { c.line(o,plane(q,x,0.0),stroke(ice(0.7),9.0)) }
+        }
+        if kind==6 { c.line(plane(q,-1.4*x,-1.4*y),plane(q,1.4*x,1.4*y),stroke(gray(174,1.0),1.0)) }
+        arrow(mut c,o,a,white,2.5)
+        if kind!=7 {arrow(mut c,o,b,if kind==0 {ink} else {white},2.5)}
+        if kind>=5 {arrow(mut c,o,dest,ink,3.5)}
+        c.arc(o,2.2,0.0,6.284,stroke(white,4.4))
+    }
+    let readout=match kind {
+        0 => "b = (${number(d[3])}, ${number(d[4])})"
+        1 => "Area = ${number(d[6])}"
+        2 => "a ∧ b = ${number(d[6])} I"
+        3 => "${number(d[6])} I"
+        4 => "ab = ${even(d[5],d[6])}"
+        5 => "(ab)² = ${even(d[13],d[14])}"
+        6 => "a′ = (${number(d[7])}, ${number(d[8])})"
+        _ => "R = ${even(d[9],d[10])}"
+    }
+    label(mut v,800,30.0,133.0,s.topics[s.focus][3],14.0,gray(195,1.0),false)
+    label(mut v,801,a.x+10.0,a.y+5.0,if square {"1"} else {"a"},17.0,white,false)
+    if kind!=7 {label(mut v,802,b.x-4.0,b.y-29.0,if square {"ab"} else {"b"},17.0,if kind==0 {ink} else {white},false)}
+    if kind>=5 {label(mut v,803,dest.x-14.0,dest.y+10.0,if square {"(ab)²"} else {"a′"},17.0,ink,false)}
+    if square {let pole=plane(q,0.0,1.0); label(mut v,804,pole.x+18.0,pole.y-9.0,"I",16.0,white,false)}
+    let width=v.measure_text(readout,ui.Font.sized(19.0,ui.FACE_MONO))
+    label(mut v,805,p.w*0.5-width*0.5,p.h-144.0,readout,19.0,ink,true)
+    let deg=(s.angle*360.0/TAU+if s.angle<0.0 {-0.5} else {0.5}).to_i64()%360
+    label(mut v,806,30.0,p.h-95.0,"θ = $deg°     /     Drag to turn and tilt    /    0 for 90°",12.0,gray(191,1.0),true)
+    label(mut v,807,p.w-207.0,p.h-95.0,"GEOMETRIC ALGEBRA  0${kind+1}",11.0,gray(179,1.0),true)
+}
+
+// The local dependency view makes the actual inputs and consequences
+// of a concept readable without losing the current map position.
+pub fn path_view(s:State,p:Lens,mut v:ui.View<Msg>) {
+    let src=neighbors(s,0)
+    let dst=neighbors(s,1)
+    draw_path(s,p,src,dst,mut v)
+}
+
+pub fn neighbors(s:State,side:u64) -> Vec<u64> {
+    let dst:Vec<u64>=[]
+    for j in 0..M {
+        let k=BASE+j*EDGE
+        let a=s.d[k].to_u64()
+        let b=s.d[k+5].to_u64()
+        if side==0 && b==s.focus {dst.push(a)}
+        if side==1 && a==s.focus {dst.push(b)}
+    }
+    move dst
+}
+
+priv fn draw_path(s:State,p:Lens,src:Vec<u64>,dst:Vec<u64>,mut v:ui.View<Msg>) {
+    let top=p.h*0.29
+    let h=p.h*0.40
+    let cx=p.w*0.5
+    let cy=top+0.5*h
+    let radius=std.num.min(p.h*0.124,p.w*0.104)
+    let size=ui.Size {w:p.w,h:p.h}
+    v.canvas("core",size) {mut c,_ =>
+        for j:u64 in 0..6 {
+            let (sn,cs)=std.f32.sin_cos(j.to_f32()*0.523599+s.angle.to_f32())
+            let prev=pt(cx+radius*cs,cy+radius*sn)
+            for k:u64 in 1..=36 {
+                let (a,b)=std.f32.sin_cos(k.to_f32()*6.283185/36.0)
+                let next=pt(cx+radius*(cs*b-sn*a*s.tilt),cy+radius*(sn*b+cs*a*s.tilt))
+                c.line(prev,next,stroke(ice(0.34),0.95))
+                prev=next
+            }
+        }
+        c.arc(pt(cx,cy),radius,0.0,6.284,stroke(ice(0.84),1.4))
+    }
+    for side:u64 in 0..2 {
+        let count=std.num.min(7,if side==0 {src.len()} else {dst.len()})
+        let sign:f32=if side==0 {-1.0} else {1.0}
+        let x=cx+sign*p.w*0.26
+        if count>0 {
+            label(mut v,850+side,if side==0 {x-105.0} else {x+15.0},top-24.0,if side==0 {"PREREQUISITES"} else {"LEADS TO"},11.0,gray(151,1.0),true)
+        }
+        for i in 0..count {
+            let index=if side==0 {src[i]} else {dst[i]}
+            let y=top+h*(i.to_f32()+0.5)/count.to_f32()
+            let item=s.topics[index][0]
+            let width=v.measure_text(item,ui.Font.sized(14.0,ui.FACE_MEDIUM))
+            let tx=if side==0 {std.num.max(12.0,x-width-15.0)} else {x+15.0}
+            label(mut v,820+side*10+i,tx,y-9.0,item,14.0,gray(223,1.0),false)
+            v.canvas("path$index",size) {mut c,_ =>
+                let a=pt(x,y)
+                let q=pt(cx+sign*radius,cy)
+                c.quad_bezier(a,pt(cx+sign*radius*1.72,y),q,stroke(gray(175,0.72),1.15))
+                let end=if side==0 {q} else {a}
+                let ctrl=pt(cx+sign*radius*1.72,y)
+                let near=pt(end.x*0.83+ctrl.x*0.17,end.y*0.83+ctrl.y*0.17)
+                arrow(mut c,near,end,gray(193,0.92),1.15)
+                c.arc(a,1.8,0.0,6.284,stroke(gray(239,1.0),3.5))
+            }
+        }
+    }
+    let action=s.topics[s.focus][7]
+    let fw=v.measure_text(action,ui.Font.sized(17.0,ui.FACE_MEDIUM))
+    label(mut v,862,cx-fw*0.5,cy+radius+14.0,action,17.0,ice(1.0),false)
+    let flow="${s.topics[s.focus][6]}   →   ${s.topics[s.focus][8]}"
+    label(mut v,863,30.0,p.h-150.0,flow,18.0,gray(243,1.0),false)
+    label(mut v,864,30.0,p.h-110.0,s.topics[s.focus][3+s.tick%3],15.0,gray(186,1.0),false)
+}

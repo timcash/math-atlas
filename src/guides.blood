@@ -1,0 +1,120 @@
+namespace atlas
+
+// Sample latitude circles on S² and small circles on S³ in four dimensions.
+// The same XW rotation and perspective divide are used by the point solver.
+pub fn wire(s:State,p:Lens,j:u64,a:f64) -> ui.canvas.Pt {
+    let t=TAU*a
+    let (u,v)=std.f64.sin_cos(t)
+    let x=u
+    let y=v
+    let z:f64=0.0
+    if s.mode==0 {
+        let r=if j==0 {0.21} else if j==1 {0.50} else if j==2 {0.76} else {1.063}
+        x*=r
+        y*=r
+    } else if s.mode==1 {
+        if j<8 {
+            let (sn,cs)=std.f64.sin_cos(j.to_f64()*TAU/16.0)
+            x=u*cs
+            z=u*sn
+        } else {
+            y=(j.to_f64()-11.0)*0.25
+            let r=std.f64.sqrt(1.0-y*y)
+            x=u*r
+            z=v*r
+        }
+    } else if s.mode==2 {
+        let (a1,b1)=std.f64.sin_cos(((j%4).to_f64()-1.5)*0.62)
+        let (a2,b2)=std.f64.sin_cos(((j/4).to_f64()-1.0)*0.69)
+        let (sn,cs)=std.f64.sin_cos(s.d[3])
+        let k=1.50/(1.8-(u*b1*b2*sn+a1*cs))
+        x=(u*b1*b2*cs-a1*sn)*k
+        y=a2*b1*k
+        z=v*b1*b2*k
+    } else {
+        let r=if j<4 {a} else {(j.to_f64()-3.0)/6.0}
+        let b=if j<4 {j.to_f64()} else {a*4.0}
+        let (sn,cs)=std.f64.sin_cos((b+0.5)*TAU/4.0)
+        let k=r*0.89/std.num.max(sn.abs(),cs.abs())
+        x=cs*k
+        y=1.65*r-0.96
+        z=sn*k
+    }
+    let (sy,cy)=std.f64.sin_cos(s.d[1])
+    let (sp,cp)=std.f64.sin_cos(s.d[2])
+    pt(p.x+(x*cy+z*sy).to_f32()*p.rx,p.y+(y*cp-(z*cy-x*sy)*sp).to_f32()*p.ry)
+}
+
+pub fn guides(s:State,p:Lens,mut v:ui.View<Msg>) {
+    let size=ui.Size {w:p.w,h:p.h}
+    if s.mode==4 { return }
+    let n:u64=if s.mode==0 {4} else if s.mode==1 {15} else if s.mode==2 {12} else {10}
+    let multi:u64=if s.mode==0 {1} else {4}
+    for batch in 0..(n+multi-1)/multi {
+        v.canvas("guide$batch",size) {mut c,_ =>
+            for j in batch*multi..std.num.min(n,(batch+1)*multi) {
+                let subdivisions:u64=if s.mode==3 {if j<4 {1} else {4}} else if s.mode==0 {152} else {56}
+                let ink=if s.mode==3 {gray(175,0.39)} else if j==3 && s.mode==0 {gray(158,0.42)} else {gray(116,0.26)}
+                let prev=wire(s,p,j,0.0)
+                for i in 1..=subdivisions {
+                    let next=wire(s,p,j,i.to_f64()/subdivisions.to_f64())
+                    c.line(prev,next,stroke(ink,0.79))
+                    prev=next
+                }
+            }
+        }
+    }
+    if s.mode==0 {
+        v.canvas("ticks",size) {mut c,_ =>
+            for i:u64 in 0..168 {
+                let (sn,cs)=std.f32.sin_cos(i.to_f32()*6.283185/168.0)
+                let r=if i%12==0 {1.097} else {1.074}
+                c.line(pt(p.x+cs*1.063*p.rx,p.y+sn*1.063*p.ry),pt(p.x+cs*r*p.rx,p.y+sn*r*p.ry),stroke(gray(190,0.45),0.9))
+            }
+        }
+    }
+}
+
+pub fn names(s:State,p:Lens,mut v:ui.View<Msg>) {
+    if (s.mode==0 || s.mode==4) && s.zoom<1.5 {
+        for i:u64 in 0..8 {
+            let t=azimuth(i)
+            let x=if i==7 {p.x} else {p.x+p.rx*1.21*std.f64.cos(t).to_f32()}
+            let y=if i==7 {p.y+17.0} else {p.y+p.ry*1.20*std.f64.sin(t).to_f32()}
+            let title=family(i)
+            let width=v.measure_text(title,ui.Font.sized(14.0,ui.FACE_MEDIUM))
+            if x>0.0 && x<p.w && y<p.h-75.0 && y>105.0 {
+                label(mut v,i,std.num.clamp(x-width*0.5,8.0,std.num.max(8.0,p.w-width-8.0)),y-8.0,title,14.0,gray(234,1.0),false)
+            }
+        }
+        return
+    }
+    let lx:Vec<f32>=[]
+    let ly:Vec<f32>=[]
+    let half:Vec<f32>=[]
+    let seen=Vec.filled<bool>(30,false)
+    for j:u64 in 0..N {
+        let i=(s.focus+j)%N
+        let g=s.d[HEADER+i*POINT+15].to_u64()%100
+        let group=s.zoom<2.8 && i!=s.focus
+        if group && seen[g] {continue}
+        seen[g]=true
+        let index=if group {N+g} else {i}
+        let b=pos(s,p,index)
+        let y=b.y-23.0
+        if y<76.0 || y>p.h-110.0 || (y<132.0 && b.x<430.0) || b.x<0.0 || b.x>p.w {continue}
+        if s.mode==1 && group && s.d[HEADER+POINT*index+14]< -0.3 {continue}
+        let text=s.topics[i][if group {1} else {0}]
+        let hw=v.measure_text(text,ui.Font.sized(12.0,ui.FACE_MEDIUM))*0.5
+        let x=std.num.clamp(b.x,hw+8.0,std.num.max(hw+8.0,p.w-hw-8.0))
+        let ok=for k in 0..lx.len() {
+            if (lx[k]-x).abs()<hw+half[k]+12.0 && (ly[k]-y).abs()<21.0 {break false}
+        } else {true}
+        if ok {
+            lx.push(x)
+            ly.push(y)
+            half.push(hw)
+            label(mut v,i,x-hw,y,text,12.0,if i==s.focus {ice(1.0)} else {gray(223,1.0)},false)
+        }
+    }
+}

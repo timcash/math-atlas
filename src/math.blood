@@ -1,0 +1,166 @@
+namespace atlas
+
+// One borrowed buffer per atlas. Header, 16 doubles per point, 14 per edge.
+// Coordinates stay in world units so panning and zooming need no new solve.
+pub const HEADER: u64 = 8
+pub const POINT: u64 = 16
+pub const EDGE: u64 = 14
+
+// The longitudes and latitudes of each subject are shared across projections.
+// S3 uses a second circular coordinate and an XW rotation before projection.
+pub fn project(mut d: [f64], n: u64) {
+    let (sy, cy) = std.f64.sin_cos(d[1])
+    let (sp, cp) = std.f64.sin_cos(d[2])
+    let (sw, cw) = std.f64.sin_cos(d[3])
+    for i in 0..n {
+        let k = HEADER + POINT * i
+        let (s, c) = std.f64.sin_cos(d[k])
+        let x = c * d[k + 1]
+        let y = s * d[k + 1]
+        let z: f64 = 0.0
+        if d[0] == 1.0 || d[0] == 2.0 {
+            let (sl, cl) = std.f64.sin_cos(d[k + 2])
+            let (sa, ca) = std.f64.sin_cos(d[k + 3])
+            x = sl * ca
+            y = sa
+            z = cl * ca
+            if d[0] == 2.0 {
+                let (w, r) = std.f64.sin_cos(d[k + 4])
+                let u = x * r * cw - w * sw
+                let v = x * r * sw + w * cw
+                let scale = 1.5 / (1.8 - v)
+                x = u * scale
+                y *= r * scale
+                z *= r * scale
+            }
+        }
+        if d[0] == 3.0 {
+            let t = d[k + 5]
+            let a = t * 0.89 / std.num.max(c.abs(), s.abs())
+            x = c * a
+            y = 1.65 * t - 0.96
+            z = s * a
+        }
+        if d[0] == 4.0 {
+            x = d[k + 8]
+            y = d[k + 9]
+        }
+        let depth = z * cy - x * sy
+        d[k + 12] = x * cy + z * sy
+        d[k + 13] = y * cp - depth * sp
+        d[k + 14] = y * sp + depth * cp
+    }
+}
+
+// Damped spring integration. Pair forces are equal and opposite. Stop ticking
+// on the host once settled, so a stationary map costs no simulation work.
+pub fn relax(mut d: [f64], n: u64, m: u64, base: u64) {
+    for i in 0..n {
+        let k = HEADER + i * POINT
+        for j in 0..i {
+            let q = HEADER + j * POINT
+            let x = d[k + 8] - d[q + 8]
+            let y = d[k + 9] - d[q + 9]
+            let rr = x*x + y*y
+            if rr < 0.16 {
+                let f = 0.000072 / (rr + 0.00008)
+                d[k + 10] += x*f
+                d[k + 11] += y*f
+                d[q + 10] -= x*f
+                d[q + 11] -= y*f
+            }
+        }
+    }
+    for j in 0..m {
+        let e = base + j * EDGE
+        let k = HEADER + d[e].to_u64() * POINT
+        let q = HEADER + d[e + 5].to_u64() * POINT
+        let f = if d[e + 1] == d[e + 4] { 0.025 } else { 0.0012 }
+        for axis in 0..2 {
+            let a = k + axis
+            let b = q + axis
+            let pull = (d[a + 8] - d[b + 8]) * f
+            d[a + 10] -= pull
+            d[b + 10] += pull
+        }
+    }
+    for i in 0..n {
+        for axis in 0..2 {
+            let k = HEADER + i * POINT + axis
+            let delta = (d[k + 6] - d[k + 8]) * 0.053
+            let v = (d[k + 10] + delta) * 0.76
+            d[k + 10] = v
+            d[k + 8] += v
+        }
+    }
+}
+
+// Cubic control points interpolate between the straight chord and a route
+// through the neighborhood and family hubs at each end.
+pub fn bundle(mut d: [f64], m: u64, base: u64) {
+    for j in 0..m {
+        let e = base + j * EDGE
+        let local = d[e + 1] == d[e + 4]
+        let sibling = d[e + 2] == d[e + 3]
+        let strength = if local { d[7]*0.32 } else { d[7] }
+        for i in 0..4 {
+            let hub = if local || sibling { if i < 2 { 1u64 } else { 4u64 } } else { i+1 }
+            let t = (i.to_f64() + 1.0) / 5.0
+            for axis in 0..2 {
+                let a = HEADER + 12 + axis
+                let x = d[a + d[e].to_u64() * POINT]
+                let y = d[a + d[e + 5].to_u64() * POINT]
+                let h = d[a + d[e + hub].to_u64() * POINT]
+                let chord = x + (y-x) * t
+                d[e + 6 + 2*i + axis] = chord + (h - chord) * strength
+            }
+        }
+    }
+}
+
+// In Cl(2,0), I = e1 e2, I^2 = -1. Multiply two vectors, reflect a in
+// the unit direction b, and compute R a reverse(R) for R = exp(-I t/2).
+pub fn algebra(mut d: [f64]) {
+    let x = d[0]
+    let y = d[1]
+    let (v,u) = std.f64.sin_cos(d[2])
+    let (s,c) = std.f64.sin_cos(d[2]*0.5)
+    let dot = x * u + y * v
+    d[3] = u
+    d[4] = v
+    d[5] = dot
+    d[6] = x*v - y*u
+    d[7] = 2.0*dot*u - x
+    d[8] = 2.0*dot*v - y
+    d[9] = c
+    d[10] = -s
+    d[11] = (c*c - s*s)*x - 2.0*c*s*y
+    d[12] = (c*c - s*s)*y + 2.0*c*s*x
+    d[13] = dot*dot - d[6]*d[6]
+    d[14] = 2.0*dot*d[6]
+}
+
+pub fn step(mut data: [f64], code: u32) {
+    if code == 2 {
+        algebra(mut data)
+        return
+    }
+    let n = data[4].to_u64()
+    let count = data[5].to_u64()
+    let m = data[6].to_u64()
+    let base = HEADER + n * POINT
+    if code == 1 { relax(mut data, count, m, base) }
+    project(mut data,n)
+    bundle(mut data,m,base)
+}
+
+test "an oriented quarter turn squares to a negative scalar on the plane" {
+    let a: [f64; 15] = [0.0; 15]
+    a[0] = 1.0
+    a[2] = 1.5707963267948966
+    algebra(mut a)
+    assert a[6] > 0.99999
+    assert a[7] < -0.99999
+    assert a[12] > 0.99999
+    assert a[13] < -0.99999
+}

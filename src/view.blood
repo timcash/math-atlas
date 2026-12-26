@@ -1,0 +1,92 @@
+namespace atlas
+pub fn graph(s:State,p:Lens,mut v:ui.View<Msg>) {
+    guides(s,p,mut v)
+    for batch:u64 in 0..10 {
+        v.canvas("links$batch",ui.Size {w:p.w,h:p.h}) {mut c,_ =>
+            for j in batch*64..std.num.min(M,(batch+1)*64) {
+                let k=BASE+EDGE*j
+                let a=s.d[k].to_u64()
+                let b=s.d[k+5].to_u64()
+                let lit=a==s.focus || b==s.focus
+                let st=if lit {stroke(ice(0.90),1.5)} else {stroke(gray(174,if s.d[k+1]==s.d[k+4] {0.34} else {0.107}),0.85)}
+                let u=at(s,p,k+6)
+                let q=at(s,p,k+8)
+                let r=at(s,p,k+10)
+                let t=at(s,p,k+12)
+                let h1=ui.canvas.Pt.mid(u,q)
+                let h2=ui.canvas.Pt.mid(q,r)
+                let h3=ui.canvas.Pt.mid(r,t)
+                c.quad_bezier(pos(s,p,a),u,h1,st)
+                c.quad_bezier(h1,q,h2,st)
+                c.quad_bezier(h2,r,h3,st)
+                c.quad_bezier(h3,t,pos(s,p,b),st)
+            }
+        }
+    }
+    v.canvas("nodes",ui.Size {w:p.w,h:p.h}) {mut c,_ =>
+        for i:u64 in 0..N {
+            let z=s.d[HEADER+POINT*i+14].to_f32()
+            let r=if i==s.focus {3.0} else {1.63+z*0.7}
+            c.arc(pos(s,p,i),r,0.0,6.284,stroke(if i==s.focus {ice(1.0)} else {gray(242,0.85+z*0.15)},r*2.0))
+        }
+        c.arc(pos(s,p,s.focus),12.0,0.0,6.284,stroke(ice(1.0),1.3))
+    }
+    names(s,p,mut v)
+}
+pub fn hud(s:State,p:Lens,mut v:ui.View<Msg>) {
+    let w=p.w
+    let h=p.h
+    let y=h-36.0
+    let subject=s.topics[s.focus][1]
+    label(mut v,400,30.0,31.0,"MATH ATLAS    /    $subject",11.0,gray(170,1.0),true)
+    label(mut v,401,30.0,53.0,s.topics[s.focus][0],if s.topics[s.focus][0].len()>26 {24.0} else {31.0},gray(255,1.0),false)
+    label(mut v,402,30.0,94.0,s.topics[s.focus][2],if s.topics[s.focus][2].len()>32 {16.0} else {22.0},ice(1.0),false)
+    if !s.detail {
+        for i:u64 in 0..5 {
+            label(mut v,410+i,bar_start(w)+i.to_f32()*80.0,33.0,layout_name(i),12.0,gray(if s.mode==i {255} else {146},1.0),true)
+        }
+        label(mut v,415,w-140.0,70.0,"−",18.0,gray(204,1.0),false)
+        label(mut v,416,w-103.0,74.0,"${(s.zoom*100.0).to_u64()}%",11.0,gray(229,1.0),true)
+        label(mut v,417,w-44.0,70.0,"+",18.0,gray(204,1.0),false)
+        label(mut v,418,w-231.0,h-95.0,"BUNDLE",11.0,gray(156,1.0),true)
+        let guide=if s.mode==2 {"Drag to rotate XW / YZ"} else if s.mode==0 || s.mode==4 {"Drag to pan"} else {"Drag to rotate"}
+        label(mut v,419,31.0,h-96.0,"$guide    /    Scroll to zoom    /    Enter to open",11.0,gray(156,1.0),true)
+    } else {
+        label(mut v,420,w-139.0,34.0,"←  BACK TO MAP",12.0,gray(232,1.0),true)
+    }
+    label(mut v,421,w-136.0,y-7.0,"${s.focus+1} / 250",12.0,gray(205,1.0),true)
+    label(mut v,422,w-62.0,y-7.0,if s.detail {"MAP"} else {"OPEN"},12.0,gray(255,1.0),true)
+    v.canvas("hud",ui.Size {w,h}) {mut c,_ =>
+        let bright=gray(251,1.0)
+        let pen=stroke(bright,1.55)
+        if !s.detail {
+            let x=bar_start(w)+s.mode.to_f32()*80.0
+            c.line(pt(x,55.0),pt(x+layout_name(s.mode).len().to_f32()*7.2,55.0),pen)
+            let k=w-152.0+s.d[7].to_f32()*119.0
+            c.line(pt(w-152.0,h-88.0),pt(w-33.0,h-88.0),stroke(gray(119,1.0),1.2))
+            c.line(pt(w-152.0,h-88.0),pt(k,h-88.0),pen)
+            c.arc(pt(k,h-88.0),2.1,0.0,6.284,stroke(bright,4.2))
+        }
+        c.line(pt(30.0,h-66.0),pt(w-30.0,h-66.0),stroke(gray(58,1.0),0.8))
+        for i:u64 in 0..2 {
+            let x=43.0+i.to_f32()*78.0
+            let dx=if i==0 {4.0} else {-4.0}
+            c.line(pt(x+dx,y-6.0),pt(x-dx,y),pen)
+            c.line(pt(x+dx,y+6.0),pt(x-dx,y),pen)
+        }
+        if s.playing {
+            c.line(pt(79.0,y-6.0),pt(79.0,y+6.0),stroke(bright,3.0))
+            c.line(pt(85.0,y-6.0),pt(85.0,y+6.0),stroke(bright,3.0))
+        } else { c.tri_solid(pt(77.0,y-7.0),pt(89.0,y),pt(77.0,y+7.0),bright,0) }
+        let span=w-315.0
+        let atx=155.0+span*s.focus.to_f32()/249.0
+        c.line(pt(155.0,y),pt(w-160.0,y),stroke(gray(84,1.0),1.0))
+        for i:u64 in 0..51 {
+            let x=155.0+span*i.to_f32()/50.0
+            let l=if i%5==0 {4.0} else {1.8}
+            c.line(pt(x,y-l),pt(x,y+l),stroke(gray(108,1.0),0.7))
+        }
+        c.line(pt(155.0,y),pt(atx,y),pen)
+        c.line(pt(atx,y-7.0),pt(atx,y+7.0),stroke(bright,2.5))
+    }
+}

@@ -1,0 +1,126 @@
+namespace atlas
+
+pub fn nearest(s:State,p:Lens,x:f32,y:f32,range:f32) -> u64 {
+    let best=N
+    let limit=range*range
+    for i in 0..N {
+        let a=pos(s,p,i)
+        let dd=(a.x-x)*(a.x-x)+(a.y-y)*(a.y-y)
+        if dd<limit { limit=dd; best=i }
+    }
+    best
+}
+
+pub fn zoom(mut s:State,p:Lens,x:f32,y:f32,ratio:f32) {
+    let z=std.num.clamp(s.zoom*ratio,0.52,15.0)
+    if z>=14.99 && ratio>1.0 {
+        let hit=nearest(s,p,x,y,70.0)
+        if hit<N {s.focus=hit; s.detail=true; s.tick=0; return}
+    }
+    let change=1.0-z/s.zoom
+    s.px+=(x-p.x)*change
+    s.py+=(y-p.y)*change
+    s.zoom=z
+}
+
+pub fn bar_start(w:f32) -> f32 { w-418.0 }
+pub fn seek(mut s:State,x:f32,w:f32) {
+    let u=std.num.clamp((x-155.0)/std.num.max(1.0,w-315.0),0.0,1.0)
+    s.focus=(u*249.0+0.5).to_u64()
+    s.tick=0
+}
+pub fn touch(mut s:State,kind:u64,x:f32,y:f32,w:f32,h:f32,dy:f32) {
+    let p=lens(s,w,h)
+    let planar=s.mode==0 || s.mode==4
+    if kind==4 {
+        if s.detail {
+            if dy>0.0 {s.detail=false; s.playing=false}
+        } else {
+            zoom(mut s,p,x,y,std.f32.exp(std.num.clamp(-dy*0.004,-0.62,0.62)))
+        }
+        return
+    }
+    if kind==1 {
+        s.x=x
+        s.y=y
+        s.moved=false
+        s.drag=0
+        if y>=h-63.0 {
+            if x<62.0 {s.focus=(s.focus+249)%N}
+            else if x<101.0 {s.playing= !s.playing; return}
+            else if x<143.0 {s.focus=(s.focus+1)%N}
+            else if x<w-149.0 {s.drag=2; seek(mut s,x,w)}
+            else {s.detail= !s.detail}
+            s.tick=0
+            return
+        }
+        if y<65.0 && x>bar_start(w)-12.0 {
+            if s.detail {s.detail=false; return}
+            layout(mut s,std.num.min(4,((x+12.0-bar_start(w))/80.0).to_u64()))
+            return
+        }
+        if !s.detail && x<360.0 && y<126.0 {s.detail=true; s.tick=0; return}
+        if !s.detail && x>w-146.0 && y<105.0 {
+            if x>w-62.0 { zoom(mut s,p,w*0.5,h*0.5,1.38) }
+            else if x<w-107.0 { zoom(mut s,p,w*0.5,h*0.5,0.72) }
+            else { reset(mut s) }
+            return
+        }
+        if !s.detail && y>h-108.0 && x>w-244.0 {
+            s.drag=3
+            s.d[7]=std.num.clamp((x-w+152.0)/119.0,0.0,1.0).to_f64()
+            step(mut s.d,0)
+            return
+        }
+        s.drag=1
+        return
+    }
+    if kind==2 {
+        if s.drag==1 && !s.moved && s.detail && s.focus<242 {
+            if !experiment(s.focus) && (x<w*0.27 || x>w*0.73) && y>=h*0.29 && y<h*0.69 {
+                let list=neighbors(s,if x<w*0.5 {0} else {1})
+                let count=std.num.min(7,list.len())
+                let row=((y/h-0.29)*count.to_f32()/0.40).to_u64()
+                if row<count {s.focus=list[row]; s.playing=false}
+            } else {s.tick=(s.tick+1)%3}
+        }
+        if s.drag==1 && !s.moved && !s.detail {
+            let hit=nearest(s,p,x,y,14.0)
+            if hit<N {
+                if hit==s.focus {s.detail=true}
+                s.tick=0
+                s.focus=hit
+                s.playing=false
+            }
+        }
+        s.drag=0
+        return
+    }
+    if kind==0 {s.drag=0; return}
+    if kind!=3 || s.drag==0 {return}
+    if s.drag==2 {seek(mut s,x,w); return}
+    if s.drag==3 {
+        s.d[7]=std.num.clamp((x-w+152.0)/119.0,0.0,1.0).to_f64()
+        step(mut s.d,0)
+        return
+    }
+    let dx=x-s.x
+    let delta=y-s.y
+    if !s.moved && dx.abs()+delta.abs()<2.0 {return}
+    s.moved=true
+    s.x=x
+    s.y=y
+    if s.detail {
+        s.playing=false
+        s.angle+=dx.to_f64()*0.011
+        s.tilt=std.num.clamp(s.tilt-delta*0.004,0.2,1.0)
+    } else if planar {
+        s.px+=dx
+        s.py+=delta
+    } else {
+        if s.mode==2 {s.d[3]+=dx.to_f64()*0.008}
+        else {s.d[1]+=dx.to_f64()*0.008}
+        s.d[2]-=delta.to_f64()*0.008
+        step(mut s.d,0)
+    }
+}

@@ -1,0 +1,59 @@
+# Math Atlas
+
+A local Apple silicon app for exploring a directed graph of mathematical concepts. All application code, lessons and tests are in Blood. The Blood UI package provides native macOS windowing, type and Metal rendering. The signed app bundle runs offline on this Mac without a compiler, browser, web server or WebAssembly runtime.
+
+## First visit
+
+Press **C**. The two rays on the left enclose 45°. Drag horizontally to rotate their image. The output on the right keeps the angle despite the change of size and direction. Press **C** again, then **Right**. Doubling just the horizontal coordinates takes 45° to about 26.6°. Drag to try other starting directions.
+
+Press **G**. For unit vectors a and b in a Euclidean plane, the scalar term is cos θ and the signed area coefficient is sin θ. Drag horizontally to change θ or vertically to tilt the view. Press **Right** and **0**. At a quarter turn the geometric product is the unit bivector I, so its square is −1.
+
+## Controls
+
+| Input | Action |
+| --- | --- |
+| 1, 2, 3, 4, 5 | Nested rings, sphere, projected 3-sphere, pyramid, clustered forces |
+| Drag map | Pan rings or forces, rotate the other projections |
+| Scroll, or click − and + | Zoom the map. Scroll toward a point at maximum zoom to enter it |
+| Drag Bundle | Vary the route from direct chords to shared paths |
+| Click point | Focus it. Click again to open |
+| Return / Escape | Toggle the lesson / return to the map |
+| Click a neighboring concept | Follow a prerequisite or consequence in the dependency view |
+| Left / Right, or drag the timeline | Select a concept |
+| Space | Play or pause. Advance one explanation every seven seconds |
+| Click the middle of a multi-step lesson | Cycle its explanation |
+| 0 | Recenter the map, or set the experiment angle to 90° |
+| Control + Command + F | Toggle full screen |
+
+The overview starts paused. Color follows the focused concept and its direct links. Zooming reveals neighborhoods and individual points. All 250 concepts share the same 623 dependencies across layouts. Eight geometric algebra lessons and six conformal geometry lessons have dedicated interactive displays. The remaining lessons use a shared view with explanations, an operation and up to seven neighbors on each side. Some captions describe a construction to imagine. The dependency list is curated and does not prove every prerequisite is present.
+
+## Develop on macOS
+
+Use Blood 0.0.23 and Xcode Command Line Tools. In this workspace the compiler is available with the following command from the repository root.
+
+```sh
+export PATH="$PWD/../../work/blood/toolchains/v0.0.23:$PATH"
+blood pkg fetch
+blood check
+blood lint
+blood test
+blood run --dev
+```
+
+Rebuild for source changes. To create a separate local release bundle, run the following commands from the same directory. The signature is local and ad hoc.
+
+```sh
+mkdir -p "build/Math Atlas.app/Contents/MacOS"
+cp Info.plist "build/Math Atlas.app/Contents/"
+blood build --release -o "build/Math Atlas.app/Contents/MacOS/MathAtlas"
+codesign --force -s - "build/Math Atlas.app"
+codesign --verify --strict "build/Math Atlas.app"
+```
+
+## Source
+
+- `src/course.blood` contains the lessons, placement and links. Each row stores title, neighborhood, expression, three captions, input, operation and output. Only the first caption is used in geometric algebra.
+- `src/math.blood` and `src/map.blood` implement the geometry, solver, edge paths and plane algebra.
+- `src/main.blood`, `src/input.blood`, `src/view.blood` and `src/guides.blood` handle the native window, playback, gestures and drawing.
+- `src/conformal.blood` and `src/detail.blood` render the experiments and dependency view.
+- Tests live in `src/atlas_tests.blood` and `src/math.blood`.

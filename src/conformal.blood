@@ -1,0 +1,93 @@
+namespace atlas
+
+pub fn experiment(i:u64) -> bool {i>=242 || (i>=217 && i<=222)}
+
+// Local coordinates are centered at the input point and its image.
+// The last three experiments compute (z+h)^2-z^2, its derivative and
+// the surviving quadratic term at the critical point, respectively.
+pub fn mapped(i:u64,t:f32,x:f32,y:f32) -> ui.canvas.Pt {
+    let (s,c)=std.f32.sin_cos(t)
+    let a=c*x-s*y
+    let b=s*x+c*y
+    match i {
+        219 => pt(2.0*x,y)
+        220 => pt(a+0.36*(x*x-y*y),b+0.72*x*y)
+        221 => pt(a,b)
+        222 => pt(x*x-y*y,2.0*x*y)
+        _ => pt(1.24*a,1.24*b)
+    }
+}
+pub fn conformal(s:State,p:Lens,mut v:ui.View<Msg>) {
+    let i=s.focus
+    let t=s.angle.to_f32()
+    let y=p.h*0.495
+    let r=std.num.min(p.h*0.185,p.w*0.104)
+    let left=p.w*0.255
+    let right=p.w-left
+    let size=ui.Size {w:p.w,h:p.h}
+    let stretch=i==219
+    let zero=i==222
+    let base=if stretch || zero {t-1.04719755} else {0.0}
+    let op=match i {
+        219 => "× 2 along x"
+        220 => "z → z²"
+        221 => "h → 2zh"
+        222 => "h → h²"
+        _ => "λ R"
+    }
+    let factor=if stretch {0.79} else {1.0}
+    let turn=if zero {base*2.0} else if stretch {std.f32.atan2(std.f32.sin(base),2.0*std.f32.cos(base))} else {t}
+    let high=base+0.78539816
+    let sweep=if stretch {
+        let end=std.f32.atan2(std.f32.sin(high),2.0*std.f32.cos(high))
+        if end<turn {end-turn+6.283185} else {end-turn}
+    } else if zero {1.57079633} else {0.78539816}
+    let degrees=(sweep*572.9578+0.5).to_u64()
+    for side:u64 in 0..2 {
+        let output=side==1
+        let x=if output {right} else {left}
+        let origin=pt(x,y)
+        let ink=if output {ice(1.0)} else {gray(246,1.0)}
+        let scale=if output {r*factor} else {r}
+        let start=if output {turn} else {base}
+        let delta=if output {sweep} else {0.78539816}
+        v.canvas("wheel$side",size) {mut c,_ =>
+            for j:u64 in 0..13 {
+                let a=(j.to_f32()-6.0)*r*0.20
+                let guide=stroke(gray(167,if j==6 {0.42} else {0.13}),0.8)
+                c.line(pt(x+a,y-r*1.2),pt(x+a,y+r*1.2),guide)
+                c.line(pt(x-r*1.2,y+a),pt(x+r*1.2,y+a),guide)
+            }
+            let prev=origin
+            for j:u64 in 0..=96 {
+                let (u,b)=std.f32.sin_cos(j.to_f32()*6.283185/96.0)
+                let m=if output {mapped(i,t,b,u)} else {pt(b,u)}
+                let next=pt(x+scale*m.x,y-scale*m.y)
+                if j>0 {c.line(prev,next,stroke(ink,1.45))}
+                if j%8==0 {c.line(origin,next,stroke(gray(181,0.30),0.9))}
+                prev=next
+            }
+            for j:u64 in 0..2 {
+                let (u,b)=std.f32.sin_cos(base+j.to_f32()*0.78539816)
+                // For the nonlinear example show the tangent, not a secant.
+                let m=if output {mapped(if i==220 {221} else {i},t,b,u)} else {pt(b,u)}
+                arrow(mut c,origin,pt(x+scale*m.x,y-scale*m.y),ink,2.5)
+            }
+            for j:u64 in 0..20 {
+                let (sn,cs)=std.f32.sin_cos(start+delta*j.to_f32()/20.0)
+                let (sn1,cs1)=std.f32.sin_cos(start+delta*(j+1).to_f32()/20.0)
+                c.line(pt(x+33.0*cs,y-33.0*sn),pt(x+33.0*cs1,y-33.0*sn1),stroke(ink,2.0))
+            }
+        }
+        let value=if output {"${degrees/10}.${degrees%10}°"} else {"45.0°"}
+        label(mut v,803+side,x-22.0,y+r*1.42,value,17.0,ink,true)
+    }
+    let cx=p.w*0.5
+    v.canvas("mapping",size) {mut c,_ =>
+        arrow(mut c,pt(cx-r*0.53,y),pt(cx+r*0.53,y),gray(239,1.0),1.7)
+    }
+    let width=v.measure_text(op,ui.Font.sized(16.0,ui.FACE_MEDIUM))
+    label(mut v,809,cx-width*0.5,y-40.0,op,16.0,ice(1.0),false)
+    label(mut v,810,30.0,p.h-141.0,s.topics[s.focus][3+s.tick%3],15.0,gray(230,1.0),false)
+    label(mut v,811,30.0,p.h-96.0,"Drag to turn    /    Click for next explanation",11.0,gray(176,1.0),true)
+}
