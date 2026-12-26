@@ -1,0 +1,56 @@
+namespace atlas
+
+pub fn code_page(s:State,p:Lens,mut v:ui.View<Msg>) {
+    let lines=source_lines()
+    let size=std.num.clamp(p.w/74.0,11.0,19.0)
+    let step=size*1.45
+    let count=(std.num.max(0.0,p.h-127.0)/step).to_u64()
+    label(mut v,6901,34.0,23.0,"src/columns.blood",25.0,white_ink(),true)
+    label(mut v,6902,34.0,62.0,s.topics[s.focus][0],16.0,ice(1.0),false)
+    for i in 0..count {
+        let j=i+s.code_top
+        if j>=lines.len() {break}
+        let y=98.0+i.to_f32()*step
+        let active=j>=code_first(s.focus) && j<=code_last(s.focus)
+        label(mut v,7000+2*i,33.0,y,"${j+1}",size,if active {ice(1.0)} else {gray(130,1.0)},true)
+        let str_line=lines[j]
+        let width=v.measure_text(str_line,ui.Font.sized(size,ui.FACE_MONO))
+        let scale=std.num.min(1.0,(p.w-96.0)/std.num.max(1.0,width))
+        label(mut v,7001+2*i,82.0,y,str_line,size*scale,if active {white_ink()} else {gray(155,1.0)},true)
+    }
+    label(mut v,6903,34.0,p.h-28.0,"← →   Read the file     ·     Esc   Return to the chart",14.0,gray(194,1.0),false)
+}
+pub fn data_picture(mut c:ui.canvas.Ctx,kind:u64,o:ui.canvas.Pt,r:f32,phase:f32,full:bool) {
+    let half=r*if full {1.58} else {0.96}
+    let pen=std.num.clamp(r*0.017,1.0,3.0)
+    if kind==505 {
+        let last=o
+        let cursor=(phase*201.0).to_u64()
+        for j:u64 in 0..6 {
+            let y=o.y+r*(0.78-0.31*j.to_f32())
+            c.line(pt(o.x-half,y),pt(o.x+half,y),stroke(gray(113,0.5),1.0))
+        }
+        for j:u64 in 0..201 {
+            let q=pt(o.x+half*(j.to_f32()/100.0-1.0),o.y+r*(0.16-3.1*free_bow(j)))
+            if j>0 {c.line(last,q,stroke(if j<=cursor {ice(1.0)} else {gray(152,1.0)},pen))}
+            if j==cursor {c.arc(q,pen,0.0,6.284,stroke(white_ink(),2.0*pen))}
+            last=q
+        }
+        return
+    }
+    let cols=if kind==503 {4u64} else {6u64}
+    let dx=half*2.0/cols.to_f32()
+    for j:u64 in 0..cols {
+        let x=o.x-half+(j.to_f32()+0.5)*dx
+        for i:u64 in 0..8 {
+            let y=o.y+(i.to_f32()-3.5)*r*0.2
+            let lit=match kind {
+                501=>j==2 && i.to_f32()<=phase*8.0
+                503=>j.to_f32()<=phase*4.0
+                506=>i.to_f32()<=phase*8.0
+                _=>(j*8+i).to_f32()<=phase*48.0
+            }
+            c.line(pt(x-0.36*dx,y),pt(x+0.36*dx,y),stroke(if lit {ice(1.0)} else {gray(83,1.0)},r*0.14))
+        }
+    }
+}

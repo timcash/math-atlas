@@ -1,15 +1,15 @@
-import {clipFor} from './film.js'
+import {clipFor,lessons,graphData} from './film.js?v=blood1'
 const $=s=>document.querySelector(s),canvas=$('canvas'),c=canvas.getContext('2d'),movie=$('video')
 // The same module runs at the personal homepage and at /math-atlas/.
 const asset=file=>new URL(file,import.meta.url).href
-const json=file=>fetch(asset(file)).then(r=>r.json())
-const [{slides},{points,zones},samples]=await Promise.all(['joints.json','atlas-map.json','lab-samples.json'].map(json))
+import {sample} from './columns.js'
+const slides=lessons(),{points,zones,samples,source}=graphData()
 const N=slides.length,F=N+samples.length,red='#ff344b',tau=2*Math.PI
 const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v))
 const mix=(x,y,t)=>x+(y-x)*t
 function fade(a,b,x){const t=clamp((x-a)/(b-a));return t*t*(3-2*t)}
 const glyphs=['r ∧ J','v · n','−kx','Δp','τ','RaR̃','T(s)','∇²T','σ','ΔL','M','κᵣ','s²','ε','κ','κᵧ','κᵣ','Q','εₚ','Δb','g(x)','∂T/∂x','∇²T']
-const edges=points.flatMap(({inputs},id)=>(id>=N&&id<F?inputs.slice(0,4):inputs).map(from=>[from,id]))
+const edges=points.flatMap(({inputs},id)=>(id>=N&&id<F?inputs.filter((n,k)=>k<4||points[n].template):inputs).map(from=>[from,id]))
 points.forEach(({lab},id)=>{if(lab<samples.length)edges.push([id,N+lab])})
 const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
 const sheet=new Image()
@@ -38,7 +38,7 @@ function line(a,b,ink,width=1){
   c.beginPath();c.moveTo(...a);c.lineTo(...b);c.lineWidth=width;c.strokeStyle=ink;c.stroke()
 }
 function zoneAt(i){
-  return portrait?[w*(.261+i%2*.478),h*(.158+Math.floor(i/2)*.142+(i%2)*.022)]:[zones[i].x*w,zones[i].y*h]
+  return portrait?[w*(.261+i%2*.478),h*(.125+Math.floor(i/2)*.69/(Math.ceil(zones.length/2)-1)+(i%2)*.012)]:[zones[i].x*w,zones[i].y*h]
 }
 function mapPoint([x,y]){return [w/2+(x-w/2)*cam.z+cam.x,h/2+(y-h/2)*cam.z+cam.y]}
 function core(i){
@@ -77,7 +77,7 @@ function project(){
 const search=$('#search')
 let results=null,staged=false,medium=false
 const index=points.map(({title,zone},id)=>[
-  title,zones[zone].title,id<N?'concept '+slides[id].text.slice(1,3).join(' '):id<F?'simulator simulation lab':'video film bloodshot'
+  title,zones[zone].title,points[id].template?.keywords||'',id<N?'concept '+slides[id].text.slice(1,3).join(' '):id<F?'simulator simulation lab':'video film bloodshot'
 ].join(' ').toLowerCase())
 function filter(){
   const q=search.value.trim().toLowerCase()
@@ -205,7 +205,169 @@ function matrix(id,x,y,r,t){
     for(const yy of [y-.91*r,y+.91*r])line([xx,yy],[xx-d*r*.15,yy],'#ccc')
   }
 }
+// The small symbol and full lesson share the same phase and geometry.
+// Zoom 6 can inspect the exact Blood source captured by the graph compiler.
+let reader,returnMedium=false
+function inspectCode(id){
+  const p=points[id].template
+  reader?.remove()
+  gate=performance.now()+450
+  reader=document.createElement('section')
+  reader.id='source'
+  reader.setAttribute('aria-label','Blood source')
+  reader.style.cssText='position:fixed;inset:0;background:#0a0a0b;z-index:5;display:flex;flex-direction:column;padding:4vh 4vw 2vh;touch-action:auto'
+  reader.innerHTML=`<style>
+    #source button,#source a{font:inherit;cursor:pointer;color:#ccc;border:none;background:none;padding:4px;text-decoration:none}
+    #source button:hover,#source a:hover,#source .selected{color:#ff455b}
+    #source nav{display:flex;gap:1.2em;overflow:auto;flex-shrink:0;margin:1.3em 0;white-space:nowrap;font:clamp(12px,1.15vw,16px) monospace}
+    #source pre{outline:none;flex:1;min-height:0;overflow:auto;margin:0;user-select:text;touch-action:pan-x pan-y;font:clamp(13px,1.37vw,22px)/1.59 Menlo,monospace;color:#89898e;overscroll-behavior:contain}
+    #source pre span{display:block;width:max-content;min-width:100%;padding-right:2em}
+    #source pre span:before{content:attr(data-n);display:inline-block;width:3em;color:#74747a;text-align:right;margin-right:1.6em}
+    #source pre .active{color:#fff;background:#201316;box-shadow:inset 3px 0 #ff344b}
+    #source pre .active:before{color:#ff5669}
+    @media(max-width:700px){
+      #source nav{display:grid;grid-template-columns:repeat(3,1fr);gap:.5em}
+      #source nav button{font-size:clamp(10px,2.7vw,13px);padding:5px 0}
+      #source pre span{width:100%;white-space:pre-wrap;overflow-wrap:anywhere;padding-right:0;padding-left:3em;text-indent:-3em}
+      #source pre span:before{text-indent:0;width:2em;margin-right:1em}
+    }
+    #source pre b{font-weight:500;color:#ff6274}
+  </style><div><button style="float:right">↩ Back</button><a target="_blank" rel="noopener">src/columns.blood ↗</a></div><nav></nav><pre tabindex="0"></pre>`
+  reader.querySelector('button').onclick=back
+  reader.querySelector('a').href='https://github.com/timcash/math-atlas/blob/main/src/columns.blood#L'+(p.first+1)+'-L'+(p.last+1)
+  const nav=reader.querySelector('nav'),pre=reader.querySelector('pre')
+  points.forEach(({template:t},i)=>{
+    if(!t?.code)return
+    const btn=document.createElement('button')
+    btn.textContent=t.code
+    btn.onclick=()=>{open(i,true,true);inspectCode(i)}
+    if(id===i)btn.className='selected'
+    nav.append(btn)
+  })
+  for(const [i,str] of source.trimEnd().split('\n').entries()){
+    const row=document.createElement('span')
+    row.dataset.n=i+1
+    if(i>=p.first&&i<=p.last)row.className='active'
+    for(const token of str.split(/(\b(?:priv|pub|fn|return|if|for|let|in|match)\b)/)){
+      if(row.className&&/^(priv|pub|fn|return|if|for|let|in|match)$/.test(token)){
+        const b=document.createElement('b');b.textContent=token;row.append(b)
+      }else row.append(token)
+    }
+    if(!str)row.append('\n')
+    pre.append(row)
+  }
+  document.body.append(reader)
+  reader.querySelector('nav .selected').scrollIntoView({inline:'center',block:'nearest'})
+  pre.scrollTop=pre.children[p.first].offsetTop-pre.offsetTop-parseFloat(getComputedStyle(pre).lineHeight)*2
+  pre.focus({preventScroll:true})
+  pre.addEventListener('wheel',e=>{if(!e.ctrlKey&&e.deltaY>0&&pre.scrollHeight-pre.clientHeight-pre.scrollTop>1)gate=performance.now()+320})
+  playing=false
+  history.replaceState(null,'','#template-'+p.slug+'-6')
+}
+function dataDiagram(kind,x,y,r,t,full){
+  if(r<1)return
+  const w2=full?r*1.58:r*.96, pen=clamp(r*.017,1,3)
+  const frame=Math.min(200,Math.floor(t*201)),k=Math.floor(t*4)
+  const caption=(s,xx,yy,color='#ddd',max=2*w2)=>text(s,xx,yy,clamp(r*.116,11,22),color,false,max)
+  if(kind==='scan'){
+    const pos=i=>[x+w2*(i/100-1),y+r*(.16-3.1*sample(1,2,0,i))]
+    for(let j=0;j<=5;j++){
+      const b=y+r*(.78-.31*j)
+      line([x-w2,b],[x+w2,b],'#343436')
+      if(full)caption(((j-2)/10).toFixed(1),x-w2-r*.16,b,'#aaa',r*.28)
+    }
+    for(let i=1;i<=200;i++)line(pos(i-1),pos(i),i<=frame?red:'#888',pen)
+    const [a,b]=pos(frame)
+    line([a,y+r*.86],[a,b],red,1);dot(a,b,pen*2,'white')
+    if(full){
+      caption('FREE BUTT JOINT    /    BOW  (mm)',x,y-r*1.06)
+      caption('Frame '+frame+'    ·    '+sample(1,0,0,frame).toFixed(2)+' s    ·    '+sample(1,2,0,frame).toFixed(4)+' mm',x,y+r*1.09,red)
+    }
+    return
+  }
+  if(kind==='word'){
+    const bytes=['41','54','43','31']
+    bytes.forEach((b,i)=>{
+      const a=x+(i-1.5)*w2*.5,active=i<=k
+      c.fillStyle=i===k?'#621724':'#242426';c.fillRect(a-w2*.23,y-.38*r,w2*.46,r*.6)
+      text(b,a,y-.08*r,r*.27,active?'#fff':'#777')
+      if(full)caption(String.fromCharCode(parseInt(b,16)),a,y-.63*r,i===k?red:'#bbb')
+    })
+    if(full)caption('0x'+bytes.slice(0,k+1).reverse().join('').padStart(8,'0'),x,y+.68*r,red)
+    return
+  }
+  const names=['time','heat','bow','moment','stress','held']
+  const off=kind==='pack'||kind==='check'
+  for(let j=0;j<6;j++){
+    const cx=x+w2*((j+.5)/3-1)
+    if(full)caption(names[j],cx,y-r*.93,j===2?red:'#ccc',w2*.3)
+    for(let i=0;i<8;i++){
+      const active=kind==='columns'?j===2&&i<=t*8:kind==='roundtrip'?i<=t*8: j*8+i<=t*48
+      const dx=w2*.27,dy=r*.142,cy=y+(i-3.5)*r*.2
+      c.fillStyle=active?red:'#39393e'
+      c.fillRect(cx-dx*.5,cy-dy*.5,dx,dy)
+      if(kind==='roundtrip'&&active)dot(cx,cy,pen,'white')
+    }
+  }
+  if(full)caption(kind==='columns'?'k = 2    /    start at 7,236':off?'16 B header   +   86,832 B payload':'compare 21,708 float32 values',x,y+1.03*r)
+}
+
+function construction(kind,cx,cy,r,phase,cycles,full=false){
+  if(['columns','pack','word','check','scan','roundtrip'].includes(kind))return dataDiagram(kind,cx,cy,r,phase,full)
+  const a=phase*tau*cycles
+  if(kind==='rotation')return algebra(249,cx,cy,r,a,full)
+  if(kind==='matrix')return matrix(71,cx,cy,r,a)
+  if(kind==='diffusion'||kind==='moving')return gaussian(kind==='diffusion'?336:267,cx,cy,r,a)
+  if(kind==='release'||kind==='bend')return micro(kind==='release'?342:332,cx,cy,r,a)
+  c.save();c.translate(cx,cy)
+  const pen=clamp(r*.017,1.4,3)
+  if(kind==='projection'){
+    const x=full?-1.85*r:0, start=x+1.4*r, length=3.4*r
+    const tip=[x+r*Math.cos(a),-r*Math.sin(a)]
+    if(full){
+      for(let i=0;i<=4;i++){
+        const u=start+length*i/4,v=r*(i/2-1)
+        line([u,-r],[u,r],'#fff3');line([start,v],[start+length,v],'#fff3')
+      }
+      for(let j=1;j<=160;j++){
+        const pt=u=>[start+length*u,-r*Math.sin(u*tau*cycles)]
+        line(pt((j-1)/160),pt(j/160),j/160<=phase?red:'#777',pen)
+      }
+      const mark=[start+length*phase,tip[1]]
+      c.setLineDash([4,5]);line(tip,mark,'#fff9');c.setLineDash([])
+      dot(...mark,pen*2.3,red)
+      text('θ = '+Math.round(360*cycles*phase)+'°',x,r+29,15,'#ddd',true)
+      text('y / A = '+Math.sin(a).toFixed(3),start+length/2,r+29,17,red,true)
+    }
+    c.beginPath();c.arc(x,0,r,0,tau);c.strokeStyle='#aaa';c.lineWidth=pen*.7;c.stroke()
+    line([x-r,0],[x+r,0],'#888');line([x,0],tip,'#fff',pen)
+    line([tip[0],0],tip,red,pen*1.4);dot(...tip,pen*2,red)
+  }else if(kind==='collision'){
+    const d=r*(.21+.57*Math.abs(Math.cos(a)))
+    line([-r,0],[r,0],'#777')
+    dot(-d,0,r*.21,Math.cos(a)>0?red:'#eee');dot(d,0,r*.21,Math.cos(a)<=0?red:'#eee')
+  }else if(kind==='cradle'){
+    const ball=.175*r
+    for(let j=0;j<5;j++){
+      const x=2*(j-2)*ball,turn=j===0?Math.min(0,Math.sin(a)*.55):j===4?Math.max(0,Math.sin(a)*.55):0
+      const end=[x+Math.sin(turn)*r,r*(Math.cos(turn)-.53)]
+      line([x,-.53*r],end,'#ddd',pen);dot(...end,ball*.98,turn?red:'#bbb')
+    }
+  }else if(kind==='lever'){
+    const v=r*.29*Math.sin(a)
+    line([-r,-v],[r,v],'#ddd',pen*2);dot(0,0,r*.07,'#fff');dot(-r,-v,r*.083,red)
+  }else if(kind==='seam'){
+    const pt=x=>[r*x,r*.32*Math.sin(x*3)]
+    for(let i=-30;i<30;i++)line(pt(i/30),pt((i+1)/30),'#ddd',pen)
+    const x=-Math.cos(a),[u,v]=pt(x),s=.96*Math.cos(3*x)
+    const d=r*.4/Math.hypot(1,s)
+    line([u-d,v-d*s],[u+d,v+d*s],red,pen*1.6);dot(u,v,pen*2,red)
+  }
+  c.restore()
+}
 function micro(id,x,y,size,t=clock*.002){
+  const spec=points[id].template
+  if(spec)return construction(spec.symbol,x,y,size,(t/tau)%1,spec.cycles)
   if(id>=267&&id<=269||id===336){gaussian(id,x,y,size,t);return}
   if([70,71,72,87,88,93,231].includes(id)){matrix(id,x,y,size,t);return}
   if([215,62,40,236].includes(id)){algebra(242,x,y,size,t);return}
@@ -298,7 +460,7 @@ function graph(u){
     c.globalAlpha=(1-u)*(1-markers)
     zones.forEach(({title,kind,count},i)=>{
       const [x,y]=hubs[i],size=portrait?clamp(w*.035,11,16):clamp(w*.014,13,24)
-      const yy=y+(portrait?h*.035:h*.074)
+      const yy=y+(portrait?h*.027:h*.055)
       const max=portrait?w*.435:w*.218
       const col=hover===points.length+i||i===6||i===7?red:'#bcbcbc'
       c.fillStyle='#090909ee';c.fillRect(x-max/2,yy-size*.65,max,size*2.3)
@@ -347,7 +509,11 @@ function shape(u){
   const k=u*Math.min(w*.372,h*.56)
   const project=(a,b,z)=>[cx+k*(.917*a+.399*b),cy+k*(.122*a-.279*b-.953*z)]
   c.save();c.globalAlpha=u
-  if(focus===268||focus===269){
+  const spec=points[focus].template
+  if(spec){
+    const extent=spec.scene==='projection'?w*.153:spec.code?w*.24:w*.31
+    construction(spec.scene,cx,cy,u*Math.min(extent,h*.247),phase,spec.cycles,true)
+  }else if(focus===268||focus===269){
     gaussian(focus,cx,cy,u*Math.min(.34*w,.39*h),angle)
   }else if(focus>=242&&focus<=249){
     algebra(focus,cx,cy,u*Math.min(w*.238,h*.303),angle,true)
@@ -434,6 +600,7 @@ function showMedia(row,t=0){
   media={...row}
   if(focus>=N+8&&focus<=N+10)media.file='joints-'+[150,225,300][choice]+'.mp4'
   if(focus===N+11)media.start=choice*14
+  movie.muted=true
   const src=asset(media.file)
   if(movie.src!==src){
     movie.src=src
@@ -443,6 +610,23 @@ function showMedia(row,t=0){
   movie.setAttribute('aria-label',row.title||points[focus].title)
   if(playing)movie.play().catch(e=>{if(e.name!=='AbortError')playing=false})
   if(movie.readyState>=2)reveal()
+  $('#sample').replaceChildren()
+  if(media.file==='workshop.mp4'){
+    const sound=document.createElement('button')
+    sound.style.cssText='color:white;background:#191919;border:none;font:inherit;padding:8px 12px;pointer-events:auto;cursor:pointer'
+    sound.textContent='Play with narration'
+    sound.onclick=()=>{
+      movie.muted=!movie.muted
+      if(!movie.muted){
+        if(sound.textContent==='Play with narration')movie.currentTime=0
+        movie.play().then(()=>playing=true).catch(()=>playing=false)
+      }
+      sound.textContent=movie.muted?'Unmute':'Mute'
+      sound.blur()
+    }
+    $('#sample').append(sound)
+    return
+  }
   $('#sample').textContent=focus>=N&&focus<F?'Simulation replay   ·   '+labHint():''
 }
 function open(id,steps=false,full=false){
@@ -450,18 +634,19 @@ function open(id,steps=false,full=false){
   search.blur()
   if(id>=points.length){region(id-points.length);return}
   const old=level
-  if(old===2){movie.pause();movie.classList.remove('active')}
+  if(old===2){$('#sample').replaceChildren();movie.pause();movie.classList.remove('active')}
   if(!level||focus!==id)phase=0
   if(id<N){staged=steps;medium=steps&&!full}
   else if(!old){staged=false;medium=false}
   origin=old===1&&id>=N?1:0
+  if(origin){originLesson=focus;returnMedium=medium}
   focus=id;level=id<N?1:2;hover=-1;delta=0;gate=performance.now()+400
   playing=!reduced
   document.body.classList.remove('overview')
   if(level===1){
     const [title,,eq]=slides[id].text
     $('h1').textContent=title;$('#math').textContent=eq
-    $('#next').textContent=staged&&!medium&&points[id].feature!=null?'▷  '+points[F+points[id].feature].title:''
+    $('#next').textContent=!medium&&points[id].template?.code?'↳  src/columns.blood   /   '+points[id].template.code:staged&&!medium&&points[id].feature!=null?'▷  '+points[F+points[id].feature].title:''
     $('footer').className=''
   }else{
     choice=id===N+11?0:1
@@ -472,6 +657,7 @@ function open(id,steps=false,full=false){
   last=0;redraw()
 }
 function back(){
+  if(reader){reader.remove();reader=null;open(focus,true,true);return}
   if(!level){if(results){search.value='';filter()}else home();return}
   if(level===1&&staged&&!medium){open(focus,true);return}
   if(level===2){
@@ -481,7 +667,7 @@ function back(){
       open(prev.id);origin=prev.origin
       return
     }
-    if(origin){open(originLesson,staged,true);return}
+    if(origin){open(originLesson,staged,!returnMedium);return}
   }
   staged=false;level=0;hover=-1;delta=0;gate=performance.now()+325
   document.body.classList.add('overview')
@@ -505,7 +691,8 @@ function descend(){
     open(N+points[focus].lab)
   }else if(level===1){
     if(medium){phase=0;open(focus,true,true);return}
-    const clip=staged?(points[focus].feature??-1):focus>=267&&focus<=269?focus-267+8:clipFor(focus)
+    if(points[focus].template?.code){inspectCode(focus);return}
+    const clip=staged||points[focus].template?(points[focus].feature??-1):focus>=267&&focus<=269?focus-267+8:clipFor(focus)
     const id=clip>=0?F+clip:points.findIndex((p,i)=>i>=N&&p.inputs.includes(focus))
     if(id>=N){originLesson=focus;open(id)}
   }
@@ -583,6 +770,14 @@ function wheel(d,x,y){
   redraw()
 }
 addEventListener('wheel',e=>{
+  if(reader){
+    const pre=reader.querySelector('pre')
+    if(e.ctrlKey&&e.deltaY>0||e.deltaY>45&&(!e.target.closest('pre,nav')||pre.scrollTop+pre.clientHeight>=pre.scrollHeight-1)){
+      e.preventDefault()
+      if(performance.now()>gate)back()
+    }
+    return
+  }
   e.preventDefault()
   wheel(e.deltaY*(e.deltaMode?18:e.ctrlKey?6:1),e.clientX,e.clientY)
 },{passive:false})
@@ -625,6 +820,7 @@ canvas.onpointerup=e=>{
 canvas.onpointercancel=e=>{pointers.delete(e.pointerId);drag=null}
 addEventListener('keydown',e=>{
   if(e.metaKey||e.altKey||e.ctrlKey)return
+  if(reader){if(['Escape','-'].includes(e.key))back();return}
   if(e.key==='Escape'||e.key==='-')back()
   else if(e.key==='Enter'||e.key==='+')descend()
   else if(e.key==='ArrowLeft'||e.key==='ArrowRight')seek(e.key==='ArrowRight'?1:-1)
@@ -642,6 +838,25 @@ addEventListener('keydown',e=>{
 })
 addEventListener('resize',resize)
 resize()
+// Preview exactly one level without adding a toolbar to the graph.
+const preview=location.hash.match(/^#template-([a-z][a-z0-9-]*)-([1-6])$/)
+if(preview){
+  const id=points.findIndex(p=>p.template?.slug===preview[1]),n=Number(preview[2])
+  if(id>=0){
+    focus=id
+    const {zone,x,y,feature}=points[id]
+    if(n>=2){
+      zoom=n===2?1.96:3.55
+      const [ox,oy]=zoneAt(zone)
+      tx=(w/2-ox-w*x)*zoom
+      ty=(h/2-oy-h*y*(portrait?.95:1))*zoom
+      cam={x:tx,y:ty,z:zoom}
+    }
+    if(n>=4){open(id,true,n>=5);depth=1}
+    if(n===6)descend()
+    history.replaceState(null,'',preview[0])
+  }
+}
 const initial=location.hash.match(/^#(lesson|links|film|video|sim|area)-(\d+)$/)
 if(initial){
   const i=Number(initial[2])-1,kind=initial[1]

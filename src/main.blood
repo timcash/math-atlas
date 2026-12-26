@@ -10,6 +10,8 @@ pub enum Msg {
 }
 
 pub struct State {
+    reading_code:bool=false
+    code_top:u64=0
     medium:bool=false
     staged:bool=false
     hits:Vec<bool>=[]
@@ -249,7 +251,7 @@ pub fn draw(s: State, mut v:ui.View<Msg>) {
         for i: u64 in 0..6 {
             v.key(.Char {ch:49+i.to_u32()},ui.Mods {},.Layout(i))
         }
-        explore(s,p,mut v)
+        if s.reading_code {code_page(s,p,mut v)} else {explore(s,p,mut v)}
         if s.mode==5 && !s.detail && s.lift==0.0 {search_field(s,p,mut v)}
     }
     v.on_input { move e =>
@@ -278,6 +280,7 @@ pub fn reset(mut s:State) {
     step(mut s.d,0)
 }
 pub fn layout(mut s:State,m:u64) {
+    s.reading_code=false
     s.detail=false
     s.mode=m
     s.d[0]=if m==5 {0.0} else {m.to_f64()}
@@ -421,6 +424,9 @@ pub fn on(mut s:State,move msg:Msg,move cmds:ui.Cmds<Msg>,inbox:std.sync.Channel
             let t=action_time(s.playhead.to_f64()/420.0)
             if t<s.action.tick {s.action=Action {force:s.action.force}}
             advance(mut s.action,t)
+        } else if s.reading_code {
+            if i==1 {s.code_top=std.num.min(source_lines().len()-1,s.code_top+4)}
+            else if s.code_top>4 {s.code_top-=4} else {s.code_top=0}
         } else if s.detail {
             s.playing=false
             advance_shape(mut s,if i==1 {TAU/28.0} else {-TAU/28.0})
@@ -487,7 +493,7 @@ pub fn on(mut s:State,move msg:Msg,move cmds:ui.Cmds<Msg>,inbox:std.sync.Channel
     }
     if old_clip!=s.clip || (s.clip<CLIPS && (was_playing!=s.playing || seek_clip!=0 || s.links.active!=hidden)) {
         let chapter:i32=if s.clip<CLIPS {s.clip.to_i32()} else {-1}
-        if Counters.clip(chapter,if s.playing {1} else {0},seek_clip,if s.links.active {1} else {0})==0 {s.clip=CLIPS}
+        if Counters.clip(chapter,if s.playing {1} else {0},seek_clip,if s.links.active {1} else {0},clip_file(s.clip),clip_start(s.clip),clip_seconds(s.clip))==0 {s.clip=CLIPS}
     }
     if (s.system || s.meter.pending) && !s.meter.polling {
         s.meter.polling=true

@@ -16,20 +16,6 @@ static AVPlayerLooper *repeat;
 static AtlasProjection *screen;
 static int current = -1;
 static double target, duration;
-static NSArray *library(void) {
-    static NSArray *entries;
-    if (!entries) {
-        NSString *path = [NSBundle.mainBundle pathForResource:@"atlas-map" ofType:@"json"] ?: @"docs/atlas-map.json";
-        NSData *json = [NSData dataWithContentsOfFile:path];
-        if (!json) return nil;
-        NSArray *points = [NSJSONSerialization JSONObjectWithData:json options:0 error:nil][@"points"];
-        entries = [points filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSDictionary *row, NSDictionary *bindings) {
-            return row[@"file"] != nil;
-        }]];
-    }
-    return entries;
-}
-
 static void dismiss(void) {
     [player pause];
     [repeat disableLooping];
@@ -47,23 +33,26 @@ static void dismiss(void) {
 
 // A composition gives each example a local zero time. Loop replicas
 // cannot display a neighboring chapter, even when scrubbing near the cut.
-static BOOL project(NSView *root, int chapter) {
-    if (chapter >= library().count) return NO;
-    NSDictionary *row = library()[chapter];
-    NSString *file = [NSBundle.mainBundle pathForResource:row[@"file"] ofType:nil];
-    if (!file) file = [@"docs" stringByAppendingPathComponent:row[@"file"]];
-    duration = [row[@"seconds"] doubleValue];
+static BOOL project(NSView *root, int chapter, const char *name, int start, int seconds) {
+    NSString *asset = [NSString stringWithUTF8String:name];
+    NSString *file = [NSBundle.mainBundle pathForResource:asset ofType:nil];
+    if (!file) file = [@"docs" stringByAppendingPathComponent:asset];
+    duration = seconds;
     if (!root || ![NSFileManager.defaultManager fileExistsAtPath:file]) return NO;
     AVURLAsset *movie = [AVURLAsset URLAssetWithURL:[NSURL fileURLWithPath:file] options:nil];
     AVMutableComposition *cut = [AVMutableComposition composition];
-    CMTimeRange span = CMTimeRangeMake(CMTimeMake([row[@"start"] intValue], 1), CMTimeMake(duration, 1));
+    CMTimeRange span = CMTimeRangeMake(CMTimeMake(start, 1), CMTimeMake(duration, 1));
     NSError *error = nil;
     if (![cut insertTimeRange:span ofAsset:movie atTime:kCMTimeZero error:&error]) {
         NSLog(@"Math Atlas film: %@", error);
         return NO;
     }
     player = [AVQueuePlayer queuePlayerWithItems:@[]];
+#ifdef ATLAS_CLIP_TEST
     player.muted = YES;
+#else
+    player.muted = ![asset isEqualToString:@"workshop.mp4"];
+#endif
     repeat = [AVPlayerLooper playerLooperWithPlayer:player templateItem:[AVPlayerItem playerItemWithAsset:cut]];
     screen = [[AtlasProjection alloc] initWithFrame:root.bounds];
     screen.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
@@ -85,11 +74,11 @@ static BOOL project(NSView *root, int chapter) {
     return YES;
 }
 
-int atlas_clip(int chapter, int play, int step, int hidden) {
+int atlas_clip(int chapter, int play, int step, int hidden, const char *name, int start, int seconds) {
     if (chapter < 0) { if (screen) dismiss(); return 1; }
     if (current != chapter) {
         if (screen) dismiss();
-        if (!project(NSApp.mainWindow.contentView ?: NSApp.keyWindow.contentView ?: NSApp.windows.firstObject.contentView, chapter)) return 0;
+        if (!project(NSApp.mainWindow.contentView ?: NSApp.keyWindow.contentView ?: NSApp.windows.firstObject.contentView, chapter, name, start, seconds)) return 0;
     }
     screen.hidden = hidden;
     if (player.rate > 0) target = CMTimeGetSeconds(player.currentTime);
@@ -106,28 +95,31 @@ int atlas_clip(int chapter, int play, int step, int hidden) {
 static void pump(double t) {
     [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:t]];
 }
-int main(void) {
+int main(int argc, char **argv) {
     @autoreleasepool {
         [NSApplication sharedApplication];
         NSWindow *window = [[NSWindow alloc] initWithContentRect:NSMakeRect(0,0,640,360)
             styleMask:NSWindowStyleMaskTitled backing:NSBackingStoreBuffered defer:NO];
         [window makeKeyAndOrderFront:nil];
         pump(0.25);
-        for (int chapter=(int)library().count-1; chapter>=0; chapter--) {
-            if (!atlas_clip(chapter,1,0,0)) return 1;
+        if (argc < 4 || (argc-1)%3) return 7;
+        for (int chapter=(argc-1)/3-1; chapter>=0; chapter--) {
+            const char *name=argv[1+chapter*3];
+            int start=atoi(argv[2+chapter*3]), seconds=atoi(argv[3+chapter*3]);
+            if (!atlas_clip(chapter,1,0,0,name,start,seconds)) return 1;
             pump(0.55);
             if (![(AVPlayerLayer *)screen.layer isReadyForDisplay] || CMTimeGetSeconds(player.currentTime)<=0) return 2;
-            atlas_clip(chapter,0,-1,0);
+            atlas_clip(chapter,0,-1,0,name,start,seconds);
             pump(0.15);
             if (fabs(CMTimeGetSeconds(player.currentTime)-target)>0.02) return 3;
-            atlas_clip(chapter,0,0,1);
+            atlas_clip(chapter,0,0,1,name,start,seconds);
             if (!screen.hidden || player.rate) return 4;
-            atlas_clip(chapter,1,0,0);
+            atlas_clip(chapter,1,0,0,name,start,seconds);
             printf("chapter %d at %.2f / %.2f s\n",chapter+1,target,CMTimeGetSeconds(player.currentItem.duration));
         }
         pump(7.1);
         if (repeat.loopCount!=1) return 5;
-        atlas_clip(-1,0,0,0);
+        atlas_clip(-1,0,0,0,NULL,0,0);
         pump(0.4);
         return screen || player || repeat || window.contentView.subviews.count ? 6 : 0;
     }

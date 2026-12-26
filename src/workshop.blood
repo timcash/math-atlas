@@ -1,0 +1,39 @@
+namespace atlas
+
+// Screen demonstrations and rendered cuts for the narrated template guide.
+priv fn shot(clip:str,start:u64,title:str,fields:str,caption:str,voice:str) needs {std.sys.Stdio} {
+    std.sys.Stdio.eprintln("$clip\t$start\t$title\t$fields\t$caption\t$voice")
+}
+pub fn workshop() -> u8 needs {std.sys.Stdio} {
+    shot("harmonic-1",0,"Section","name: \"Templates\"|family: 1","Give the idea a home.",
+        "Open templates dot blood and copy the harmonic lesson. Give it a unique slug. A new section name creates a neighborhood on this map.")
+    shot("harmonic-2",0,"Heading","title: \"Harmonic motion\"|keywords: \"oscillator circle|sine projection phase|pendulum\"","Use words a learner might search for.",
+        "Give the dot a title. Add search terms people know before they know the math. Someone looking for a pendulum can find harmonic motion.")
+    shot("harmonic-3",0,"SymbolView","equation: \"y = A sin θ\"|draw: \"projection\"","A single red line shows the height.",
+        "Pair the equation with a drawing. The radius has length A. Watch its red vertical component as the radius turns through angle theta.")
+    shot("harmonic-4",0,"Connections","inputs: [70, 216, 243]|lab: \"Pendulums\"","Prerequisites enter on the left. Applications leave on the right.",
+        "List earlier lesson numbers. Then name a lab. Here we need projections, angles and unit vectors. Select an output to follow that connection.")
+    shot("harmonic-5",0,"Slide","scene: \"projection\"|cycles: 1|steps: [ … ]","One turn traces one period of a sine wave.",
+        "Choose a scene and write three short explanations. First rotate the radius. Then measure its height. Finally trace that height against time.")
+    shot("oscillations.mp4",5,"Recording","file: \"oscillations.mp4\"|seconds: 21","Render the expensive motion once. Replay it at any zoom.",
+        "Set the file and duration. Bloodshot renders the projection. Now compare that sine wave with the small swings of these coupled pendulums.")
+    shot("weld-course.mp4",25,"Heat to strain","εₜ = α ΔT|thermal expansion","A local temperature rise changes the length metal wants to take.",
+        "Follow the same pattern into manufacturing. Heat spreads from a moving source. A hot strip wants to expand. Cooler metal around it resists that change.")
+    shot("fixtures.mp4",14,"After release","1,200 s of model time|14 s of playback","Compare the same joint under three restraint histories.",
+        "Restraint can drive metal past yield. When the clamps open, elastic strain recovers. Uneven plastic strain can leave a bow. These are model predictions.")
+    shot("fixtures.mp4",42,"Why video?","CPU  /  solve|GPU  /  draw|Disk  /  replay","Video preserves the visible result. Keep the solver for new questions.",
+        "We can condense twenty simulated minutes into seconds. The encoder reuses similarities across frames. To change the clamps or recover exact stresses, rerun the solver.")
+    shot("02-rollout.mp4",0,"Prediction","CPU  /  reference|NPU  /  learned model","Compare the prediction with a reference before trusting it.",
+        "The neural engine can accelerate a learned predictor. Check it against the CPU solution. This spring experiment is separate from the welding calculation.")
+    shot("columns-5",0,"Columns","N = 3,618 rows|6 × N values|86,848 bytes","The same weld experiment also teaches data algorithms.",
+        "Take a different path from the fixture. Group measurements in memory by quantity. All the bow values sit together after time and temperature.")
+    shot("word-5",0,"Read a word","41   54   43   31| A    T    C    1","Four bytes identify the format before we read any values.",
+        "Read the first four bytes with the least significant byte first. This signature tells the decoder which layout to expect. Check the length before reading the columns.")
+    shot("scan-5",0,"Scan the bow","k = 2|start = 2 × N|stop  = 3 × N","Frame spacing follows the playback. Time steps vary.",
+        "Trace the free butt joint by frame. To scan every joint, start at twice the row count and stop before three times that count. Zoom in once more.")
+    shot("scan-6",0,"Read the code","src/columns.blood|bow_sum|column_export","Select a function to see its implementation. Escape returns to the chart.",
+        "This is the actual Blood file. The highlighted loop adds the bow readings. Select column export to see where the program checks the values after loading.")
+    shot("oscillations.mp4",0,"Build a lesson","src/templates.blood|template_lessons()|rows.push(harmonic())","python3 templates/compose.py --previews",
+        "Append your new lesson to template lessons. Run the command below. Then search for its title and zoom from the first dot to the finished application.")
+    0
+}

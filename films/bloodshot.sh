@@ -27,7 +27,7 @@ stage_file main <films/weld/main.blood
 if [[ ${ATLAS_TOPICS:-0} == 1 ]]; then
     python3 films/topics.py | stage_file topics
 else
-    printf 'namespace bloodshot.atlas_weld\npriv const COUNT:u64=8\npriv fn lesson(_i:u64) -> Vec<str> {[]}\n' | stage_file topics
+    printf 'namespace bloodshot.atlas_weld\npriv const COUNT:u64=8\npriv fn lesson(_i:u64) -> Vec<str> {[]}\npriv fn projection_cycles(_id:u64) -> u64 {0}\n' | stage_file topics
 fi
 {
     echo 'namespace bloodshot.atlas_weld'
@@ -40,7 +40,7 @@ fi
     echo 'namespace bloodshot.atlas_weld'
     echo 'priv const PLATE: str = "'
     sed '/^kernel void atlas_steel/,$d' films/weld/plate.metal
-    cat films/weld/algebra.metal
+    cat films/weld/algebra.metal films/weld/projection.metal
     sed -n '/^kernel void atlas_steel/,$p' films/weld/plate.metal
     echo '"'
 } | stage_file plate

@@ -58,7 +58,7 @@ The left value in each cell uses 2 mm fibers in Blood. The right value uses 1 mm
 - **Try both faces.** The section remains straight while the computed peak local stress magnitude reaches the 355 MPa ideal yield cap. Zero bow alone cannot certify a stress-free specimen.
 - **Compare geometry.** Late restraint reduced absolute bow in the butt joint and increased it slightly in the lap and T models on both grids. The early versus late differences in lap and T are much smaller than the change under refinement. Treat their ordering as unresolved.
 
-The [independent matrix calculation](accel/verify_fixtures.py) checks all nine 2 mm endpoints for bow, stress magnitude and plastic strain. The largest bow difference is below $10^{-14}$ mm. See [the refinement data](bench/fixture-refinement.csv) and [all 3,618 display samples](bench/fixtures.csv). The same-grid comparison tests implementation. Two resolutions cannot establish physical accuracy.
+The [independent matrix calculation](accel/verify_fixtures.py) checks all nine 2 mm endpoints for bow, stress magnitude and plastic strain. The largest bow difference is below $10^{-14}$ mm. See [the refinement data](https://github.com/timcash/math-atlas/blob/80213428514b4ab26fdb72007a8ebe33a1f1ada6/bench/fixture-refinement.csv) and [all 3,618 display samples](https://github.com/timcash/math-atlas/blob/80213428514b4ab26fdb72007a8ebe33a1f1ada6/bench/fixtures.csv). The same-grid comparison tests implementation. Two resolutions cannot establish physical accuracy.
 
 ### How far can we trust it?
 

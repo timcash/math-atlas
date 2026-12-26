@@ -255,6 +255,7 @@ pub fn course() -> Vec<Vec<str>> {
     rows.push("Rotors~Geometric algebra~a′ = RaR̃~A rotor uses half the angle on each side of a vector. The two actions together rotate it by the full angle.~~~a, b~Transform~result".split("~"))
     applied_course(mut rows)
     joint_course(mut rows)
+    template_course(mut rows)
     move rows
 }
 

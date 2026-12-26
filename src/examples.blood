@@ -39,12 +39,20 @@ pub fn deeper(mut s:State) {
         return
     }
     if !s.detail {open_lesson(mut s,s.focus);return}
+    if code_first(s.focus)>0 {
+        s.reading_code=true
+        s.code_top=code_first(s.focus)-2
+        s.playing=false
+        s.cool=14
+        return
+    }
     let i=if s.staged {feature(s.focus)} else {clip_for(s.focus)}
     if i<CLIPS {show_clip(mut s,i);return}
     let scene=lab_for(s.focus)
     if uses_topic(scene,s.focus) {start_route(mut s,scene)}
 }
 pub fn shallower(mut s:State) {
+    if s.reading_code {s.reading_code=false;s.playing=true;s.cool=14;s.scroll=0.0;return}
     if s.clip<CLIPS {
         s.clip=CLIPS
         if s.direct {s.detail=false;s.lift=0.0;s.playing=false;s.direct=false;s.cool=12;return}

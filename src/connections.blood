@@ -5,8 +5,9 @@ pub fn applications(scene:u64) -> Vec<u64> {
     if scene>=SCENES {return clip_math(scene-SCENES)}
     let ids:Vec<u64>=[]
     for id in requirements(scene) {ids.push(id)}
+    template_uses(mut ids,scene)
     if scene>=8 {
-        for id:u64 in 308..(if scene==11 {N} else {339}) {
+        for id:u64 in 308..(if scene==11 {CORE_LESSONS} else {339}) {
             if scene!=11 && id>=333 && id<=335 {continue}
             if !ids.contains(id) {ids.push(id)}
         }

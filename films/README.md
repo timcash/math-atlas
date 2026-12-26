@@ -45,14 +45,12 @@ The weld path renders eleven seven-second chapters and joins them into **From-He
 
 The algebra path uses [a projected Euclidean plane](weld/algebra.metal) for lessons 243–250. The eight shots cover unit vectors, oriented area, exterior product, bivectors, geometric product, squaring the plane, reflection and rotors. The direction of the second vector follows θ. The scalar component of the geometric product is cos θ and the oriented area coefficient is sin θ. The rotor uses a half-angle. **Geometric-Algebra.mp4** contains these eight scenes. **From-Vectors-to-Motion.mp4** adds the four experiments from the existing physics reel. Copy that 84-second cut to `docs/vectors-motion.mp4` for the Atlas.
 
-These nineteen topics have dedicated Metal scenes. The other lesson numbers produce a short graph animation from one input through the lesson's operation to a connected application or output lesson. Those animations explain the relationship and contain no new physical predictions.
+These nineteen topics and the projection study in lesson 348 have dedicated Metal scenes. The other lesson numbers produce a short graph animation from one input through the lesson's operation to a connected application or output lesson. Those animations explain the relationship and contain no new physical predictions.
 
 After changing the catalog or films, regenerate both host layouts and the preview sheet before packaging. The graph generator reads the command-line export of the current Blood graph. Run these commands with FFmpeg and Python 3 available.
 
 ```sh
-blood build --release atlas.ga.main -o build/ga/bench
-python3 films/map.py build/ga/bench
-python3 films/previews.py
+python3 templates/compose.py --previews
 node accel/check-graph.mjs
 bash accel/check-clips.sh
 bash accel/package.sh
@@ -72,3 +70,18 @@ bash accel/package.sh
 | 49 s | [Release history](https://timcash.github.io/math-atlas/joints.html#lesson-346) | The ideal grips open at 1,200 s. The steel rises 0.142 mm at its ends. The red profile magnifies that rise 180×. |
 
 The strip and bonded joint are separate experiments. The film interpolates grip motion between solved equilibria and compresses cooling time. It does not calculate the speed of release. The [benchmark notes](../FIXTURES.md) distinguish the closed-form beam check from the uncalibrated weld prediction. The model omits melting, clamp contact mechanics and buckling.
+
+## Narrated workshop
+
+[Play the workshop](https://timcash.github.io/math-atlas/workshop.mp4). Its [Blood script](../src/workshop.blood) pairs each teaching point with a live Atlas view or rendered simulation. The projection is a [Bloodshot Metal scene](weld/projection.metal). The workshop compositor captures Chrome with Playwright, narrates with the macOS Samantha voice, then uses FFmpeg to combine the captures and existing rendered shots.
+
+From the root, run `python3 templates/compose.py` and serve `docs/` on port 49876. In a second terminal with Chrome installed, run the following.
+
+```sh
+npm install --prefix build/browser --no-save playwright
+export NODE_PATH="$PWD/build/browser/node_modules"
+node accel/check-templates.mjs
+node films/workshop.mjs
+```
+
+The film lands at `build/workshop/workshop.mp4`. Review it, copy the approved cut to `docs/workshop.mp4`, set its length in `src/templates.blood` and rerun `python3 templates/compose.py --previews`. Use `./films/oscillations.sh build/new-oscillations` to regenerate the separate circle-to-pendulums example in a fresh directory.

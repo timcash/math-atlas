@@ -1,0 +1,148 @@
+namespace atlas
+
+// Each field is one zoom level. Prerequisites use the public, one-based
+// lesson numbers in URLs. Append new lessons to preserve shared links.
+pub struct Section {name:str,family:u64}
+pub struct Heading {title:str,keywords:str}
+pub struct SymbolView {equation:str,draw:str}
+pub struct Connections {inputs:Vec<u64>,source:str,action:str,result:str,lab:str}
+pub struct Slide {scene:str,cycles:u64=1,steps:Vec<str>}
+pub struct Recording {title:str,file:str="",start:u64=0,seconds:u64=0,area:str="Physics films"}
+pub struct Lesson {
+    slug:str
+    section:Section
+    heading:Heading
+    symbol:SymbolView
+    links:Connections
+    slide:Slide
+    film:Recording
+    code:str=""
+}
+
+pub fn harmonic() -> Lesson {
+    Lesson {
+        slug:"harmonic",
+        section:Section {name:"Templates",family:1},
+        heading:Heading {title:"Harmonic motion",keywords:"oscillator circle sine projection phase pendulum"},
+        symbol:SymbolView {equation:"y = A sin θ",draw:"projection"},
+        links:Connections {inputs:[70,216,243],source:"Rotating radius",action:"Project onto the vertical axis",result:"Vertical displacement",lab:"Pendulums"},
+        slide:Slide {scene:"projection",cycles:1,steps:[
+            "Turn a radius of length A through angle θ at a steady rate.",
+            "Its height y is A times the sine of θ. The trace records that height over time.",
+            "A small swing is nearly sinusoidal. Coupled pendulums can exchange energy."
+        ]},
+        film:Recording {title:"From circles to pendulums",file:"oscillations.mp4",seconds:21}
+    }
+}
+
+// Reuse an existing recording by its exact title, with the same time range.
+priv fn example(slug:str,section:str,title:str,terms:str,eq:str,draw:str,move ids:Vec<u64>,src:str,op:str,dst:str,lab:str,move steps:Vec<str>,film:str) -> Lesson {
+    Lesson {slug:slug.clone(),section:Section {name:section.clone(),family:8},
+        heading:Heading {title:title.clone(),keywords:terms.clone()},
+        symbol:SymbolView {equation:eq.clone(),draw:draw.clone()},
+        links:Connections {inputs:move ids,source:src.clone(),action:op.clone(),result:dst.clone(),lab:lab.clone()},
+        slide:Slide {scene:draw.clone(),steps:move steps},film:Recording {title:film.clone()}}
+}
+pub fn template_lessons() -> Vec<Lesson> {
+    let rows:Vec<Lesson>=[]
+    rows.push(harmonic())
+    rows.push(example("impulse","Mechanics","A push off center","angular impulse lever torque","ΔL = r ∧ J","rotation",[245,246,250],"Arm and impulse","Take the wedge","Change in spin","Angular impulse",[
+        "A short push delivers an impulse J. The vector r runs from the center to the contact.",
+        "The oriented area r ∧ J measures the change in angular momentum.",
+        "A push through the center has no turning effect. Move the contact sideways to add spin."
+    ],"Four experiments"))
+    rows.push(example("impact","Mechanics","The line of impact","collision rebound contact normal","vₙ = v · n","collision",[63,70,74,243],"Velocity","Project onto normal","Closing speed","Collision",[
+        "Draw a unit normal n along the line joining the centers.",
+        "Project relative velocity v onto n to find the approach speed along that line.",
+        "A frictionless impulse changes the normal component. The tangent component survives."
+    ],"Four experiments"))
+    rows.push(example("cradle","Mechanics","Momentum through contact","cradle balls momentum","p = m v","cradle",[65,74,216,348],"Mass and velocity","Transfer impulse","Exit velocity","Newton’s cradle",[
+        "A moving ball carries momentum p equal to mass m times velocity v.",
+        "Each contact applies opposite impulses to the two balls.",
+        "The ideal sketch transfers the swing to the far ball. The solver resolves successive contacts."
+    ],"Four experiments"))
+    rows.push(example("piano","Mechanics","From key to hammer","lever piano action torque","τ = r ∧ F","lever",[63,245,250,349],"Key force","Turn about pivot","Hammer motion","Piano action",[
+        "A pivot constrains a piano key to rotate.",
+        "A force farther from the pivot produces more torque at the same angle.",
+        "The other end rises. The full action adds contacts, a jack and a hammer."
+    ],"Piano action"))
+    rows.push(example("inference","Manufacturing","Predict and correct","neural rotors CPU NPU training error","e = x̂ − x","matrix",[74,94,250,298],"State batch","Predict and compare","Residual","Neural rotors",[
+        "Put one trajectory in each row of a batch. A learned model proposes the next state.",
+        "Subtract the reference state x from the prediction x̂ to measure its error e.",
+        "A periodic reset limits drift. The moving rows illustrate batching, not device activity."
+    ],"Neural lab"))
+    rows.push(example("seam","Manufacturing","Follow a seam","tool direction seam tracking welding","t = r′ / ‖r′‖","seam",[217,243,250,260],"Seam curve","Normalize tangent","Tool direction","Seam tracking",[
+        "Two nearby positions on the seam give a direction of travel.",
+        "Divide the tangent r′ by its nonzero length to get the unit direction t.",
+        "Rotate the torch into that direction. A separate translation places the tip."
+    ],"Tracking a seam"))
+    rows.push(example("distortion","Metallurgy","Heat to residual bow","weld distortion diffusion thermal strain","εₜ = α ΔT","diffusion",[271,277,283,290],"Heat input","Expand and constrain","Residual curvature","Weld distortion",[
+        "Energy enters a small region. Conduction spreads the hot peak.",
+        "Free thermal strain equals expansion coefficient α times temperature rise ΔT.",
+        "Restraint can cause yielding. Uneven permanent strain can bend the cooled plate."
+    ],"Heat to welding"))
+    rows.push(example("butt","Metallurgy","Heat across a butt joint","weld line energy seam","q = P / v","moving",[309,314,322,334,354],"Absorbed power","Divide by speed","Heat per length","Butt joint",[
+        "Align two edges. A moving source deposits absorbed power P.",
+        "At speed v, each unit of seam receives P divided by v.",
+        "The joined section conducts heat. Unequal plastic strain can leave a bow."
+    ],"Three joints"))
+    rows.push(example("lap","Metallurgy","The overlap conducts heat","lap joint thermal resistance","Q̇ = ΔT / R","diffusion",[309,312,322,335,354],"Temperature difference","Divide by resistance","Heat rate","Lap joint",[
+        "Overlapping plates put an interface in the path of heat.",
+        "For a fixed temperature difference, more resistance R means less heat flow.",
+        "Uneven heating changes where the section yields. Compare final bow at equal energy."
+    ],"Three joints"))
+    rows.push(example("tee","Metallurgy","A rib shifts the bend","T-joint welding neutral axis moment","M = ∫ z σ dA","bend",[309,322,327,336,354],"Stress field","Weight by lever arm","Section moment","T-joint",[
+        "The upright rib puts area farther from the plate.",
+        "Multiply each axial stress σ by its signed lever arm z and small area.",
+        "Their sum gives a bending moment. The rib can change the sign of the final bow."
+    ],"Three joints"))
+    rows.push(example("release","Manufacturing","Release the fixture","springback restraint clamps welding","κᵣ = κ − M / (EI)","release",[340,343,344,347,354],"Loaded curvature","Unload elastically","Residual curvature","Fixture tests",[
+        "A clamp supplies a reaction while the hot section tries to change shape.",
+        "Opening the fixture removes the elastic curvature M divided by bending stiffness EI.",
+        "Plastic strain can remain. Compare free, early release and late release on the same joint."
+    ],"Six fixtures"))
+    rows.push(algorithm("columns","Column storage","fixture_columns","columns","A[k, j] = v[kN + j]",[1,63,72,359],"Fixture readings","Group like measurements","Six columns",[
+        "Each fixture frame has six readings. Keep time, temperature and bow in separate columns.",
+        "Number rows j from zero. Each column k skips k times N readings before its first value.",
+        "N is 3,618. Bow is column 2, so its first value is at index 7,236."
+    ]))
+    rows.push(algorithm("pack","Packing a column","pack_columns","pack","B = 16 + 4 × 6N",[9,43,360],"Six columns","Write a header and float bits","ATC1 buffer",[
+        "A byte groups eight bits. One float32 uses four bytes.",
+        "Four 32-bit header words record the file signature, row count, column count and series length.",
+        "Write each column in order, low byte first. Six columns and 3,618 rows take 86,848 bytes."
+    ]))
+    rows.push(algorithm("word","Reading a word","word","word","w = Σ bᵢ 256ⁱ",[30,43,361],"Four bytes","Shift and combine","32-bit word",[
+        "Read the first four bytes. Each pair of hexadecimal digits represents a byte.",
+        "Each step left by eight bits multiplies the byte value by 256.",
+        "Combine the four disjoint bit ranges. The header word 0x31435441 spells ATC1 in storage order."
+    ]))
+    rows.push(algorithm("check","Checking the buffer","unpack_columns","check","N mod S = 0",[10,361,362],"Header and payload","Check size and stride","Typed values",[
+        "Reject a short header, a wrong signature or an unexpected number of columns.",
+        "Divide N rows into series of S frames. The remainder must be zero and both counts positive.",
+        "Check the exact byte length before allocating. Reinterpret each word as a float32."
+    ]))
+    rows.push(algorithm("scan","Scanning weld bow","bow_sum","scan","Σⱼ v[2N + j]",[30,359,360,363],"Bow column","Read adjacent samples","Sum of offsets",[
+        "The free butt joint has 201 sampled frames. The trace shows bow in millimeters by frame.",
+        "Skip time and temperature. Read consecutive bow values across all 18 series.",
+        "Accumulate in float64. The sum checks the scan. Uneven time steps make it unsuitable as a time integral."
+    ]))
+    rows.push(algorithm("roundtrip","Checking a round trip","column_export","roundtrip","bits(x′) = bits(x)",[43,361,363,364],"Computed samples","Write, reload and compare","Verified readback",[
+        "Compute all fixture histories, then convert the samples to float32 once.",
+        "Run the encoder and decoder. Compare every decoded bit pattern with its original float32 value.",
+        "That checks storage fidelity. Solver accuracy and physical validation require separate tests."
+    ]))
+    let guide=example("workshop","Templates","Build a lesson","author workshop template tutorial Bloodshot","y = A sin θ","projection",[348,359,364],"Equation","Build a lesson","Applied example","Fixture tests",[
+        "Choose a section, name the idea and give its equation a small animated symbol.",
+        "Connect prerequisites and an application. Use the slide to explain what changes.",
+        "Zoom in for the narrated workshop on simulations, recordings and source code."
+    ],"Atlas workshop")
+    guide.section.family=1
+    guide.film=Recording {title:"Atlas workshop",file:"workshop.mp4",seconds:142,area:"Experiments"}
+    rows.push(move guide)
+    move rows
+}
+priv fn algorithm(slug:str,name:str,fn_name:str,draw:str,equation:str,move inputs:Vec<u64>,src:str,op:str,dst:str,move steps:Vec<str>) -> Lesson {
+    let lesson=example(slug,"Data algorithms",name,"Blood code columns.blood ATC1 storage $fn_name",equation,draw,move inputs,src,op,dst,"Fixture tests",move steps,"Six fixtures")
+    lesson.code=fn_name.clone()
+    move lesson
+}

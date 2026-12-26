@@ -58,6 +58,14 @@ pub fn touch(mut s:State,kind:u64,x:f32,y:f32,w:f32,h:f32,dy:f32) {
         return
     }
     let p=lens(s,w,h)
+    if s.reading_code && kind!=4 {return}
+    if s.detail && s.medium && kind==1 && s.lift>0.6 && (x<0.29*w || x>0.71*w) {
+        let list=related(s,s.focus,if x<w*0.5 {0} else {1})
+        let n=list.len().to_f32()
+        let step_y=std.num.min(29.0,h*0.69/std.num.max(1.0,n))
+        let j=(y-h*0.53)/step_y+n*0.5
+        if j>=0.0 && j<n {enter_site(mut s,list[j.to_u64()]);return}
+    }
     // Preserve the plate inspection camera once inside the lab.
     if kind==4 && s.in_lab && s.lab.scene==7 && !s.links.active && (dy<0.0 || s.plate.scale>1.001) {
         s.plate.scale=std.num.clamp(s.plate.scale*std.f64.exp(-dy.to_f64()*0.003),1.0,2.5)
@@ -174,7 +182,7 @@ pub fn touch(mut s:State,kind:u64,x:f32,y:f32,w:f32,h:f32,dy:f32) {
     }
     if kind==2 {
         if s.drag==1 && !s.moved && s.detail {
-            if !s.medium && clip_for(s.focus)==CLIPS && !experiment(s.focus) && (s.focus<242 || s.focus>=250) && (x<w*0.27 || x>w*0.73) && y>=h*0.29 && y<h*0.69 {
+            if s.focus<CORE_LESSONS && !s.medium && clip_for(s.focus)==CLIPS && !experiment(s.focus) && (s.focus<242 || s.focus>=250) && (x<w*0.27 || x>w*0.73) && y>=h*0.29 && y<h*0.69 {
                 let list=neighbors(s,if x<w*0.5 {0} else {1})
                 let count=std.num.min(7,list.len())
                 let row=((y/h-0.29)*count.to_f32()/0.40).to_u64()

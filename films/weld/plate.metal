@@ -246,6 +246,10 @@ kernel void atlas_steel(device half4 *img [[buffer(0)]], constant BmCustomUni &u
         a.scale=27.f-1.f*a.u; a.base=264.f;
         a.strength=0.f;
     }
+    if(a.id>=11 && a.value>0.f){
+        img[p.y*u.stride+p.x]=half4(half3(projectionScene(uv,a.t,a.value)),1);
+        return;
+    }
     if(a.id>=253 && a.id<=260){
         img[p.y*u.stride+p.x]=half4(half3(algebra(uv,a.id-253,a.t)),1);
         return;

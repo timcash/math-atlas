@@ -1,0 +1,100 @@
+namespace atlas
+
+// ATC1 little endian: magic, row count, column count, rows per series.
+// Six tightly packed float32 columns. Row order is case, hold condition, frame.
+// Time (s), max T (°C), bow (mm), moment (N m), stress (MPa), held (0/1).
+pub struct AtlasColumns {rows:u64,series:u64,values:Vec<f32>}
+pub const CHANNELS:u64=6
+priv const MAGIC:u32=0x31435441
+pub fn pack_columns(t:AtlasColumns) -> Vec<u8> {
+    let b=std.bytes.Bytes.new()
+    b.push_u32_le(MAGIC)
+    b.push_u32_le(t.rows.to_u32())
+    b.push_u32_le(CHANNELS.to_u32())
+    b.push_u32_le(t.series.to_u32())
+    for x in t.values {b.push_u32_le(x.to_bits())}
+    std.bytes.Bytes.into_vec(move b)
+}
+priv fn word(raw:[u8],k:u64) -> u32 {
+    raw[k].to_u32() | (raw[k+1].to_u32()<<8) | (raw[k+2].to_u32()<<16) | (raw[k+3].to_u32()<<24)
+}
+pub fn unpack_columns(raw:[u8]) -> Option<AtlasColumns> {
+    if raw.len()<16 || word(raw,0)!=MAGIC || word(raw,8).to_u64()!=CHANNELS {return .None}
+    let rows=word(raw,4).to_u64()
+    let series=word(raw,12).to_u64()
+    if series==0 || rows==0 || rows%series!=0 || raw.len()!=16+4*rows*CHANNELS {return .None}
+    let vals=Vec.filled<f32>(rows*CHANNELS,0.0)
+    for i in 0..vals.len() {vals[i]=std.f32.from_bits(word(raw,16+i*4))}
+    .Some(AtlasColumns {rows,series,values:move vals})
+}
+pub fn fixture_columns() -> Option<AtlasColumns> {
+    let series=FIXTURE_STEPS+1
+    let rows=6*3*series
+    let values=Vec.filled<f32>(rows*CHANNELS,0.0)
+    for kind:u64 in 0..6 {
+        let f=fixture_run(kind)
+        if !f.ok || f.error>1e-7 {return .None}
+        for col:u64 in 0..3 {
+            for i in 0..series {
+                let r=reading(f,col,i)
+                let j=(kind*3+col)*series+i
+                values[j]=(r.tick.to_f64()*JOINT_DT).to_f32()
+                values[rows+j]=r.hot.to_f32()
+                values[2*rows+j]=r.offset.to_f32()
+                values[3*rows+j]=r.couple.to_f32()
+                values[4*rows+j]=r.stress.to_f32()
+                values[5*rows+j]=if r.held {1.0} else {0.0}
+            }
+        }
+    }
+    .Some(AtlasColumns {rows,series,values:move values})
+}
+pub fn bow_sum(table:AtlasColumns) -> f64 {
+    let sum=0.0f64
+    for j in 2*table.rows..3*table.rows {
+        sum+=table.values[j].to_f64()
+    }
+    sum
+}
+pub fn column_export(path:str) -> u8 needs {std.sys.Fs,std.sys.Clock,std.sys.Stdio} {
+    let t=std.sys.Clock.now()
+    let table=match fixture_columns() {.None=>{return 1},.Some(x)=>move x}
+    let calc=std.sys.Clock.now()
+    let bytes=pack_columns(table)
+    if (try std.sys.Fs.write(path,bytes)) is .Err(_) {return 2}
+    let wrote=std.sys.Clock.now()
+    let raw=try {std.sys.Fs.read(path)?} catch {_=>{std.sys.Stdio.eprintln("Cannot read $path");return 3}}
+    let check=match unpack_columns(raw) {.None=>{return 4},.Some(x)=>move x}
+    let loaded=std.sys.Clock.now()
+    for i in 0..check.values.len() {if table.values[i].to_bits()!=check.values[i].to_bits() {return 5}}
+    let sum=0.0f64
+    let start=std.sys.Clock.now()
+    for _ in 0..1000 {
+        sum+=bow_sum(check)
+    }
+    let elapsed=std.sys.Clock.now()-start
+    std.sys.Stdio.eprintln("ATC1 rows=${check.rows} bytes=${raw.len()} solver_ms=${(calc-t)/1000000} pack_write_us=${(wrote-calc)/1000} read_unpack_us=${(loaded-wrote)/1000} bow_scan_ns=${elapsed/1000} checksum=$sum")
+    0
+}
+
+test "column file checks length and schema and keeps signed samples" {
+    let t=AtlasColumns {rows:2,series:2,values:[0.0,1.0,20.0,21.0,-0.125,0.25,2.0,3.0,5.0,6.0,1.0,0.0]}
+    let b=pack_columns(t)
+    assert bow_sum(t)==0.125
+    assert b.len()==64
+    assert unpack_columns(b) is .Some(_)
+    assert std.f32.from_bits(word(b,32))== -0.125
+    b[0]=0
+    assert unpack_columns(b) is .None
+    b[0]=65
+    b[12]=0
+    assert unpack_columns(b) is .None
+    b[12]=3
+    assert unpack_columns(b) is .None
+    b[12]=2
+    b[8]=9
+    assert unpack_columns(b) is .None
+    b[8]=6
+    b.push(0)
+    assert unpack_columns(b) is .None
+}

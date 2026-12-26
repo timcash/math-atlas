@@ -49,7 +49,17 @@ impl bloodshot.Painter for Rig {
         let left=120.0f32
         let x=675.0f32
         let y=459.0f32
-        if id>=253 && id<=260 {
+        let turns=projection_cycles(id)
+        if turns>0 {
+            p.p[3]=turns.to_f32()
+            let theta=t.to_f64()*turns.to_f64()*6.283185307179586
+            let height=std.f64.sin(theta)
+            let sign=if height<0.0 {"−"} else {""}
+            desc="θ = ${(t*turns.to_f32()*360.0).to_u64()}°"
+            value="y / A = $sign${digits(height)}"
+            left=170.0
+            x=595.0
+        } else if id>=253 && id<=260 {
             let theta=t.to_f64()*6.283185307179586
             let (sn,cs)=std.f64.sin_cos(theta)
             let sign=if sn<0.0 {"−"} else {""}
@@ -147,7 +157,7 @@ impl bloodshot.Painter for Rig {
             stage.type_line(mut v,"title",heading(id),39.0,28.0,style)
             if id>=11 {
                 let row=lesson(id-11)
-                if id<253 || id>260 {tag(mut v,mut stage,"operation",row[3],416.0,334.0,fade)}
+                if turns==0 && (id<253 || id>260) {tag(mut v,mut stage,"operation",row[3],416.0,334.0,fade)}
                 stage.type_line(mut v,"expression",row[1],39.0,81.0,bloodshot.TypeStyle.new(21.0,ui.FACE_MEDIUM,ui.Color.srgb(255u8,42u8,65u8,fade)))
             }
             tag(mut v,mut stage,"value",value,x,y,fade)

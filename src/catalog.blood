@@ -1,0 +1,75 @@
+namespace atlas
+
+// Built-in film cuts. Template films are appended after these entries.
+// Fields are map district, title, file, start, duration, simulator, concept IDs.
+pub fn export_catalog() -> u8 needs {std.sys.Stdio} {
+    for r in template_lessons() {
+        let l=r.links
+        let f=r.film
+        let a=r.slide
+        if a.steps.len()!=3 {return 1}
+        std.sys.Stdio.eprintln("lesson\t${r.slug}\t${r.section.name}\t${r.section.family}\t${r.heading.title}\t${r.heading.keywords}\t${r.symbol.equation}\t${r.symbol.draw}\t${l.source}\t${l.action}\t${l.result}\t${l.lab}\t${a.scene}\t${a.cycles}\t${a.steps[0]}\t${a.steps[1]}\t${a.steps[2]}\t${f.title}\t${f.file}\t${f.start}\t${f.seconds}\t${f.area}\t${r.code}")
+        for i in l.inputs {std.sys.Stdio.eprintln("prerequisite\t$i")}
+    }
+    catalog_sample("Angular impulse","physics-lab.mp4",0,7)
+    catalog_sample("Collision","physics-lab.mp4",7,7)
+    catalog_sample("Pendulums","physics-lab.mp4",14,7)
+    catalog_sample("Newton’s cradle","physics-lab.mp4",21,7)
+    catalog_sample("Piano action","piano-action.mp4",0,7)
+    catalog_sample("Neural rotors","neural-lab.mp4",0,9)
+    catalog_sample("Seam tracking","03-welding.mp4",0,20)
+    catalog_sample("Weld distortion","weld.mp4",0,30)
+    catalog_sample("Butt joint","joints-225.mp4",0,14)
+    catalog_sample("Lap joint","joints-225.mp4",14,14)
+    catalog_sample("T-joint","joints-225.mp4",28,14)
+    catalog_sample("Fixture tests","fixtures.mp4",0,14)
+    film_cut(6,"Heat diffusion","why-welds-bend.mp4",0,7,7,[336, 270, 269])
+    film_cut(6,"Thermal expansion","why-welds-bend.mp4",7,7,7,[276, 316])
+    film_cut(6,"Curvature","why-welds-bend.mp4",14,7,8,[332, 330, 288, 278])
+    film_cut(6,"Yielding","why-welds-bend.mp4",21,7,11,[339, 341, 324, 325])
+    film_cut(6,"Springback","why-welds-bend.mp4",28,7,11,[342, 340, 289])
+    film_cut(6,"Weld heating","why-welds-bend.mp4",35,7,8,[308, 267, 309, 310, 327, 333])
+    film_cut(6,"Plastic strain","why-welds-bend.mp4",42,7,8,[321, 320, 319, 323])
+    film_cut(6,"Residual bow","why-welds-bend.mp4",49,7,11,[345, 343, 344, 346])
+    film_cut(6,"Moving Gaussian","heat-topics.mp4",0,7,7,[267])
+    film_cut(6,"Spatial derivatives","heat-topics.mp4",7,7,7,[268])
+    film_cut(6,"Laplacian","heat-topics.mp4",14,7,7,[269])
+    film_cut(3,"Geometric product","geometric-product.mp4",0,7,0,[246, 245, 244])
+    film_cut(3,"Map projections","atlas-projections.mp4",0,20,12,[65, 73, 249])
+    film_cut(3,"Four experiments","physics-lab.mp4",0,28,0,[293, 294, 249])
+    film_cut(3,"Piano action","piano-action.mp4",0,7,4,[293, 244, 249])
+    film_cut(3,"Training","01-training.mp4",0,16,5,[297, 298, 295])
+    film_cut(3,"Rollout","02-rollout.mp4",0,14,5,[296, 249])
+    film_cut(3,"Neural lab","neural-lab.mp4",0,9,5,[296, 297, 298])
+    film_cut(3,"Atlas flight","math-atlas-flight.mp4",0,16,0,[246, 293])
+    film_cut(3,"Math Atlas","math-atlas-blood.mp4",0,40,12,[236, 249, 297])
+    film_cut(11,"Tracking a seam","03-welding.mp4",0,20,6,[246, 249, 291])
+    film_cut(11,"Clamp & release","clamp-and-release.mp4",0,30,7,[300, 301, 289])
+    film_cut(11,"Plate distortion","weld-distortion.mp4",0,24,7,[306, 278])
+    film_cut(11,"Joint equations","weld-joint-math.mp4",0,651,8,[308, 321, 332])
+    film_cut(11,"Three joints","joints-225.mp4",0,42,8,[333, 334, 335])
+    film_cut(11,"Six fixtures","fixtures.mp4",0,84,11,[346, 342, 345])
+    film_cut(11,"Welding table","weld.mp4",0,30,7,[263, 299, 301])
+    film_cut(11,"Model checks","checks.mp4",0,30,7,[290, 291, 292])
+    film_cut(11,"Weld dependencies","links.mp4",0,16,7,[259, 270, 282, 289])
+    film_cut(11,"Why welds bend","why-welds-bend.mp4",0,56,7,[336, 276, 332, 339, 342, 308, 321, 345])
+    film_cut(11,"Training to welding","training-weld.mp4",0,50,6,[297, 296, 249])
+    film_cut(6,"Heat to welding","weld-course.mp4",0,77,7,[267, 268, 269, 336, 270, 276, 316, 332, 330, 288, 278, 339, 341, 324, 325, 342, 340, 289, 308, 309, 310, 327, 333, 321, 320, 319, 323, 345, 343, 344, 346])
+    film_cut(3,"Vectors to motion","vectors-motion.mp4",0,84,0,[242, 243, 244, 245, 246, 247, 248, 249])
+    0
+}
+priv fn catalog_sample(title:str,file:str,start:u64,seconds:u64) needs {std.sys.Stdio} {
+    std.sys.Stdio.eprintln("sample\t$title\t$file\t$start\t$seconds")
+}
+priv fn film_cut(zone:u64,title:str,file:str,start:u64,seconds:u64,lab:u64,inputs:Vec<u64>) needs {std.sys.Stdio} {
+    std.sys.Stdio.eprintln("film\t$zone\t$title\t$file\t$start\t$seconds\t$lab")
+    for i in inputs {std.sys.Stdio.eprintln("uses\t$i")}
+}
+
+// Independent finer-grid final bow in mm. Recorded by accel/verify_joints.py.
+pub fn refinement_snapshot() -> u8 needs {std.sys.Stdio} {
+    std.sys.Stdio.eprintln("150 0.14132369525445473 0.006662535302663737 -0.0020934165017050276")
+    std.sys.Stdio.eprintln("225 0.14699436133115254 0.025125494029902974 -0.010116422369124252")
+    std.sys.Stdio.eprintln("300 0.08796659315516447 0.03768191163813719 -0.021756657621387832")
+    0
+}

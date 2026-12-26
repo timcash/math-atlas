@@ -1,20 +1,83 @@
 # Math Atlas
 
-[Watch the welding simulation and explore its math](https://timcash.github.io/math-atlas/) · [Read the validation report](VALIDATION.md)
+[Explore the graph](https://timcash.github.io/) · [Watch the narrated workshop · 2m 22s](https://timcash.github.io/math-atlas/workshop.mp4) · [Open the workshop in the Atlas](https://timcash.github.io/#template-workshop-6)
 
-A local Apple silicon app for exploring a directed graph of mathematical concepts. The lessons, physics, training and UI are written in Blood. A native Objective-C bridge handles the acceleration lab. The Blood UI package provides native macOS windowing, type and Metal rendering. The signed app bundle runs offline on this Mac without a compiler, browser, web server or WebAssembly runtime.
+Start at [Release the fixture](https://timcash.github.io/#template-release-4). Its outputs lead to two different ways of studying the same experiment.
+
+* **Manufacturing** — Follow [heat and expansion](https://timcash.github.io/#template-distortion-5) into [joint geometry](https://timcash.github.io/#template-butt-4). Compare [six fixture experiments](https://timcash.github.io/#sim-12). Releasing the clamps removes elastic restraint. Unequal plastic strain can leave a permanent bend. These are [numerical predictions with checks and limits](FIXTURES.md).
+* **Data algorithms** — Open [Column storage](https://timcash.github.io/#template-columns-4), [pack the samples](https://timcash.github.io/#template-pack-5), [reconstruct a word](https://timcash.github.io/#template-word-5) and [check the buffer](https://timcash.github.io/#template-check-5). Zoom into the [bow trace](https://timcash.github.io/#template-scan-5) to read [the loop that sums the values](https://timcash.github.io/#template-scan-6). Finish with the [round-trip check](https://timcash.github.io/#template-roundtrip-6).
+
+Search by name, symbol or function such as **bow_sum**. Use the wheel or **Enter** to move in and **Escape** to move back. Select an input on the left or an application on the right. The web source reader has a function strip, a full scrollable file and a GitHub link to the highlighted lines. On Mac use **← →** to page through the file. The reader shows a build-time copy of [src/columns.blood](src/columns.blood). Edits appear after rebuilding.
+
+## Author the six zoom levels
+
+Open [src/templates.blood](src/templates.blood). Copy the entire `harmonic()` function, rename the function and slug, and edit the six parts below. Append `rows.push(my_lesson())` before `move rows` in `template_lessons()`. Replace `my_lesson` with the name of your new function. Keep existing rows in place to preserve public lesson numbers.
+
+| Preview | Blood type | What to change |
+|---|---|---|
+| [1 · Neighborhood](https://timcash.github.io/#template-harmonic-1) | `Section` | Reuse a section name or give a new section a distinct name. Keep the same family number within a section. Families 0–8 control the alternate map layouts. |
+| [2 · Title](https://timcash.github.io/#template-harmonic-2) | `Heading` | Give the idea a short, unique title and space-separated search words such as `oscillator pendulum sine`. |
+| [3 · Moving symbol](https://timcash.github.io/#template-harmonic-3) | `SymbolView` | Pair the equation `y = A sin θ` with `draw:"projection"`. A tiny circle and its height can run without decoding a movie. |
+| [4 · Connections](https://timcash.github.io/#template-harmonic-4) | `Connections` | Use earlier, one-based lesson numbers like `[70,216,243]`. Describe the input, operation and result. Select a lab by its exact title. The compiler builds reverse links. |
+| [5 · Animated lesson](https://timcash.github.io/#template-harmonic-5) | `Slide` | Choose a scene and 1–4 cycles per seven seconds. Write three sentences describing the starting state, the operation and what learners can observe. |
+| [6 · Application](https://timcash.github.io/#template-harmonic-6) | `Recording` or `Lesson.code` | Reuse a film by title or give a new title, MP4 filename, start and duration in whole seconds. A code lesson opens the named Blood function here. The recording stays accessible at level 4. |
+
+For a quick first edit, duplicate `harmonic()` as `double_turn()`, set `slug:"double-turn"`, change the heading, set `cycles:2` and update the explanation to describe two turns in the same time. Use `film:Recording {title:"From circles to pendulums"}` to reuse the existing cut. Append `rows.push(double_turn())` and run the commands below. Preview each level with `#template-double-turn-1` through `#template-double-turn-6`.
+
+### Add a new application
+
+* **Symbol or chart** — Use a key from `SYMBOLS` in [compose.py](templates/compose.py). To introduce a new one, assign a fresh numeric key there, draw its native construction in [construction.blood](src/construction.blood) and its browser equivalent in [atlas.js](docs/atlas.js). The small and large views share the same normalized phase. See [code_view.blood](src/code_view.blood) for the bow chart.
+* **Simulation** — First make a small reference case with a known answer. Add the state, time step, units, boundary conditions and tests in Blood. Connect to an existing simulator using the exact `catalog_sample` name in [catalog.blood](src/catalog.blood). A brand-new solver also needs a native scene, renderer, controls and replay. Follow [the simulation instructions below](#geometric-algebra-and-physics), extend the scene counts and dispatch in both hosts, and register its replay in the catalog. A lesson declaration alone reuses a solver.
+* **Source** — Copy an `algorithm(...)` entry. Give it a function defined in [columns.blood](src/columns.blood). Set prerequisites to describe which ideas lead to this implementation. The compiler finds its declaration and closing brace, embeds the whole file and regenerates line ranges. The current reader supports top-level functions in this file. It displays code without executing user edits.
+* **Video** — A new cut can use `Recording {title:"My experiment",file:"experiment.mp4",seconds:21}`. Put the standalone H.264 file in `docs/`. The default area is Physics films. Weld films and Experiments are also supported. Use a cut longer than seven seconds. For a first render use `--lessons-only` before the new file exists.
+
+### Build and preview
+
+Use the Blood toolchain in **Develop on macOS** below, Python 3, Node, FFmpeg and Xcode command line tools. Start from the repository root. Generated files include `src/template_course.blood`, `src/library.blood`, the preview sheet and the browser bindings. Edit the Blood definitions and regenerate these together.
+
+```sh
+python3 templates/compose.py --lessons-only
+# Optional Bloodshot render of lesson 348 into a fresh directory
+./films/topic.sh 348 build/my-first-shot
+# Regenerate the graph, film previews and fixture and joint histories
+python3 templates/compose.py --previews --results
+python3 templates/compose.py --check
+node accel/check-graph.mjs
+blood check && blood lint && blood test
+python3 -m http.server 49876 --directory docs
+```
+
+[Preview the lesson locally](http://127.0.0.1:49876/atlas.html#template-harmonic-5). Run plain `python3 templates/compose.py` for text and edge edits. The build prints each new lesson number. Use [the Mac build instructions](#rebuild-and-reproduce) once to generate the learned models, then `bash accel/package.sh` to refresh the signed app. See [the film guide](films/README.md) for Bloodshot, workshop production and browser tests.
+
+### What to compute and what to keep
+
+| Resource | Role in the Atlas |
+|---|---|
+| CPU | Blood integrates the reference physics, keeps solver state at double precision and checks the stored float32 results. |
+| GPU | Metal draws the native scenes and dedicated Bloodshot shots. The browser uses Canvas and its video decoder. |
+| Neural Engine | The learned spring and seam examples request Core ML acceleration. CPU fallback is possible. See [device measurements](bench/REPORT.md). The fixture calculation and chart do not require an NPU. |
+| RAM | Keep the current state, typed measurement columns and a shared sheet of 16 preview frames per application. Only the focused clip needs a player. |
+| Disk | Cache generated models and packed histories under ignored `build/`. Publish the viewer and rendered media. A recording can compress 1,200 seconds of simulated cooling into a short comparison. H.264 reuses similar frames. Changing a clamp requires a new solve, and reading stress requires numeric samples. |
+
+### Inspect the column format
+
+Run `build/ga/bench columns build/ga/fixtures.atc` after composing. The command generates the fixture runs, writes and reads the file, checks all 21,708 float32 bit patterns and times 1,000 scans. A local M3 Pro run used **86,848 bytes** for 3,618 rows, versus 152,464 bytes in the earlier JSON export. A warm scan of one column took about **2.5 µs**. These timings exclude the solve and disk I/O. The browser embeds the packed bytes in a generated JavaScript binding, so the raw size is different from the web transfer size.
+
+The ATC1 header contains four little-endian 32-bit words holding the signature, row count N, column count and frames per series. Six float32 columns follow in order of time, temperature, bow, moment, stress and held flag. A zero-based row j in column k begins at byte `16 + 4 × (kN + j)`. Bow occupies indices `[2N, 3N)`. The chart plots by frame because simulation times are uneven. The scan sum serves as a checksum. A time integral would need time weights.
+
+The course, catalog, simulation code, storage type and workshop script live in Blood. Python and Node build the player and films. The app and site load no CSV or standalone JSON datasets. Optional benchmark and physical-validation tools can export ignored local measurements. Older report links below point to their historical samples.
 
 ## Find simulations and movies
 
-[Open the graph](https://timcash.github.io/math-atlas/). The starting view has 12 neighborhoods. Select [Welding lab](https://timcash.github.io/math-atlas/atlas.html#area-8) for the six welding simulators or [Weld films](https://timcash.github.io/math-atlas/atlas.html#area-7) for the path from a moving heat source to weld distortion. **Motion lab** has the other six simulators. **Physics films** and **Experiments** include the piano, learning, geometric algebra and earlier weld recordings.
+[Open the graph](https://timcash.github.io/math-atlas/). The starting view has 17 neighborhoods. Select [Welding lab](https://timcash.github.io/math-atlas/atlas.html#area-8) for the six welding simulators or [Weld films](https://timcash.github.io/math-atlas/atlas.html#area-7) for the path from a moving heat source to weld distortion. **Motion lab** has the other six simulators. **Physics films** and **Experiments** include the piano, learning, geometric algebra and earlier weld recordings.
 
 Type **Geometric product**, **Springback** or **Diffusion length** in the search field. The map filters as you type and centers the strongest match. Combine terms like **weld simulator** or **motion film**. Clear the field to restore the whole map.
 
-Scroll or pinch over a point. Its neighborhood dot gains a title, then a lightweight animated symbol. Zoom again for a larger construction with direct inputs on the left and outputs on the right. The wave marks a simulation and the triangle marks a recording. The next step opens a looping lesson. For the 60 concepts with a linked longer recording, one more step plays it. Try [Geometric product](https://timcash.github.io/math-atlas/atlas.html#links-247) for the path to [Vectors to motion](https://timcash.github.io/math-atlas/atlas.html#video-33), or [Springback](https://timcash.github.io/math-atlas/atlas.html#links-343) for six fixture comparisons.
+Scroll or pinch over a point. Its neighborhood dot gains a title, then a lightweight animated symbol. Zoom again for a larger construction with direct inputs on the left and outputs on the right. The wave marks a simulation and the triangle marks a recording. The next step opens a looping lesson. Of 79 lessons linked to recordings, six open the source reader first. Try [Geometric product](https://timcash.github.io/math-atlas/atlas.html#links-247) for the path to [Vectors to motion](https://timcash.github.io/math-atlas/atlas.html#video-33), or [Springback](https://timcash.github.io/math-atlas/atlas.html#links-343) for six fixture comparisons.
 
 Selecting a neighborhood centers the previews. Selecting a simulator or film opens it directly. **Escape** or zooming out retraces the path. **0** resets the map. **Left / right** scrub a focused example. **Space** resumes its loop.
 
-Try [Heat to welding](https://timcash.github.io/math-atlas/atlas.html#video-32) and zoom in again or press **Enter** to enter the plate experiment. The Mac app runs the 12 solvers locally and plays the 33 film entries offline. The browser runs interactive replays of precomputed results. Try **C** to compare free and held frames of the plate, or **↑ ↓** to select heat input on a joint or switch fixture cases. The [plate controls and validation report](https://timcash.github.io/math-atlas/plate.html) remain available.
+Try [Heat to welding](https://timcash.github.io/math-atlas/atlas.html#video-32) and zoom in again or press **Enter** to enter the plate experiment. The Mac app runs the 12 solvers locally and plays the 35 film entries offline. The browser runs interactive replays of precomputed results. Try **C** to compare free and held frames of the plate, or **↑ ↓** to select heat input on a joint or switch fixture cases. The [plate controls and validation report](https://timcash.github.io/math-atlas/plate.html) remain available.
 
 The [map generator](films/map.py) builds both catalogs. A [preview generator](films/previews.py) samples 16 frames per application into one shared image. Zooming does not launch dozens of simulations or video decoders. Bundles use the concept dependencies, four featured prerequisites per simulator, film inputs and film-to-lab routes. **I** opens the complete input list in the native app.
 
@@ -79,7 +142,7 @@ build/ga/atlas-film rollout rollout.mp4 1080 60 14
 build/ga/atlas-film weld welding.mp4 1080 60 20
 ```
 
-The training film slows down the optimizer updates for visibility. The rollout compares the learned spring model with the fp64 reference and switches periodic correction off and back on. Welding uses a separate model. Run `bash accel/trace.sh weld` to trace a fresh render. The captured [device plan](bench/weld-plan.csv) and [hardware events](bench/weld-events.csv) describe one run on this Mac.
+The training film slows down the optimizer updates for visibility. The rollout compares the learned spring model with the fp64 reference and switches periodic correction off and back on. Welding uses a separate model. Run `bash accel/trace.sh weld` to trace a fresh render. The captured [device plan](https://github.com/timcash/math-atlas/blob/80213428514b4ab26fdb72007a8ebe33a1f1ada6/bench/weld-plan.csv) and [hardware events](https://github.com/timcash/math-atlas/blob/80213428514b4ab26fdb72007a8ebe33a1f1ada6/bench/weld-events.csv) describe one run on this Mac.
 
 ## Neural lab
 
@@ -87,7 +150,7 @@ Open Math Atlas and press **N**. The camera follows the geometric algebra links 
 
 Blood runs the 480 Hz reference on the left. The right side uses a warmed Core ML residual network over 4,096 trajectories and an FP32 residual addition. The bright marker is the selected body, the short line is a rotated axis, and the ellipse is the instantaneous orbit implied by position and momentum. The graph below tracks component RMS across the entire population. It compares every eight ticks. With synchronization on, the CPU replaces the predicted batch after every 480 ticks. Wall-clock playback varies with the display and computer load.
 
-[Benchmark report and accuracy tables](bench/REPORT.md) · [Layer plan](bench/plan.csv) · [Rail power](bench/power.csv) · [Runtime ANE events](bench/live-events.csv)
+[Benchmark report and accuracy tables](bench/REPORT.md) · [Layer plan](https://github.com/timcash/math-atlas/blob/80213428514b4ab26fdb72007a8ebe33a1f1ada6/bench/plan.csv) · [Rail power](https://github.com/timcash/math-atlas/blob/80213428514b4ab26fdb72007a8ebe33a1f1ada6/bench/power.csv) · [Runtime ANE events](https://github.com/timcash/math-atlas/blob/80213428514b4ab26fdb72007a8ebe33a1f1ada6/bench/live-events.csv)
 
 The app uses the learned path. The fixed tensor contractions are available in the accelerator benchmark and rotation drift runner. Blood implements the simulation, learning, UI and measurement loop. An Objective-C bridge wraps Blood memory as MLMultiArray input and preallocated output. The active model is retained. Core ML permits CPU and ANE only. Metal runs as a separate comparison path. Python generates the tensor expressions and model files at build time and Swift reads the layer plan. Neither interpreter nor the Swift profiler runs inside the app.
 
@@ -105,7 +168,7 @@ BLOOD_NO_VERDICT_CACHE=1 blood test
 BLOOD_NO_VERDICT_CACHE=1 blood test --release
 ```
 
-The following runs replace the local CSV measurements. Run each separately with other workloads idle. The power sampler uses sudo in noninteractive mode solely for powermetrics. Collecting the layer plan and runtime traces requires Xcode.
+Set `ATLAS_MEASURE=1` during the model build to save local plan and training exports. The following optional runs replace local CSV measurements. Run each separately with other workloads idle. The power sampler uses sudo in noninteractive mode solely for powermetrics. Collecting the layer plan and runtime traces requires Xcode.
 
 ```sh
 python3 accel/measure.py
@@ -140,7 +203,7 @@ Press **G**. For unit vectors a and b in a Euclidean plane, the scalar term is c
 | 0 | Recenter the map, or set the experiment angle to 90° |
 | Control + Command + F | Toggle full screen |
 
-The overview starts paused. Color follows the focused concept and its direct links. Zooming reveals neighborhoods and individual points. All 347 concepts share the same 938 dependencies across layouts. Eight geometric algebra lessons and six conformal geometry lessons have dedicated interactive displays. The remaining lessons use a shared view with explanations, an operation and up to seven neighbors on each side. Some captions describe a construction to imagine. The dependency list is curated and does not prove every prerequisite is present.
+The overview starts paused. Color follows the focused concept and its direct links. Zooming reveals neighborhoods and individual points. All 366 concepts share the same 1,012 dependencies across layouts. Eight geometric algebra lessons and six conformal geometry lessons have dedicated interactive displays. The template lessons use custom constructions. Other lessons use a shared view with explanations, an operation and up to seven neighbors on each side. Some captions describe a construction to imagine. The dependency list is curated and does not prove every prerequisite is present.
 
 ## Geometric algebra and physics
 
@@ -171,7 +234,7 @@ for _ in 0..HZ {simulate(mut w)}
 
 An inverse mass of zero fixes translation. Zero inverse inertia locks rotation. A body can carry several local circle offsets. A Link with positive stiffness is a spring with optional damping. Zero stiffness on a Link means a rigid rod, so the uncoupled demo omits the spring entirely. The solver uses 480 steps per second, projected rod constraints and contact impulses with optional restitution and friction. It targets small scenes. Contact checks are pairwise and discrete, so objects can tunnel at high speeds. The piano retains its separate 2,400 Hz action model and shares the plane algebra.
 
-Define initial conditions and timing in [lab.blood](src/lab.blood) and draw from that state in [lab_view.blood](src/lab_view.blood). Register four featured links and their purposes in [routes.blood](src/routes.blood) and the other inputs in [connections.blood](src/connections.blood). Twelve simulation endpoints have 529 links to the 347 lessons. Each connection supplies both navigation directions. The 938 concept edges in [course.blood](src/course.blood), [applied.blood](src/applied.blood) and [joint_course.blood](src/joint_course.blood) run from an earlier idea to a lesson it helps explain. The graph tests require forward edges, unique simulation inputs and reversible index navigation.
+Define initial conditions and timing in [lab.blood](src/lab.blood) and draw from that state in [lab_view.blood](src/lab_view.blood). Register four featured links and their purposes in [routes.blood](src/routes.blood) and the other inputs in [connections.blood](src/connections.blood). Twelve simulation endpoints have 548 links to the 366 lessons. Each connection supplies both navigation directions. The 1,012 concept edges in [templates.blood](src/templates.blood), [course.blood](src/course.blood), [applied.blood](src/applied.blood) and [joint_course.blood](src/joint_course.blood) run from an earlier idea to a lesson it helps explain. The graph tests require forward edges, unique simulation inputs and reversible index navigation.
 
 ### Reproduce the reel
 
@@ -232,7 +295,7 @@ blood build --release atlas.movie.main -o ../atlas-film
 ../atlas-film conformal,stretch,223 ~/Movies/angles.mp4 2160 30 7 hevc
 ```
 
-Arguments after the filename are height (720, 1080, 1440 or 2160), FPS (24, 30 or 60), seconds per shot (1–120) and codec (h264 or hevc). Defaults are 1080, 60, 7 and h264. Use a comma-separated list of scene names or 1-based lesson numbers. Output is a silent, 16:9 MP4. Up to 347 shots share one encoder.
+Arguments after the filename are height (720, 1080, 1440 or 2160), FPS (24, 30 or 60), seconds per shot (1–120) and codec (h264 or hevc). Defaults are 1080, 60, 7 and h264. Use a comma-separated list of scene names or 1-based lesson numbers. Output is a silent, 16:9 MP4. Up to 366 shots share one encoder.
 
 The Blood timeline samples exact rational frame times. The CPU evaluates geometry, Metal draws it offscreen, and Blood reads BGRA pixels directly into a locked Core Video buffer. AVFoundation requires a hardware encoder. The renderer waits for writer capacity, drains temporary objects every frame and checks system memory pressure every 30 frames. Monitor disk space on long exports. MP4 output uses a temporary sibling and a hard link for safe publication on APFS.
 

@@ -3,6 +3,7 @@
 Run with verify_plate.py. The reference uses a primal convex program instead
 of the native dual contact algorithm. Units are mm, N and N mm.
 """
+from pathlib import Path
 import clarabel
 import numpy as np
 from scipy import sparse as sp
@@ -167,5 +168,7 @@ def publish(out):
             entry = cases[r['station_mm']]['FE' if r['method']=='FE 10 mm' else 'Ritz']
             for k in ('free','held'):
                 entry[k].append(round(float(r[k+'_height_mm']),6))
-    (out.parent/'docs'/'profiles.json').write_text(json.dumps(cases,indent=2)+'\n')
-    (out.parent/'src'/'fe_reference.blood').write_text('\n'.join(lines+['    W3 {x:0.0,y:0.0,z:0.0}','}'])+'\n')
+    import sys
+    sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'templates'))
+    from compose import inline
+    inline('plate.html','profiles',cases)

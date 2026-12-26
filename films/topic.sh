@@ -13,8 +13,9 @@ if [[ $id == weld ]]; then shots=(268 269 270 337 277 333 340 343 309 322 346); 
 if [[ $id == algebra ]]; then shots=(243 244 245 246 247 248 249 250); fi
 list=$(mktemp "$out/.chapters.XXXXXX")
 trap 'rm -f "$list"' EXIT
+count=$(python3 -c 'import sys;sys.path.insert(0,"templates");from compose import course;print(len(course()[0]))')
 for topic in "${shots[@]}"; do
-    [[ "$topic" =~ ^[1-9][0-9]*$ && "$topic" -le 347 ]] || { echo 'Use a lesson from 1 to 347' >&2; exit 1; }
+    [[ "$topic" =~ ^[1-9][0-9]*$ && "$topic" -le "$count" ]] || { echo "Use a lesson from 1 to $count" >&2; exit 1; }
     case "$topic" in
         268|269|270) n=$((topic-260)) ;;
         337) n=0 ;; 277) n=1 ;; 333) n=2 ;; 340) n=3 ;; 343) n=4 ;;

@@ -1,5 +1,8 @@
 const $=id=>document.getElementById(id)
-const [data,{slides}]=await Promise.all(['fixtures.json','joints.json'].map(url=>fetch(url).then(r=>r.json())))
+import {lessons} from './film.js?v=blood1'
+const slides=lessons()
+import {sample} from './columns.js'
+const value=(k,col,i)=>sample(index,k,col,i)
 const film=$('movie')
 const items=[
   ['Closed-form check','Which strips stay bent after release?',
@@ -41,11 +44,11 @@ function paint(i) {
   frame=i
   $('seek').value=i
   for(const b of $('checkpoints').children)b.setAttribute('aria-pressed',Number(b.dataset.step)===i)
-  const [seconds,temp]=data[index][0][i]
+  const seconds=+value(0,0,i).toFixed(3),temp=value(1,0,i)
   $('readout').textContent=index ? seconds+' s / '+Math.round(temp)+' °C' : i<120?'Bending':i<160?'Held':'Released'
   const names=index?['Free','Open 5 s','Open 1,200 s']:['½ yield','First yield','2× yield']
-  $('rows').innerHTML=data[index].map((seq,col)=>{
-    const [,,bow,moment,stress,held]=seq[i]
+  $('rows').innerHTML=names.map((name,col)=>{
+    const [bow,moment,stress,held]=[2,3,4,5].map(k=>value(k,col,i))
     return '<tr><td>'+names[col]+'</td><td>'+(held?'Held':'Free')+'</td><td class="red">'+fmt(bow)+'</td><td>'+fmt(moment)+'</td><td>'+Math.round(stress)+'</td></tr>'
   }).join('')
 }

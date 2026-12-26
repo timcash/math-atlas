@@ -20,7 +20,7 @@ pub fn search_map(mut s:State,query:str) {
     for id in 0..PLACES {
         let name=std.text.ascii_lower_str(link_name(s,id))
         let kind=if id<N {"concept ${s.topics[id][1]}"} else if id<FIRST_CLIP {"simulation simulator lab"} else {"bloodshot film video"}
-        let words=std.text.ascii_lower_str("$name $kind ${district_name(s.sites[id].zone)} ${symbol_of(s,id)}")
+        let words=std.text.ascii_lower_str("$name $kind ${template_keywords(id)} ${district_name(s.sites[id].zone)} ${symbol_of(s,id)}")
         let hit=for t in terms {if t.len()>0 && !words.contains(t) {break false}} else {true}
         s.hits.push(hit)
         if hit {

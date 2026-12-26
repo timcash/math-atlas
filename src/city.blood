@@ -21,9 +21,9 @@ pub fn previewing(s:State) -> bool {
     s.mode==5 && s.zoom>3.0 && !s.detail && !s.in_lab && !s.piano && !s.links.active && !s.compare.active && !s.system
 }
 priv fn district_at(s:State,p:Lens,x:f32,y:f32) -> u64 {
-    let best=12u64
+    let best=DISTRICTS
     let dist=0.16f32
-    for i:u64 in 0..12 {
+    for i:u64 in 0..DISTRICTS {
         let q=hub(s,p,i)
         let d=ui.canvas.Pt.dist(pt((x-q.x)/p.w,(y-q.y-12.0)/p.h),pt(0.0,0.0))
         if d<dist {dist=d;best=i}
@@ -35,8 +35,10 @@ priv fn district_at(s:State,p:Lens,x:f32,y:f32) -> u64 {
 priv fn visible_sites(s:State,p:Lens,anim:f32) -> Vec<u64> {
     let visible:Vec<u64>=[]
     let used:Vec<ui.canvas.Pt>=[]
+    let area=district_at(s,p,p.w*0.5,p.h*0.528)
+    let start=if s.best<PLACES {s.best} else {for k in N..PLACES {if s.sites[k].zone==area {break k}} else {N}}
     for j:u64 in 0..PLACES {
-        let i=(j+if s.best<PLACES {s.best} else {N})%PLACES
+        let i=(j+start)%PLACES
         if !matches(s,i) {continue}
         let b=site_point(s,p,i)
         if b.x<15.0 || b.x>p.w-15.0 || b.y<52.0 || b.y>p.h-54.0 || (b.y>p.h-110.0 && (b.x-p.w*0.5).abs()<260.0) || (b.x<320.0 && b.y<117.0) {continue}
@@ -88,7 +90,7 @@ pub fn enter_site(mut s:State,id:u64) {
 pub fn city_pick(mut s:State,p:Lens,x:f32,y:f32) {
     if s.zoom<1.72 {
         let i=district_at(s,p,x,y)
-        if i<12 {focus_area(mut s,p,i)}
+        if i<DISTRICTS {focus_area(mut s,p,i)}
     } else {
         let id=site_at(s,p,x,y)
         if id<PLACES {enter_site(mut s,id)}
@@ -143,6 +145,10 @@ priv fn branch(mut c:ui.canvas.Ctx,s:State,p:Lens,i:u64,j:u64) {
     c.quad_bezier(r,to,b,pen)
 }
 pub fn micro(mut c:ui.canvas.Ctx,i:u64,o:ui.canvas.Pt,phase:f32,r:f32) {
+    if i>=CORE_LESSONS && i<N {
+        construct(mut c,template_symbol(i),o,r,phase/6.283185,template_cycles(i),false)
+        return
+    }
     let pen=stroke(gray(226,0.9),1.3)
     let accent=stroke(ice(1.0),1.9)
     let scene=if i>=N {i-N} else {0u64}
@@ -228,7 +234,10 @@ pub fn city(s:State,p:Lens,mut v:ui.View<Msg>) {
         }
     }
     v.canvas("terminal",size) {mut c,_ =>
-        for i in N..FIRST_CLIP {for id in requirements(i-N) {branch(mut c,s,p,id,i)}}
+        for i in N..FIRST_CLIP {
+            for id in requirements(i-N) {branch(mut c,s,p,id,i)}
+            for id in CORE_LESSONS..N {if uses_topic(i-N,id) {branch(mut c,s,p,id,i)}}
+        }
     }
     for j:u64 in 0..(CLIPS+9)/10 {
         v.canvas("film$j",size) {mut c,_ =>
@@ -236,7 +245,7 @@ pub fn city(s:State,p:Lens,mut v:ui.View<Msg>) {
                 if film_lab(i)<SCENES {branch(mut c,s,p,FIRST_CLIP+i,N+film_lab(i))}}
         }
     }
-    for j:u64 in 0..2 {
+    for j:u64 in 0..(PLACES+199)/200 {
         v.canvas("site$j",size) {mut c,_ =>
             for i in j*200..std.num.min(PLACES,j*200+200) {
                 let a=site_point(s,p,i)
@@ -250,7 +259,7 @@ pub fn city(s:State,p:Lens,mut v:ui.View<Msg>) {
         face(mut c,pt(0.0,0.0),pt(p.w,0.0),pt(p.w,p.h),pt(0.0,p.h),gray(12,0.48*names))
     }
     if names<1.0 {
-        for i:u64 in 0..12 {
+        for i:u64 in 0..DISTRICTS {
             let a=hub(s,p,i)
             let y=a.y+std.num.min(49.0,p.h*0.061)
             let name=district_name(i)
@@ -290,9 +299,9 @@ pub fn city(s:State,p:Lens,mut v:ui.View<Msg>) {
         label(mut v,4191,31.0,60.0,"${s.found} found",13.0,ice(1.0),true)
         return
     }
-    let wide=s.zoom<1.8 || zone==12
+    let wide=s.zoom<1.8 || zone==DISTRICTS
     label(mut v,4190,30.0,22.0,if wide {"Math Atlas"} else {district_name(zone)},28.0,gray(250,1.0),false)
-    label(mut v,4191,31.0,62.0,if wide {"347 concepts    12 simulators    $CLIPS films"} else {district_count(zone)},12.0,gray(176,1.0),true)
+    label(mut v,4191,31.0,62.0,if wide {"$N concepts    $SCENES simulators    $CLIPS films"} else {district_count(zone)},12.0,gray(176,1.0),true)
     if p.w>780.0 {label(mut v,4192,30.0,p.h-41.0,"Scroll to zoom    ·    Drag to pan",12.0,gray(160,1.0),false)}
 }
 

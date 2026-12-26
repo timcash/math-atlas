@@ -6,10 +6,10 @@ At 32,768 items the Neural Engine beat the single-thread Blood FP64 reference on
 
 ## Hardware evidence
 
-- [Layer placement](plan.csv) records all 132 layers exposed by MLComputePlan. It preferred the ANE for 130. The two CPU layers belong to the 1,024-body learned model. The compiled plan exposes only the two convolutions for each MLP. The supported column lists capabilities. Our configuration excludes GPU execution for every Core ML prediction.
-- [Instruments hardware intervals](events.csv) show 667 ANE predictions, median 84.83 µs on-device. In the separate trace run each model made one validation prediction, 12 warmups and 10 measured predictions. 29 × 23 = 667. The 30th model used the CPU.
-- [Installed app trace](live-events.csv) shows 961 ANE predictions, median 87.58 µs. The signed app ran its own live update loop headlessly for one warmup plus 960 learned steps. This confirms execution independently of the placement predictions.
-- [Power samples](power.csv) and [timestamped benchmark calls](times.csv) show nonzero ANE power in all 29 ANE cases and zero in the CPU fallback, Blood and Metal controls. At 4,096 bodies the learned path averaged 1,576.6 mW on the ANE rail. The largest mean was 2,411.2 mW on the 32,768-item sandwich.
+- [Layer placement](https://github.com/timcash/math-atlas/blob/80213428514b4ab26fdb72007a8ebe33a1f1ada6/bench/plan.csv) records all 132 layers exposed by MLComputePlan. It preferred the ANE for 130. The two CPU layers belong to the 1,024-body learned model. The compiled plan exposes only the two convolutions for each MLP. The supported column lists capabilities. Our configuration excludes GPU execution for every Core ML prediction.
+- [Instruments hardware intervals](https://github.com/timcash/math-atlas/blob/80213428514b4ab26fdb72007a8ebe33a1f1ada6/bench/events.csv) show 667 ANE predictions, median 84.83 µs on-device. In the separate trace run each model made one validation prediction, 12 warmups and 10 measured predictions. 29 × 23 = 667. The 30th model used the CPU.
+- [Installed app trace](https://github.com/timcash/math-atlas/blob/80213428514b4ab26fdb72007a8ebe33a1f1ada6/bench/live-events.csv) shows 961 ANE predictions, median 87.58 µs. The signed app ran its own live update loop headlessly for one warmup plus 960 learned steps. This confirms execution independently of the placement predictions.
+- [Power samples](https://github.com/timcash/math-atlas/blob/80213428514b4ab26fdb72007a8ebe33a1f1ada6/bench/power.csv) and [timestamped benchmark calls](https://github.com/timcash/math-atlas/blob/80213428514b4ab26fdb72007a8ebe33a1f1ada6/bench/times.csv) show nonzero ANE power in all 29 ANE cases and zero in the CPU fallback, Blood and Metal controls. At 4,096 bodies the learned path averaged 1,576.6 mW on the ANE rail. The largest mean was 2,411.2 mW on the 32,768-item sandwich.
 
 ## Timing and energy
 
@@ -50,7 +50,7 @@ The cells show **µs per batch / million items per second / estimated nJ per ite
 
 † CPU fallback. Each path ran in its own serial window for at least 0.9 s after warmup. Times include synchronous completion, host overhead and the residual update. Metal also includes copies to and from shared Metal buffers. Core ML wraps Blood input and output arrays directly and verifies the returned output address. Driver-internal copies are unmeasured. The active model remains loaded across calls. The CPU results use a single Blood thread, including compiler optimizations. These are warm latency measurements on this Mac, not theoretical chip limits.
 
-Power is the average of complete interior samples from powermetrics at approximately 100 ms intervals. The sampler collects only CPU, GPU and ANE rails. The energy estimate multiplies average active rail power by latency per item. This includes other system activity on the same rail, excludes other rails and is not incremental whole-system energy. See [all 96 timings, power windows and rail means](throughput.csv). For the fallback row the rail is CPU.
+Power is the average of complete interior samples from powermetrics at approximately 100 ms intervals. The sampler collects only CPU, GPU and ANE rails. The energy estimate multiplies average active rail power by latency per item. This includes other system activity on the same rail, excludes other rails and is not incremental whole-system energy. See [all 96 timings, power windows and rail means](https://github.com/timcash/math-atlas/blob/80213428514b4ab26fdb72007a8ebe33a1f1ada6/bench/throughput.csv). For the fallback row the rail is CPU.
 
 ### Crossover
 
@@ -108,7 +108,7 @@ The Metal and Core ML inputs come from the same FP64 samples rounded to FP32. Dy
 
 The reference is a unit mass with a unit isotropic spring and a torque-free spherical rotor spinning at 1.5 rad/s in the e₁₂ plane. Blood evolves position, momentum and the four even rotor coefficients by the closed-form oscillator and rotor updates. Each learned step uses the current state, a sign-split ReLU hidden layer and a trained linear readout of the finite-difference rate, then adds the scaled residual on the CPU in FP32. Six zero lanes pad the 10 inputs to 16. This model covers the stated spring and spin, with no contact training.
 
-Blood trained the readout on 38,400 exact state pairs over 240 updates. [Training loss](training.csv) measures rate MSE and fell from 0.250946 to 3.06 × 10⁻⁹. The app retrains this deterministic fit and verifies all 512 FP32 readout weights against the packaged export before running its compiled FP16 version. Changing the model requires a fresh export.
+Blood trained the readout on 38,400 exact state pairs over 240 updates. [Training loss](https://github.com/timcash/math-atlas/blob/80213428514b4ab26fdb72007a8ebe33a1f1ada6/bench/training.csv) measures rate MSE and fell from 0.250946 to 3.06 × 10⁻⁹. The app retrains this deterministic fit and verifies all 512 FP32 readout weights against the packaged export before running its compiled FP16 version. Changing the model requires a fresh export.
 
 All 4,096 held-out trajectories run for 48,000 ticks. The anchor replaces the predicted state with the exact CPU state every second. The table samples just **before** correction. No extra rotor renormalization is applied. Energy is ½(‖x‖² + ‖p‖²), excluding the constant spin energy. Linear momentum changes under the spring force, so its error is measured against the reference. Orbital angular momentum x ∧ p is conserved. Norm, energy and angular momentum columns give maximum absolute deviations across bodies. RMS values are per component.
 

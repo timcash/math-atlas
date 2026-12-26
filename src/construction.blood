@@ -1,0 +1,82 @@
+namespace atlas
+
+// Levels three to five use the same parametric construction, without a player.
+pub fn construct(mut c:ui.canvas.Ctx,kind:u64,o:ui.canvas.Pt,r:f32,phase:f32,turns:u64,full:bool) {
+    let angle=phase*6.283185*turns.to_f32()
+    let pen=std.num.clamp(r*0.017,1.4,3.0)
+    let dim=stroke(gray(155,0.45),1.0)
+    let lit=stroke(ice(1.0),pen)
+    let white=stroke(gray(239,1.0),pen)
+    if kind>=501 {data_picture(mut c,kind,o,r,phase,full);return}
+    if kind==0 {
+        let x=if full {o.x-1.85*r} else {o.x}
+        let start=x+1.4*r
+        let length=r*3.4
+        let tip=pt(x+r*std.f32.cos(angle),o.y-r*std.f32.sin(angle))
+        if full {
+            for j:u64 in 0..5 {
+                let u=start+length*j.to_f32()*0.25
+                let y=o.y+r*(0.5*j.to_f32()-1.0)
+                c.line(pt(u,o.y-r),pt(u,o.y+r),dim)
+                c.line(pt(start,y),pt(start+length,y),dim)
+            }
+            let prev=pt(start,o.y)
+            for j:u64 in 1..161 {
+                let t=j.to_f32()/160.0
+                let q=pt(start+length*t,o.y-r*std.f32.sin(t*6.283185*turns.to_f32()))
+                c.line(prev,q,if t<=phase {lit} else {dim})
+                prev=q
+            }
+            let mark=pt(start+length*phase,tip.y)
+            c.line(tip,mark,dim)
+            c.arc(mark,pen,0.0,6.284,stroke(ice(1.0),2.0*pen))
+        }
+        c.arc(pt(x,o.y),r,0.0,6.284,white)
+        c.line(pt(x-r,o.y),pt(x+r,o.y),dim)
+        c.line(pt(x,o.y),tip,white)
+        c.line(pt(tip.x,o.y),tip,lit)
+        c.arc(tip,pen,0.0,6.284,stroke(ice(1.0),pen*2.0))
+    } else if kind==1 {
+        let d=r*(0.21+0.57*std.f32.cos(angle).abs())
+        c.line(pt(o.x-r,o.y),pt(o.x+r,o.y),dim)
+        for side in [-1.0f32,1.0f32] {
+            c.arc(pt(o.x+d*side,o.y),r*0.105,0.0,6.284,stroke(if side*std.f32.cos(angle)<0.0 {ice(1.0)} else {gray(228,1.0)},0.21*r))
+        }
+    } else if kind==5 {
+        let prev=pt(o.x-r,o.y-r*0.32*std.f32.sin(3.0))
+        for j:u64 in 1..61 {
+            let a=j.to_f32()/30.0-1.0
+            let next=pt(o.x+a*r,o.y+r*0.32*std.f32.sin(3.0*a))
+            c.line(prev,next,white)
+            prev=next
+        }
+        let u= -std.f32.cos(angle)
+        let mark=pt(o.x+u*r,o.y+0.32*r*std.f32.sin(3.0*u))
+        let slope=0.96*std.f32.cos(3.0*u)
+        let d=0.4*r/std.f32.sqrt(1.0+slope*slope)
+        c.line(pt(mark.x-d,mark.y-d*slope),pt(mark.x+d,mark.y+d*slope),lit)
+        c.arc(mark,pen,0.0,6.284,stroke(ice(1.0),pen*2.0))
+    } else if kind==3 || kind==4 {micro(mut c,N+kind,o,angle,r)}
+    else {micro(mut c,kind,o,angle,r)}
+}
+
+pub fn template_slide(s:State,p:Lens,o:ui.canvas.Pt,t:f32,mut v:ui.View<Msg>) {
+    let kind=template_scene(s.focus)
+    let turns=template_cycles(s.focus)
+    let r=t*std.num.min(p.h*0.247,p.w*if kind==0 {0.153} else {0.31})
+    let phase=(s.angle/TAU).to_f32()
+    v.canvas("projection",ui.Size {w:p.w,h:p.h}) {mut c,_ =>
+        construct(mut c,kind,o,r,phase,turns,true)
+    }
+    if kind==0 && t>0.7 {
+        let angle=s.angle*turns.to_f64()
+        let deg=(angle*360.0/TAU).to_u64()
+        label(mut v,5750,o.x-1.85*r-28.0,o.y+r+17.0,"θ = $deg°",16.0,gray(217,t),false)
+        label(mut v,5751,o.x+1.25*r-48.0,o.y+r+17.0,"y / A = ${number(std.f64.sin(angle))}",16.0,ice(t),false)
+    }
+    if kind==505 {
+        let j=(phase*201.0).to_u64()
+        label(mut v,5753,o.x-125.0,o.y+r+9.0,"Frame $j    ·    Bow ${number(free_bow(j).to_f64())} mm",16.0,ice(t),false)
+    }
+    label(mut v,5752,30.0,p.h-58.0,s.topics[s.focus][3+s.tick],16.0,gray(223,t),false)
+}
