@@ -1,0 +1,145 @@
+namespace atlas
+
+pub fn switch_fixture(mut s:State,i:u64) {
+    let t=s.rig.phase
+    s.rig=fixture_run(i)
+    s.rig.phase=t
+}
+priv fn prediction(kind:u64) -> str {
+    match kind {
+        0=>"Which strips return to flat when the grips open?"
+        1=>"A flat plate can still carry a bending moment. Watch the grips open."
+        2=>"Flip the heat source. Which measurements should reverse sign?"
+        3=>"Equal heat on both faces cancels bow. Can the steel still yield?"
+        4=>"Does holding the overlap flat reduce the final bend?"
+        _=>"Can the upright web reverse the direction of bending?"
+    }
+}
+priv fn outcome(kind:u64) -> str {
+    match kind {
+        0=>"Only the last strip keeps a bend. Theory predicts 5/16 of its loaded rise."
+        1=>"The ends rise after release. Holding through cooling reduces the rise here."
+        2=>"The bow reverses. Reflecting the heat keeps the peak stress magnitude."
+        3=>"The ends stay level. Opposite moments cancel even with residual stress."
+        4=>"Here both restrained paths leave slightly more bow than the free path."
+        _=>"The ends drop. In this model the released web retains slightly more bow."
+    }
+}
+// Three identical projection scales. The dark end jaws symbolize ideal
+// couples, with free axial motion. Only the profile below uses a gain.
+priv fn grip_model(mut v:ui.View<Msg>,q:Bench,size:ui.Size,a:Reading,kind:u64,col:u64,cx:f32) {
+    let j=Joint {strain:a.plane}
+    let m=mount(q,0.38,0.46,1.14,cx,if kind==5 {293.0} else {276.0})
+    let h=if kind==0 {4.0f64} else {8.0f64}
+    let z=if kind==0 {-4.0f64} else {0.0f64}
+    for batch:u64 in 0..5 {
+        v.canvas("base${col}part$batch",size) {mut c,_ =>
+            if kind==0 {member(mut c,m,j,-60.0,z,120.0,8.0,171.0,batch)}
+            else if kind<4 {member(mut c,m,j,0.0,z,60.0,8.0,128.0,batch)}
+            else {member(mut c,m,j,-60.0,z,if kind==4 {80.0} else {120.0},8.0,169.0,batch)}
+        }
+    }
+    if kind!=0 {
+        for batch:u64 in 0..5 {
+            v.canvas("upper${col}part$batch",size) {mut c,_ =>
+                if kind<4 {member(mut c,m,j,-60.0,z,60.0,8.0,171.0,batch)}
+                else if kind==4 {member(mut c,m,j,-20.0,h,80.0,8.0,135.0,batch)}
+                else {member(mut c,m,j,-4.0,h,8.0,48.0,139.0,batch)}
+            }
+        }
+    }
+    v.canvas("grips$col",size) {mut c,_ =>
+        if kind>0 {
+            let y=if kind==4 {-20.0f64} else if kind==5 {-4.0f64} else {0.0f64}
+            let glow=std.num.min(1.0,(a.hot-20.0)/450.0).to_f32()
+            let p=specimen(m,j,-120.0,y,h)
+            let r=specimen(m,j,120.0,y,h)
+            c.line(p,r,stroke(gray(61,1.0),4.0*q.k))
+            if kind!=2 {c.line(p,r,stroke(ice(glow),4.0*q.k))}
+            for zz in [0.0f64,8.0] {
+                if (zz==0.0 && (kind==2 || kind==3)) || (zz==8.0 && kind!=2) {
+                    disc(mut c,specimen(m,j,120.0,y,zz),3.1*q.k,ice(1.0))
+                }
+            }
+        }
+        if a.held {
+            for x in [-120.0f64,120.0] {
+                let p=specimen(m,j,x,-48.0,h)
+                let r=specimen(m,j,x,-24.0,h)
+                for side in [-1.0f32,1.0] {
+                    let y=(5.0+side*11.0)*q.k
+                    c.line(pt(p.x,p.y+y),pt(r.x,r.y+y),stroke(gray(70,1.0),10.0*q.k))
+                    c.line(pt(p.x,p.y+y-3.5*q.k),pt(r.x,r.y+y-3.5*q.k),stroke(gray(226,1.0),1.4*q.k))
+                    c.line(pt(p.x,p.y+y),pt(p.x,p.y+y+12.0*q.k*side),stroke(gray(188,1.0),6.0*q.k))
+                }
+            }
+        }
+    }
+}
+pub fn spring_view(s:State,p:Lens,mut v:ui.View<Msg>) {
+    let f=s.rig
+    let q=backplate(p)
+    let size=ui.Size {w:p.w,h:p.h}
+    let white=gray(246,1.0)
+    let dim=gray(183,1.0)
+    let red=ice(1.0)
+    let i=(f.phase*200.0+0.5).to_u64()
+    let k=f.kind
+    let bend=k==0
+    let a=reading(f,0,i)
+    let stage=if !f.ok {"SOLVE FAILED"} else if i>=160 {"RELEASED"} else if bend {if i<120 {"BENDING"} else {"HOLDING"}} else if i<60 {"HEATING"} else if i<80 {"HOLDING"} else if i<140 {"COOLING"} else {"LATE HOLD"}
+    let gain=if bend {6.0f32} else if k<4 {120.0f32} else {500.0f32}
+    note(mut v,q,2000,53.0,25.0,"FIXTURE TESTS    /    0${k+1}    /    240 mm SPAN",14.0,dim,true)
+    title_at(mut v,q,2001,51.0,47.0,fixture_title(k),38.0,white)
+    formula(mut v,q,2002,53.0,98.0,if bend {"𝜅ᵣ = 𝜅 − 𝑀 / 𝐸𝐼"} else {"𝑏 = 𝜅 𝐿² / 8"},26.0,red)
+    note(mut v,q,2003,506.0,59.0,stage,16.0,white,true)
+    note(mut v,q,2004,506.0,96.0,if bend {"20 °C    /    NO HEAT"} else {"${number(a.tick.to_f64()*JOINT_DT)} s    /    ${(a.hot+0.5).to_u64()} °C MAX"},14.0,dim,true)
+    note(mut v,q,2005,898.0,59.0,if bend {"PURE BENDING    /    8 mm"} else {"IDEAL GRIPS    /    225 J/mm"},15.0,white,true)
+    note(mut v,q,2006,898.0,96.0,"MODEL 1×    /    PROFILE ${gain.to_u64()}×",14.0,dim,true)
+    for col:u64 in 0..3 {
+        let r=reading(f,col,i)
+        let id=2020+col*10
+        let x=53.0+399.0*col.to_f32()
+        let mid=x+188.0
+        let name=if bend {match col {0=>"½ yield curvature",1=>"First yield",_=>"Twice first yield"}} else {match col {0=>"Always free",1=>"Open at 5 s",_=>"Open at 1,200 s"}}
+        note(mut v,q,id,x,158.0,name,20.0,white,false)
+        note(mut v,q,id+1,x+291.0,164.0,if r.held {"HELD"} else {"FREE"},14.0,if r.held {red} else {dim},true)
+        grip_model(mut v,q,size,r,k,col,mid)
+        v.canvas("profile$col",size) {mut c,_ =>
+            segment(mut c,q,x,143.0,x+374.0,143.0,gray(79,1.0),1.0)
+            segment(mut c,q,x+3.0,425.0,x+373.0,425.0,gray(86,1.0),1.0)
+            for n:u64 in 0..60 {
+                let u=n.to_f32()/30.0-1.0
+                let w=u+1.0/30.0
+                let h=1.5*gain*r.offset.to_f32()
+                segment(mut c,q,mid+180.0*u,425.0-h*u*u,mid+180.0*w,425.0-h*w*w,red,2.6)
+            }
+            disc(mut c,pos2(q,mid,425.0),3.2*q.k,white)
+        }
+        title_at(mut v,q,id+2,x,475.0,"${number(r.offset)} mm",26.0,red)
+        note(mut v,q,id+3,x+198.0,482.0,"${number(r.couple)} N·m",15.0,white,true)
+        note(mut v,q,id+4,x,518.0,"MAX |σ|  ${(r.stress+0.5).to_u64()} MPa",14.0,dim,true)
+        note(mut v,q,id+5,x+198.0,518.0,if bend {"THEORY  ${number(residual(ratio_at(col)))} mm"} else {"|εₚ|  ${number(r.memory*100.0)} %"},14.0,dim,true)
+    }
+    note(mut v,q,2060,53.0,560.0,if i<160 {prediction(k)} else {outcome(k)},20.0,white,false)
+    if !s.film {
+        for j:u64 in 0..6 {
+            let tag=match j {0=>"Bend",1=>"Top",2=>"Bottom",3=>"Balanced",4=>"Lap",_=>"Tee"}
+            note(mut v,q,2070+j,53.0+195.66*j.to_f32(),602.0,"${j+1}  $tag",15.0,if j==k {red} else {dim},true)
+        }
+    } else {
+        note(mut v,q,2061,53.0,602.0,if bend {"The final reference comes from integrating the stress over the rectangular section."} else {"The grips block vertical bending. The steel can still expand along its length."},16.0,dim,false)
+    }
+    v.canvas("fixturebar",size) {mut c,_ =>
+        let px=53.0+1174.0*f.phase.to_f32()
+        segment(mut c,q,53.0,648.0,1227.0,648.0,gray(99,1.0),1.1)
+        segment(mut c,q,53.0,648.0,px,648.0,red,2.0)
+        for u in [0.4f32,0.8] {
+            if bend && u<0.8 {continue}
+            let x=53.0+1174.0*u
+            segment(mut c,q,x,642.0,x,654.0,white,1.6)
+        }
+        disc(mut c,pos2(q,px,648.0),4.0*q.k,white)
+    }
+    note(mut v,q,2062,53.0,671.0,if s.film {"END RISE FROM CENTER    /    GRIP MOMENT    /    MODEL PREDICTION"} else {"← →  Step     Space  Pause     R  Replay     I  Math links     J  Joints     /     End rise and grip moment"},14.0,dim,true)
+}

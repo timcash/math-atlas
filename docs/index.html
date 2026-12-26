@@ -59,7 +59,8 @@
       header { padding: 16px 0 }
       nav, footer, .num { font-size: 12px }
       .brand { gap: 6px }
-      header a[href="/"] { display: none }
+      header a[href="/"], header a[href^="https://github"] { display: none }
+      header { flex-wrap: wrap }
       nav { gap: 10px }
       .films a { display: grid; gap: 3px; padding: 11px 2px; font: 500 clamp(11px,3.3vw,15px)/1.5 system-ui,sans-serif; align-content: start }
       video { width: 100% }
@@ -78,7 +79,7 @@
       </svg>
       <h1>Math Atlas</h1>
     </div>
-    <nav aria-label="Project links"><a href="joints.html" class="red">Weld joints →</a><a href="/">Projects</a><a href="https://github.com/timcash/math-atlas">GitHub ↗</a></nav>
+    <nav aria-label="Project links"><a href="joints.html" class="red">Weld joints →</a><a href="fixtures.html">Fixtures →</a><a href="/">Projects</a><a href="https://github.com/timcash/math-atlas">GitHub ↗</a></nav>
   </header>
   <main>
     <video id="player" controls muted playsinline loop preload="metadata" width="1920" height="1080" poster="weld.jpg" aria-label="Weld distortion" aria-describedby="caption">

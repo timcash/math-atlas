@@ -1,7 +1,7 @@
 namespace atlas
 
 pub enum Msg {
-    JointLab(u64), Links, HoldDown, Station, Verify, Heat, Gain, Circle, Panels(u64), Weld, Compare, Sync, LabOpen, LabSelect(u64), Restart, Tune(f64), Piano, Strike, PauseAction, System, Poll, Send, Clear, Edit(str)
+    FixtureCase(u64), JointLab(u64), Links, HoldDown, Station, Verify, Heat, Gain, Circle, Panels(u64), Weld, Compare, Sync, LabOpen, LabSelect(u64), Restart, Tune(f64), Piano, Strike, PauseAction, System, Poll, Send, Clear, Edit(str)
     Touch(u64,f32,f32,f32,f32,f32)
     Layout(u64)
     Beat(u64)
@@ -11,6 +11,7 @@ pub enum Msg {
 
 pub struct State {
     links:IndexView=IndexView {}
+    rig:Fixture=Fixture {}
     section:Joint=Joint {}
     plate:Coupon=Coupon {}
     compare:Comparison=Comparison {}
@@ -141,6 +142,7 @@ pub fn draw(s: State, mut v:ui.View<Msg>) {
         v.key(.Char {ch:'p'},ui.Mods {},.Piano)
         v.key(.Right,ui.Mods {},.Advance(1))
         v.key(.Left,ui.Mods {},.Advance(N-1))
+        v.key(.Char {ch:'f'},ui.Mods {},.JointLab(11))
         v.key(.Char {ch:'j'},ui.Mods {},.JointLab(8))
         v.key(.Char {ch:'d'},ui.Mods {},.Heat)
         v.key(.Char {ch:'w'},ui.Mods {},.Weld)
@@ -155,6 +157,12 @@ pub fn draw(s: State, mut v:ui.View<Msg>) {
         if s.in_lab {
             v.key(.Space,ui.Mods {},.PauseAction)
             v.key(.Char {ch:'r'},ui.Mods {},.Restart)
+            if s.lab.scene==11 {
+                for i:u64 in 0..6 {v.key(.Char {ch:49+i.to_u32()},ui.Mods {},.FixtureCase(i))}
+                spring_view(s,p,mut v)
+                nav_lab(s,p,mut v)
+                return
+            }
             if s.lab.scene>=8 {
                 for i:u64 in 0..3 {v.key(.Char {ch:49+i.to_u32()},ui.Mods {},.JointLab(8+i))}
                 v.key(.Up,ui.Mods {},.Tune(1.0))
@@ -253,7 +261,8 @@ pub fn on(mut s:State,move msg:Msg,move cmds:ui.Cmds<Msg>,inbox:std.sync.Channel
         .Links => toggle_index(mut s)
         .Circle => compare_circle(mut s)
         .Panels(n) => s.compare.count=n
-        .JointLab(i) => if s.in_lab && s.lab.scene>=8 {set_joint(mut s,i,s.section.energy)} else {start_route(mut s,i)}
+        .FixtureCase(i) => switch_fixture(mut s,i)
+        .JointLab(i) => if s.in_lab && s.lab.scene>=8 && s.lab.scene<11 && i<11 {set_joint(mut s,i,s.section.energy)} else {start_route(mut s,i)}
         .Heat => start_route(mut s,7)
         .HoldDown => {toggle_restraint(mut s.plate);s.running=false}
         .Station => {station_step(mut s.plate);s.running=false}
@@ -268,7 +277,7 @@ pub fn on(mut s:State,move msg:Msg,move cmds:ui.Cmds<Msg>,inbox:std.sync.Channel
             let u=s.lab.setting+t*if s.lab.scene==3 {0.5} else {0.05}
             tune(mut s.lab,u)
         }
-        .Restart => if s.lab.scene>=8 {joint_sample(mut s.section,0.0);s.running=true} else if s.lab.scene==7 {
+        .Restart => if s.lab.scene==11 {s.rig.phase=0.0;s.running=true} else if s.lab.scene>=8 {joint_sample(mut s.section,0.0);s.running=true} else if s.lab.scene==7 {
             let power=s.plate.power
             let station=s.plate.hold.station
             s.plate=plate_new(power)
@@ -329,6 +338,10 @@ pub fn on(mut s:State,move msg:Msg,move cmds:ui.Cmds<Msg>,inbox:std.sync.Channel
         .Layout(m) => layout(mut s,m)
         .Advance(i) => if s.links.active {page_link(mut s,i==1)} else if s.compare.active {
             s.compare.angle=std.num.max(0.0,s.compare.angle+if i==1 {0.08726646} else {-0.08726646})
+        } else if s.in_lab && s.lab.scene==11 {
+            let i0=(s.rig.phase*200.0+0.5).to_u64().to_f64()
+            s.rig.phase=std.num.clamp((i0+if i==1 {1.0} else {-1.0})/200.0,0.0,1.0)
+            s.running=false
         } else if s.in_lab && s.lab.scene>=8 {
             let t=s.section.phase+if i==1 {0.025} else {-0.025}
             joint_sample(mut s.section,t)
@@ -376,6 +389,9 @@ pub fn on(mut s:State,move msg:Msg,move cmds:ui.Cmds<Msg>,inbox:std.sync.Channel
             else if s.running && s.flight>0 {
                 s.flight+=1
                 if s.flight>=93 {s.flight=0}
+            } else if s.running && s.in_lab && s.lab.scene==11 {
+                s.rig.phase+=1.0/840.0
+                if s.rig.phase>=1.0 {s.rig.phase=0.0}
             } else if s.running && s.in_lab && s.lab.scene>=8 {
                 let t=s.section.phase+1.0/840.0
                 joint_sample(mut s.section,if t>=1.0 {0.0} else {t})

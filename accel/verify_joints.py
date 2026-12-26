@@ -42,7 +42,7 @@ def geometry(kind, h):
     return np.column_stack((np.ones(n),y,z)),L,gauss/(gauss.sum()*CAP*h*h)
 
 
-def solve(kind,energy,h,dt,method):
+def solve(kind,energy,h,dt,method,release=0):
     B,L,source = geometry(kind,h)
     temp = np.zeros(len(source))
     pl = temp.copy()
@@ -73,16 +73,20 @@ def solve(kind,energy,h,dt,method):
         E = 2e5*np.interp(T,np.arange(0,1201,100),[1,1,.9,.8,.7,.6,.31,.13,.09,.068,.045,.023,0])
         Y = 355*np.interp(T,np.arange(0,1201,100),[1,1,1,1,1,.78,.47,.23,.11,.06,.04,.02,0])
         thermal = temp*12e-6
-        def stress(q):
-            return np.clip(E*(B@q-thermal-pl),-Y,Y)
-        def tangent(q):
-            active = abs(E*(B@q-thermal-pl)) < Y
-            return B.T@((E*active)[:,None]*B)
-        result = optimize.root(lambda q: B.T@stress(q),strain,jac=tangent,method="lm",tol=1e-11)
-        strain = result.x
-        sig = stress(strain)
-        assert np.max(abs(B.T@sig))*h*h<1e-4, (kind,t,result.message)
-        pl = B@strain-thermal-np.divide(sig,E,out=np.zeros_like(sig),where=E>0)
+        # End rotation locked until release. At the instant of opening,
+        # equilibrate a second time at exactly the same temperature.
+        for dim in ([2,3] if t==release else [2] if t<release else [3]):
+            basis = B[:,:dim]
+            def stress(q):
+                return np.clip(E*(basis@q-thermal-pl),-Y,Y)
+            def tangent(q):
+                active = abs(E*(basis@q-thermal-pl)) < Y
+                return basis.T@((E*active)[:,None]*basis)
+            result = optimize.root(lambda q: basis.T@stress(q),strain[:dim],jac=tangent,method="lm",tol=1e-11)
+            strain[:dim] = result.x
+            sig = stress(result.x)
+            assert np.max(abs(basis.T@sig))*h*h<1e-4, (kind,t,result.message)
+            pl = basis@result.x-thermal-np.divide(sig,E,out=np.zeros_like(sig),where=E>0)
         if t in TIMES:
             linear = np.linalg.lstsq(B*np.sqrt(E)[:,None],thermal*np.sqrt(E),rcond=None)[0]
             rows.append([t,T.max(),peak,-7200*linear[2],-7200*strain[2],-7200*strain[1],abs(sig).max(),abs(pl).max()])

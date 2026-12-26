@@ -1,8 +1,8 @@
 namespace atlas
 
-pub const N: u64 = 339
-pub const M: u64 = 907
-pub const GROUPS:u64=40
+pub const N: u64 = 347
+pub const M: u64 = 938
+pub const GROUPS:u64=41
 pub const K: u64 = N + GROUPS + 9
 pub const BASE: u64 = HEADER + K * POINT
 pub const TAU: f64 = 6.283185307179586
@@ -33,7 +33,7 @@ pub fn place(mut d: [f64], i: u64, f: u64, g: u64, slot: u64, j: u64, count: u64
     let lon = if center { 0.0 } else { z*2.39996 }
     let lat = if center { 0.0 } else { (z/(GROUPS-1).to_f64()-0.5)*2.61 }
     let phase = 0.88*std.f64.sin(z*1.83)
-    let ht = if center { 0.12 } else { 0.33 + 0.14*q }
+    let ht = if center { 0.12 } else { 0.33 + 0.14*std.num.min(q,4.0) + 0.061*std.num.max(0.0,q-4.0) }
     let fx = r*std.f64.cos(a)
     let fy = r*std.f64.sin(a)
     point(mut d,N+g,a,r,lon,lat,phase,ht,fx,fy)

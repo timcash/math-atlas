@@ -19,6 +19,7 @@ pub fn main() -> u8 {
     provide {Engine,std.sys.Host} {
         let args=std.os.args()
         if args.len()==1 && args[0]=="joint-links" {return joint_links()}
+        if args.len()==1 && args[0]=="fixtures" {return atlas.fixture_report()}
         if args.len()==1 && args[0]=="joints" {return atlas.joint_report()}
         if args.len()==1 && args[0]=="release-curve" {return release_curve()}
         if args.len()==1 && args[0]=="clamps" {return atlas.clamp_report()}

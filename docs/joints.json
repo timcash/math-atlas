@@ -6918,7 +6918,8 @@
    "outputs": [
     333,
     334,
-    335
+    335,
+    344
    ]
   },
   {
@@ -7074,7 +7075,8 @@
    "outputs": [
     319,
     320,
-    322
+    322,
+    339
    ]
   },
   {
@@ -7115,7 +7117,8 @@
     318
    ],
    "outputs": [
-    321
+    321,
+    339
    ]
   },
   {
@@ -7136,7 +7139,8 @@
     317
    ],
    "outputs": [
-    321
+    321,
+    345
    ]
   },
   {
@@ -7160,7 +7164,9 @@
    "outputs": [
     322,
     323,
-    331
+    331,
+    341,
+    345
    ]
   },
   {
@@ -7203,7 +7209,9 @@
    "outputs": [
     333,
     334,
-    335
+    335,
+    344,
+    345
    ]
   },
   {
@@ -7225,7 +7233,8 @@
    ],
    "outputs": [
     325,
-    326
+    326,
+    340
    ]
   },
   {
@@ -7249,7 +7258,9 @@
     326,
     328,
     330,
-    332
+    332,
+    339,
+    343
    ]
   },
   {
@@ -7272,7 +7283,10 @@
    "outputs": [
     329,
     331,
-    332
+    332,
+    340,
+    343,
+    344
    ]
   },
   {
@@ -7359,7 +7373,9 @@
     325
    ],
    "outputs": [
-    332
+    332,
+    339,
+    340
    ]
   },
   {
@@ -7385,7 +7401,8 @@
     333,
     334,
     335,
-    337
+    337,
+    343
    ]
   },
   {
@@ -7408,7 +7425,8 @@
    "outputs": [
     333,
     334,
-    335
+    335,
+    342
    ]
   },
   {
@@ -7431,7 +7449,9 @@
     331,
     332
    ],
-   "outputs": []
+   "outputs": [
+    344
+   ]
   },
   {
    "text": [
@@ -7454,7 +7474,9 @@
     331,
     332
    ],
-   "outputs": []
+   "outputs": [
+    346
+   ]
   },
   {
    "text": [
@@ -7476,7 +7498,9 @@
     331,
     332
    ],
-   "outputs": []
+   "outputs": [
+    346
+   ]
   },
   {
    "text": [
@@ -7540,6 +7564,183 @@
     328,
     336,
     337
+   ],
+   "outputs": [
+    346
+   ]
+  },
+  {
+   "text": [
+    "First yield in bending",
+    "Fixtures and release",
+    "κᵧ = Y / (E d)",
+    "The outermost fiber sits a distance d from the middle of a symmetric strip.",
+    "Its elastic stress magnitude is E times curvature κ times d. Set that equal to the yield strength Y.",
+    "With d = 4 mm and Y = 355 MPa, first yield starts at 0.00044375 per mm.",
+    "Thickness and strength",
+    "Solve Eκd = Y",
+    "First yield curvature"
+   ],
+   "inputs": [
+    317,
+    319,
+    325,
+    330
+   ],
+   "outputs": [
+    341
+   ]
+  },
+  {
+   "text": [
+    "Bending stiffness",
+    "Fixtures and release",
+    "I = ∫ z² dA     M = EIκ",
+    "An elastic fiber twice as far from the center stretches twice as much and acts on twice the lever arm.",
+    "Add area times squared distance across the section to get its second moment I. For a rectangle I = width × height³ / 12.",
+    "Multiply I by Young’s modulus E. The result EI is the elastic slope of the moment versus curvature curve.",
+    "Fiber positions",
+    "Sum squared distances",
+    "Elastic bending stiffness"
+   ],
+   "inputs": [
+    324,
+    326,
+    330
+   ],
+   "outputs": [
+    341,
+    342,
+    343
+   ]
+  },
+  {
+   "text": [
+    "Elastic core",
+    "Fixtures and release",
+    "r = κ / κᵧ     dₑ = d / r",
+    "Bend past first yield. The outer fibers reach their stress limit while the center stays elastic.",
+    "For a rectangular strip bent in one direction, the elastic half-depth dₑ shrinks as the curvature ratio r grows above one.",
+    "Integrate the capped stresses times their lever arms. At twice first yield the moment is 11/8 of the first-yield moment.",
+    "Applied curvature",
+    "Locate yielded layers",
+    "Bending moment"
+   ],
+   "inputs": [
+    321,
+    339,
+    340
+   ],
+   "outputs": [
+    342
+   ]
+  },
+  {
+   "text": [
+    "Springback",
+    "Fixtures and release",
+    "κᵣ = κ − M / (EI)",
+    "Open the grips. When unloading is elastic, removing moment M takes away curvature M divided by EI.",
+    "At twice first yield, subtract 11/8 from 2. The strip keeps 5/8 of the first-yield curvature, or 5/16 of its loaded bend.",
+    "On this 240 mm strip, the end rise falls from 6.39 mm to about 2 mm. The solver computes the unloaded balance independently.",
+    "Loaded bend",
+    "Remove elastic curvature",
+    "Permanent set"
+   ],
+   "inputs": [
+    332,
+    340,
+    341
+   ],
+   "outputs": [
+    346
+   ]
+  },
+  {
+   "text": [
+    "End rotation restraint",
+    "Fixtures and release",
+    "κ = 0     M = −Σ zᵢ Aᵢ σᵢ",
+    "Parallel end grips prevent vertical bending of this uniform section. The ends can still slide along the seam.",
+    "Prescribe zero vertical curvature and solve for axial extension and sideways bending. The grips supply the missing moment M.",
+    "Open both grips. Set the applied moment to zero and solve again for the unknown curvature.",
+    "End angle",
+    "Constrain curvature",
+    "Grip moment"
+   ],
+   "inputs": [
+    325,
+    326,
+    331,
+    340
+   ],
+   "outputs": [
+    345
+   ]
+  },
+  {
+   "text": [
+    "Mirror heating",
+    "Fixtures and release",
+    "b(bottom) = −b(top)",
+    "Reflect a symmetric butt joint and its heat source across the midplane. Matching fibers see the same temperature history.",
+    "The lever arms reverse sign, so vertical bow b must reverse under matching grip conditions.",
+    "Split the heat evenly between both faces at once. Bow cancels although the fibers can still carry stress.",
+    "Matched heat inputs",
+    "Reflect the section",
+    "Signed bow check"
+   ],
+   "inputs": [
+    310,
+    323,
+    326,
+    333
+   ],
+   "outputs": [
+    346
+   ]
+  },
+  {
+   "text": [
+    "Release history",
+    "Fixtures and release",
+    "Δb = b(open) − b(held)",
+    "Freeze the temperature and read end rise just before and just after opening. Their difference isolates the release jump.",
+    "Heat again from a fresh specimen. This time open the grips early and let the plate cool freely.",
+    "Compare both paths at the same final time. Different plastic strains can leave different shapes even at identical temperatures.",
+    "Same heat cycle",
+    "Vary opening time",
+    "Two strain histories"
+   ],
+   "inputs": [
+    320,
+    321,
+    323,
+    343
+   ],
+   "outputs": [
+    346
+   ]
+  },
+  {
+   "text": [
+    "Fixture benchmarks",
+    "Fixtures and release",
+    "e = |bₛᵢₘ − bᵣₑ𝒻|",
+    "Predict the free shape from a closed formula or symmetry before running the test. Measure the absolute error e.",
+    "For a joint without an exact answer, compare independent solvers and refine the grid. Check whether the change survives.",
+    "These tests catch numerical mistakes. Measurements are still needed to judge a real weld.",
+    "Known limit",
+    "Test and refine",
+    "Evidence and limits"
+   ],
+   "inputs": [
+    334,
+    335,
+    338,
+    342,
+    344,
+    345
    ],
    "outputs": []
   }
@@ -7741,6 +7942,99 @@
    336,
    337,
    338,
+   29,
+   31,
+   32,
+   52,
+   53,
+   55,
+   62,
+   65,
+   68,
+   69,
+   71,
+   73,
+   93,
+   105,
+   244,
+   245,
+   246,
+   249,
+   250,
+   251,
+   252,
+   253,
+   254,
+   255,
+   256,
+   257,
+   258,
+   259,
+   260,
+   261,
+   262,
+   264,
+   265,
+   266,
+   267,
+   268,
+   269,
+   270,
+   271,
+   272,
+   273,
+   274,
+   275,
+   276,
+   277,
+   278,
+   283,
+   287,
+   290,
+   291,
+   292,
+   307
+  ],
+  [
+   339,
+   342,
+   343,
+   346,
+   308,
+   309,
+   310,
+   311,
+   312,
+   313,
+   314,
+   315,
+   316,
+   317,
+   318,
+   319,
+   320,
+   321,
+   322,
+   323,
+   324,
+   325,
+   326,
+   327,
+   328,
+   329,
+   330,
+   331,
+   332,
+   333,
+   334,
+   335,
+   336,
+   337,
+   338,
+   340,
+   341,
+   344,
+   345,
    29,
    31,
    32,

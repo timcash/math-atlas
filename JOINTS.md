@@ -4,6 +4,8 @@
 
 The experiment asks how the shape of an already bonded steel cross section affects bending under localized heating. Compare the red elastic–plastic calculation to the white elastic calculation. They use exactly the same heat field. The earlier [plate and clamps experiment](VALIDATION.md) measures transverse bow with a different model. Here the assembly is free of external loads and we measure longitudinal bow along the seam.
 
+For a matched comparison with rotation restraint, try the [fixture tests](FIXTURES.md). They use the same material and heat solver with a different mechanical boundary condition.
+
 ## Results to investigate
 
 At 225 J/mm, after 1,200 s of simulated time, the vertical displacement of both ends relative to the middle of the 240 mm span is as follows. Display precision helps compare calculations. No physical accuracy at this precision has been established.

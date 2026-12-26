@@ -127,13 +127,17 @@ function show(id,scroll=false) {
     if (!ids.length) $(box).textContent=box==='before'?'Starting concept':'End of this branch.'
   }
   $('cases').replaceChildren()
-  links.forEach((ids,i)=>{
+  links.slice(0,3).forEach((ids,i)=>{
     if (ids.includes(id)) $('cases').append(button('↗ '+names[i],()=>{
       jump(i,phase(),true)
       history.pushState(null,'','#tools')
       $('tools').scrollIntoView()
     }))
   })
+  if (links[3]?.includes(id)) $('cases').append(button('↗ Fixture tests',()=>{
+    const fixture=({333:2,334:5,335:6,343:2,344:4,345:2,346:5})[id]||1
+    location.href='fixtures.html#case-'+fixture
+  }))
   if (scroll) $('slide').scrollIntoView({block:'start'})
 }
 function fromHash() {

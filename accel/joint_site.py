@@ -5,7 +5,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 slides = []
-links = [[] for _ in range(11)]
+links = [[] for _ in range(12)]
 with (ROOT/'build/ga/lessons.tsv').open() as stream:
     for parts in csv.reader(stream,delimiter='\t',quoting=csv.QUOTE_NONE):
         kind,index,*fields = parts
@@ -21,8 +21,9 @@ with (ROOT/'build/ga/lessons.tsv').open() as stream:
         else:
             assert kind=='uses'
             links[i].append(int(fields[0]))
-assert len(slides)==339 and sum(len(s['inputs']) for s in slides)==907
-assert all(len(set(x))==len(x)==81 for x in links[8:])
+assert len(slides)==347 and sum(len(s['inputs']) for s in slides)==938
+assert all(len(set(x))==len(x)==81 for x in links[8:11])
+assert len(set(links[11]))==len(links[11])==91
 assert set(range(308,len(slides)))<=set(sum(links[8:],[]))
 runs = {}
 with (ROOT/'bench/joints.csv').open() as stream:
@@ -42,3 +43,14 @@ with (ROOT/'bench/joint-refinement.csv').open() as stream:
 assert all(len(run[-1])==7 for cases in runs.values() for run in cases)
 (ROOT/'docs/joints.json').write_text(json.dumps(dict(slides=slides,links=links[8:],runs=runs),
     ensure_ascii=False,indent=1)+'\n')
+
+# Keep the web readouts tied to the exact 201 states shown by the Blood film.
+fixtures = [[[] for _ in range(3)] for _ in range(6)]
+with (ROOT/'bench/fixtures.csv').open() as stream:
+    for r in csv.DictReader(stream):
+        seq = fixtures[int(r['case'])][int(r['column'])]
+        assert len(seq)==int(r['frame'])
+        seq.append([round(float(r[k]),6) for k in
+                    ('time_s','max_C','bow_mm','moment_Nm','max_MPa','gripped')])
+assert all(len(seq)==201 for f in fixtures for seq in f)
+(ROOT/'docs/fixtures.json').write_text(json.dumps(fixtures,separators=(',',':'))+'\n')

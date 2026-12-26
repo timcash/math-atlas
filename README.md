@@ -4,6 +4,10 @@
 
 A local Apple silicon app for exploring a directed graph of mathematical concepts. The lessons, physics, training and UI are written in Blood. A native Objective-C bridge handles the acceleration lab. The Blood UI package provides native macOS windowing, type and Metal rendering. The signed app bundle runs offline on this Mac without a compiler, browser, web server or WebAssembly runtime.
 
+## What happens when the grips open?
+
+Press **F** for [six fixture tests](https://timcash.github.io/math-atlas/fixtures.html). Choose **1–6** to compare strips, top and bottom heat, symmetric heating, a lap joint or a T-joint. **Space** pauses. **← / →** step between adjacent samples. **I** opens the linked math slides and **R** restarts. The [fixture notes](FIXTURES.md) distinguish closed-form springback and symmetry checks from uncalibrated welding predictions.
+
 ## Comparing two-piece weld joints
 
 Press **J** on the map for the [joint lab](https://timcash.github.io/math-atlas/joints.html). **1 / 2 / 3** switch between butt, lap and T-joints at the same time. **↑ / ↓** change the heat per millimeter. **Space** pauses. Drag the timeline or use **← / →** to seek. **R** restarts. Each change recomputes the thermal and plastic history from cold if needed. **I** opens the 81 linked mathematical concepts for the current joint. Open a lesson and click the center to cycle through the three explanations.
@@ -118,7 +122,7 @@ Press **G**. For unit vectors a and b in a Euclidean plane, the scalar term is c
 | 0 | Recenter the map, or set the experiment angle to 90° |
 | Control + Command + F | Toggle full screen |
 
-The overview starts paused. Color follows the focused concept and its direct links. Zooming reveals neighborhoods and individual points. All 339 concepts share the same 907 dependencies across layouts. Eight geometric algebra lessons and six conformal geometry lessons have dedicated interactive displays. The remaining lessons use a shared view with explanations, an operation and up to seven neighbors on each side. Some captions describe a construction to imagine. The dependency list is curated and does not prove every prerequisite is present.
+The overview starts paused. Color follows the focused concept and its direct links. Zooming reveals neighborhoods and individual points. All 347 concepts share the same 938 dependencies across layouts. Eight geometric algebra lessons and six conformal geometry lessons have dedicated interactive displays. The remaining lessons use a shared view with explanations, an operation and up to seven neighbors on each side. Some captions describe a construction to imagine. The dependency list is curated and does not prove every prerequisite is present.
 
 ## Geometric algebra and physics
 
@@ -149,7 +153,7 @@ for _ in 0..HZ {simulate(mut w)}
 
 An inverse mass of zero fixes translation. Zero inverse inertia locks rotation. A body can carry several local circle offsets. A Link with positive stiffness is a spring with optional damping. Zero stiffness on a Link means a rigid rod, so the uncoupled demo omits the spring entirely. The solver uses 480 steps per second, projected rod constraints and contact impulses with optional restitution and friction. It targets small scenes. Contact checks are pairwise and discrete, so objects can tunnel at high speeds. The piano retains its separate 2,400 Hz action model and shares the plane algebra.
 
-Define initial conditions and timing in [lab.blood](src/lab.blood) and draw from that state in [lab_view.blood](src/lab_view.blood). Register four featured links and their purposes in [routes.blood](src/routes.blood) and the other inputs in [connections.blood](src/connections.blood). Eleven simulation endpoints have 438 links to the 339 lessons. Each connection supplies both navigation directions. The 907 concept edges in [course.blood](src/course.blood), [applied.blood](src/applied.blood) and [joint_course.blood](src/joint_course.blood) run from an earlier idea to a lesson it helps explain. The graph tests require forward edges, unique simulation inputs and reversible index navigation.
+Define initial conditions and timing in [lab.blood](src/lab.blood) and draw from that state in [lab_view.blood](src/lab_view.blood). Register four featured links and their purposes in [routes.blood](src/routes.blood) and the other inputs in [connections.blood](src/connections.blood). Twelve simulation endpoints have 529 links to the 347 lessons. Each connection supplies both navigation directions. The 938 concept edges in [course.blood](src/course.blood), [applied.blood](src/applied.blood) and [joint_course.blood](src/joint_course.blood) run from an earlier idea to a lesson it helps explain. The graph tests require forward edges, unique simulation inputs and reversible index navigation.
 
 ### Reproduce the reel
 
@@ -210,7 +214,7 @@ blood build --release atlas.movie.main -o ../atlas-film
 ../atlas-film conformal,stretch,223 ~/Movies/angles.mp4 2160 30 7 hevc
 ```
 
-Arguments after the filename are height (720, 1080, 1440 or 2160), FPS (24, 30 or 60), seconds per shot (1–120) and codec (h264 or hevc). Defaults are 1080, 60, 7 and h264. Use a comma-separated list of scene names or 1-based lesson numbers. Output is a silent, 16:9 MP4. Up to 339 shots share one encoder.
+Arguments after the filename are height (720, 1080, 1440 or 2160), FPS (24, 30 or 60), seconds per shot (1–120) and codec (h264 or hevc). Defaults are 1080, 60, 7 and h264. Use a comma-separated list of scene names or 1-based lesson numbers. Output is a silent, 16:9 MP4. Up to 347 shots share one encoder.
 
 The Blood timeline samples exact rational frame times. The CPU evaluates geometry, Metal draws it offscreen, and Blood reads BGRA pixels directly into a locked Core Video buffer. AVFoundation requires a hardware encoder. The renderer waits for writer capacity, drains temporary objects every frame and checks system memory pressure every 30 frames. Monitor disk space on long exports. MP4 output uses a temporary sibling and a hard link for safe publication on APFS.
 

@@ -63,6 +63,22 @@ pub fn joint_course(mut rows:Vec<Vec<str>>) {
     rows.push("Equilibrium tolerance~Joint comparison~r = max(|N|, |Mᵧ|/ℓ, |M𝓏|/ℓ)~Forces and moments have different units. Divide moments by a reference length of 60 mm.~Take the largest magnitude to test all three balance equations together.~A tiny residual certifies force balance for the assumed material law. It says nothing about the accuracy of that law.~Unbalanced loads~Scale and compare~Stopping test".split("~"))
     // 338
     rows.push("Joint verification~Joint comparison~Δb = b₁ₘₘ − b₂ₘₘ~First check special cases with exact answers and compare two implementations on one grid.~Next halve the cell width and compare the bow at the same time. Check the time integrator separately.~A change under refinement reveals numerical sensitivity even if equilibrium is exact.~Matched cases~Refine and compare~Numerical sensitivity".split("~"))
+    // 339
+    rows.push("First yield in bending~Fixtures and release~κᵧ = Y / (E d)~The outermost fiber sits a distance d from the middle of a symmetric strip.~Its elastic stress magnitude is E times curvature κ times d. Set that equal to the yield strength Y.~With d = 4 mm and Y = 355 MPa, first yield starts at 0.00044375 per mm.~Thickness and strength~Solve Eκd = Y~First yield curvature".split("~"))
+    // 340
+    rows.push("Bending stiffness~Fixtures and release~I = ∫ z² dA     M = EIκ~An elastic fiber twice as far from the center stretches twice as much and acts on twice the lever arm.~Add area times squared distance across the section to get its second moment I. For a rectangle I = width × height³ / 12.~Multiply I by Young’s modulus E. The result EI is the elastic slope of the moment versus curvature curve.~Fiber positions~Sum squared distances~Elastic bending stiffness".split("~"))
+    // 341
+    rows.push("Elastic core~Fixtures and release~r = κ / κᵧ     dₑ = d / r~Bend past first yield. The outer fibers reach their stress limit while the center stays elastic.~For a rectangular strip bent in one direction, the elastic half-depth dₑ shrinks as the curvature ratio r grows above one.~Integrate the capped stresses times their lever arms. At twice first yield the moment is 11/8 of the first-yield moment.~Applied curvature~Locate yielded layers~Bending moment".split("~"))
+    // 342
+    rows.push("Springback~Fixtures and release~κᵣ = κ − M / (EI)~Open the grips. When unloading is elastic, removing moment M takes away curvature M divided by EI.~At twice first yield, subtract 11/8 from 2. The strip keeps 5/8 of the first-yield curvature, or 5/16 of its loaded bend.~On this 240 mm strip, the end rise falls from 6.39 mm to about 2 mm. The solver computes the unloaded balance independently.~Loaded bend~Remove elastic curvature~Permanent set".split("~"))
+    // 343
+    rows.push("End rotation restraint~Fixtures and release~κ = 0     M = −Σ zᵢ Aᵢ σᵢ~Parallel end grips prevent vertical bending of this uniform section. The ends can still slide along the seam.~Prescribe zero vertical curvature and solve for axial extension and sideways bending. The grips supply the missing moment M.~Open both grips. Set the applied moment to zero and solve again for the unknown curvature.~End angle~Constrain curvature~Grip moment".split("~"))
+    // 344
+    rows.push("Mirror heating~Fixtures and release~b(bottom) = −b(top)~Reflect a symmetric butt joint and its heat source across the midplane. Matching fibers see the same temperature history.~The lever arms reverse sign, so vertical bow b must reverse under matching grip conditions.~Split the heat evenly between both faces at once. Bow cancels although the fibers can still carry stress.~Matched heat inputs~Reflect the section~Signed bow check".split("~"))
+    // 345
+    rows.push("Release history~Fixtures and release~Δb = b(open) − b(held)~Freeze the temperature and read end rise just before and just after opening. Their difference isolates the release jump.~Heat again from a fresh specimen. This time open the grips early and let the plate cool freely.~Compare both paths at the same final time. Different plastic strains can leave different shapes even at identical temperatures.~Same heat cycle~Vary opening time~Two strain histories".split("~"))
+    // 346
+    rows.push("Fixture benchmarks~Fixtures and release~e = |bₛᵢₘ − bᵣₑ𝒻|~Predict the free shape from a closed formula or symmetry before running the test. Measure the absolute error e.~For a joint without an exact answer, compare independent solvers and refine the grid. Check whether the change survives.~These tests catch numerical mistakes. Measurements are still needed to judge a real weld.~Known limit~Test and refine~Evidence and limits".split("~"))
 }
 
 pub fn joint_seed(mut d:[f64]) {
@@ -204,4 +220,43 @@ pub fn joint_seed(mut d:[f64]) {
     link(mut d,904,328,338)
     link(mut d,905,336,338)
     link(mut d,906,337,338)
+    place(mut d,339,8,40,9,0,8)
+    link(mut d,907,317,339)
+    link(mut d,908,319,339)
+    link(mut d,909,325,339)
+    link(mut d,910,330,339)
+    place(mut d,340,8,40,9,1,8)
+    link(mut d,911,324,340)
+    link(mut d,912,326,340)
+    link(mut d,913,330,340)
+    place(mut d,341,8,40,9,2,8)
+    link(mut d,914,321,341)
+    link(mut d,915,339,341)
+    link(mut d,916,340,341)
+    place(mut d,342,8,40,9,3,8)
+    link(mut d,917,332,342)
+    link(mut d,918,340,342)
+    link(mut d,919,341,342)
+    place(mut d,343,8,40,9,4,8)
+    link(mut d,920,325,343)
+    link(mut d,921,326,343)
+    link(mut d,922,331,343)
+    link(mut d,923,340,343)
+    place(mut d,344,8,40,9,5,8)
+    link(mut d,924,310,344)
+    link(mut d,925,323,344)
+    link(mut d,926,326,344)
+    link(mut d,927,333,344)
+    place(mut d,345,8,40,9,6,8)
+    link(mut d,928,320,345)
+    link(mut d,929,321,345)
+    link(mut d,930,323,345)
+    link(mut d,931,343,345)
+    place(mut d,346,8,40,9,7,8)
+    link(mut d,932,334,346)
+    link(mut d,933,335,346)
+    link(mut d,934,338,346)
+    link(mut d,935,342,346)
+    link(mut d,936,344,346)
+    link(mut d,937,345,346)
 }

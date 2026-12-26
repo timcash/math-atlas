@@ -79,11 +79,16 @@ pub fn touch(mut s:State,kind:u64,x:f32,y:f32,w:f32,h:f32,dy:f32) {
         let q=backplate(p)
         let u=(x-q.x)/q.k
         let b=(y-q.y)/q.k
+        if s.lab.scene==11 && kind==1 && b>=596.0 && b<627.0 && u>=53.0 && u<1227.0 {
+            switch_fixture(mut s,((u-53.0)*6.0/1174.0).to_u64())
+            return
+        }
         if (kind==1 && b>=628.0 && b<=663.0) || s.drag==9 {
             if kind==2 || kind==0 {s.drag=0;return}
             s.drag=9
             s.running=false
-            joint_sample(mut s.section,((u-53.0)/1174.0).to_f64())
+            let t=std.num.clamp(((u-53.0)/1174.0).to_f64(),0.0,1.0)
+            if s.lab.scene==11 {s.rig.phase=t} else {joint_sample(mut s.section,t)}
         } else if kind==1 {s.running= !s.running}
         return
     }

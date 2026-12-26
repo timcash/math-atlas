@@ -21,6 +21,12 @@ pub struct Strand {
 }
 @derive(Copy) pub struct FaceFlux {a:u64,b:u64,k:f64}
 pub struct Joint {
+    // End grips prescribe vertical curvature only. The two remaining
+    // strain coefficients stay free, even with the grips closed.
+    gripped:bool=false
+    curvature:f64=0.0
+    area:f64=JOINT_AREA
+    moment:f64=0.0
     kind:u64=0
     energy:f64=225.0
     phase:f64=0.0
@@ -136,6 +142,7 @@ pub fn bow(q:W3) -> f64 { -q.z*JOINT_LEN*JOINT_LEN/8.0 }
 // two gradient equations. Recompute the elastic tangent after each yield.
 priv fn section_balance(j:Joint,plastic:bool) -> (W3,f64,bool) {
     let q=if plastic {j.strain} else {xyz(0.0,0.0,0.0)}
+    if j.gripped {q.z= -j.curvature}
     let error=1e12f64
     for _ in 0..24 {
         let g=xyz(0.0,0.0,0.0)
@@ -161,7 +168,10 @@ priv fn section_balance(j:Joint,plastic:bool) -> (W3,f64,bool) {
                 zz+=f.E*f.z*f.z
             }
         }
-        error=JOINT_AREA*std.num.max(g.x.abs(),std.num.max(g.y.abs(),g.z.abs())/60.0)
+        // Remove the prescribed row and column. The omitted resultant
+        // becomes the end couple, never an equilibrium error.
+        if j.gripped {z=0.0;yz=0.0;zz=1.0;g.z=0.0}
+        error=j.area*std.num.max(g.x.abs(),std.num.max(g.y.abs(),g.z.abs())/60.0)
         if error<1e-7 {return (q,error,true)}
         if a<=0.0 {break}
         yy-=y*y/a
@@ -194,6 +204,7 @@ priv fn section_stress(mut j:Joint) {
     j.balance=std.num.max(j.balance,std.num.max(r1,r2))
     j.strain=q
     j.linear=linear
+    j.moment=0.0
     j.stress=0.0
     j.plastic=0.0
     for i in 0..j.fibers.len() {
@@ -205,6 +216,7 @@ priv fn section_stress(mut j:Joint) {
         if f.E==0.0 {j.fibers[i].plastic=strain}
         else if s!=trial {j.fibers[i].plastic=strain-s/f.E}
         j.fibers[i].stress=s
+        j.moment-=s*f.z*j.area/1000.0
         j.stress=std.num.max(j.stress,s.abs())
         j.plastic=std.num.max(j.plastic,j.fibers[i].plastic.abs())
     }

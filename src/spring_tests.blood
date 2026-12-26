@@ -1,0 +1,85 @@
+namespace atlas
+
+test "pure bending reproduces the elastic limit and converges on five sixteenths after unloading" {
+    let last=1.0f64
+    for n in [8u64,16,32,64,128] {
+        let j=strip(n)
+        j.curvature=2.0*YIELD_CURVE
+        section_stress(mut j)
+        assert (bow(j.strain)-6.39).abs()<1e-9
+        let m=j.moment
+        let unloading=m*1000.0/(j.area*JOINT_E)
+        let inertia=0.0f64
+        for a in j.fibers {inertia+=a.z*a.z}
+        unclasp(mut j)
+        assert j.ok && j.moment.abs()<1e-8 && j.stress>0.0
+        for a in j.fibers {
+            let peak=std.num.clamp(-JOINT_E*j.curvature*a.z,-JOINT_FY,JOINT_FY)
+            assert (a.stress-peak-JOINT_E*unloading*a.z/inertia).abs()<1e-7
+        }
+        let error=(bow(j.strain)-6.39*5.0/16.0).abs()
+        assert error<last*0.26
+        last=error
+        if n==128 {assert error<0.00008 && (m-624.8).abs()<0.03}
+    }
+    let f=fixture_run(0)
+    assert f.ok
+    for col:u64 in 0..3 {
+        let a=reading(f,col,159)
+        let b=reading(f,col,160)
+        assert a.held && !b.held && b.couple.abs()<1e-8
+        if col!=2 {assert b.offset.abs()<1e-10 && b.memory==0.0}
+        assert (b.offset-residual(ratio_at(col))).abs()<0.00008
+    }
+}
+test "reflection reverses vertical bow and equal heat on opposite faces cancels it" {
+    let top=fixture_run(1)
+    let bottom=fixture_run(2)
+    let both=fixture_run(3)
+    assert top.ok && bottom.ok && both.ok
+    for col:u64 in 0..3 {
+        for i:u64 in 0..=200 {
+            let a=reading(top,col,i)
+            let b=reading(bottom,col,i)
+            let c=reading(both,col,i)
+            assert (a.offset+b.offset).abs()<1e-10
+            assert (a.couple+b.couple).abs()<1e-8
+            assert (a.stress-b.stress).abs()<1e-7
+            assert c.offset.abs()<1e-10 && c.couple.abs()<1e-8
+        }
+        assert reading(both,col,200).stress>100.0
+    }
+}
+test "ideal grips preserve thermal history, release without heat input and recover zero moment" {
+    for kind in [1u64,4,5] {
+        let f=fixture_run(kind)
+        assert f.ok && f.error<1e-7
+        for col:u64 in 0..3 {
+            let opening=match col {0=>0u64,1=>80u64,_=>160u64}
+            for i:u64 in 0..=200 {
+                let a=reading(f,col,i)
+                assert a.hot==reading(f,0,i).hot
+                assert a.held==(i<opening)
+                if a.held {assert a.offset==0.0} else {assert a.couple.abs()<1e-7}
+                if i>0 && i==opening {
+                    let b=reading(f,col,i-1)
+                    assert a.tick==b.tick && a.hot==b.hot && b.couple.abs()>1.0 && a.offset.abs()>0.001
+                }
+            }
+        }
+    }
+}
+test "fixture route and snapshots stay connected to the springback lesson" {
+    let s=State {d:dataset(),topics:course()}
+    start_route(mut s,11)
+    s.flight=0
+    touch(mut s,1,992.2,648.0,1280.0,720.0,0.0)
+    touch(mut s,2,992.2,648.0,1280.0,720.0,0.0)
+    touch(mut s,1,264.0,606.0,1280.0,720.0,0.0)
+    assert s.rig.kind==1 && (s.rig.phase-0.8).abs()<0.001 && !s.running
+    toggle_index(mut s)
+    assert s.links.id==N+11 && lab_for(342)==11
+    visit(mut s.links,342)
+    open_link(mut s)
+    assert s.detail && s.focus==342
+}

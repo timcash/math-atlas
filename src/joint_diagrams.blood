@@ -8,6 +8,37 @@ priv fn joint_diagram(mut c:ui.canvas.Ctx,id:u64,cx:f32,cy:f32,r:f32,t:f32) {
     let dim=gray(95,1.0)
     let red=ice(1.0)
     let u=0.5-0.5*std.f32.cos(t)
+    if id>=339 && id<=341 {
+        // Red faces reach the cap before the elastic core.
+        let ratio=if id==341 {1.0+u} else {u}
+        for i:u64 in 0..24 {
+            let h=i.to_f32()/11.5-1.0
+            let x=ratio*h
+            let y=h*64.0
+            let col=if x.abs()>=1.0 || id==340 {red} else {white}
+            segment(mut c,q,0.0,y,76.0*std.num.clamp(x,-1.0,1.0),y,col,3.5)
+        }
+        segment(mut c,q,0.0,-74.0,0.0,74.0,dim,1.0)
+        segment(mut c,q,-86.0,0.0,86.0,0.0,dim,1.0)
+        return
+    }
+    if id>=342 {
+        let lift=if id==343 {0.0f32} else if id==344 {u*2.0-1.0} else if id==345 {u} else {1.0-u*0.6875}
+        for sign in [-1.0f32,1.0] {
+            for i:u64 in 0..20 {
+                let a=i.to_f32()*0.05
+                let b=a+0.05
+                segment(mut c,q,sign*85.0*a,20.0-58.0*lift*a*a,sign*85.0*b,20.0-58.0*lift*b*b,red,4.0)
+                if i%2==0 && id!=343 {segment(mut c,q,sign*85.0*a,20.0-58.0*a*a,sign*85.0*b,20.0-58.0*b*b,dim,1.3)}
+            }
+            if id==343 || id==345 {
+                let gap=if id==343 {0.0f32} else {u*72.0}
+                for d in [-1.0f32,1.0] {rect_fill(mut c,q,sign*85.0-10.0,16.0+d*(8.0+gap),20.0,8.0,white)}
+            }
+        }
+        if id==343 {arrow(mut c,pos2(q,0.0,-50.0-u*24.0),pos2(q,0.0,15.0),white,2.0*q.k)}
+        return
+    }
     if id==312 || (id>=333 && id<=335) {
         let k=if id==312 {1u64} else {id-333}
         let z=if k==2 {42.0f32} else {10.0f32}

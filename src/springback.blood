@@ -1,0 +1,104 @@
+namespace atlas
+
+// A fixture is a matched set of three histories. Save the states either
+// side of each instantaneous release, including the pre-release moment.
+pub const FIXTURE_SHOT:u64=1051
+pub const FIXTURE_STEPS:u64=200
+pub const YIELD_CURVE:f64=JOINT_FY/JOINT_E/4.0
+pub struct Reading {
+    plane:W3,tick:u64,hot:f64,offset:f64,couple:f64,stress:f64,memory:f64,held:bool
+}
+pub struct Fixture {
+    kind:u64=0
+    phase:f64=0.0
+    samples:Vec<Reading>=[]
+    ok:bool=true
+    error:f64=0.0
+}
+pub fn fixture_title(i:u64) -> str {
+    match i {0=>"Bend and release",1=>"Heat from above",2=>"Heat from below",3=>"Balanced heating",4=>"Overlapping plates",_=>"Web and flange"}
+}
+pub fn ratio_at(col:u64) -> f64 {match col {0=>0.5,1=>1.0,_=>2.0}}
+pub fn residual(r:f64) -> f64 {
+    // Closed-form reference only. Never used to prescribe the free shape.
+    let k=if r<=1.0 {0.0} else {r-1.5+0.5/(r*r)}
+    k*YIELD_CURVE*JOINT_LEN*JOINT_LEN/8.0
+}
+priv fn strip(n:u64) -> Joint {
+    // Quadrature of a 120 x 8 mm solid rectangle, two equal columns.
+    let j=Joint {area:480.0/n.to_f64(),gripped:true}
+    for i in 0..n {
+        let z=8.0*(i.to_f64()+0.5)/n.to_f64()-4.0
+        for y in [-30.0f64,30.0] {
+            j.fibers.push(Strand {y,z,piece:1})
+            j.heat.push(0.0)
+        }
+    }
+    move j
+}
+priv fn fixture_joint(kind:u64,col:u64) -> Joint {
+    if kind==0 {return strip(128)}
+    let j=new_joint(if kind<4 {0} else {kind-3},225.0)
+    j.gripped=col>0
+    if kind==2 || kind==3 {
+        // Mirror the source weights through the midplane. For two faces
+        // apply half of the same total heat to each side simultaneously.
+        for i:u64 in 0..120 {
+            let k=(3-i/60)*60+i%60
+            let a=j.fibers[i].source
+            let b=j.fibers[k].source
+            j.fibers[i].source=if kind==2 {b} else {(a+b)*0.5}
+            j.fibers[k].source=if kind==2 {a} else {(a+b)*0.5}
+        }
+    }
+    move j
+}
+priv fn unclasp(mut j:Joint) {
+    j.gripped=false
+    section_stress(mut j)
+}
+priv fn fixture_tick(i:u64) -> u64 {
+    if i<60 {i*100/60} else if i<=80 {100} else if i<=100 {100+(i-80)*5}
+    else if i<=120 {200+(i-100)*50} else if i<=140 {1200+(i-120)*1140/100*100}
+    else {JOINT_END}
+}
+pub fn fixture_run(kind:u64) -> Fixture {
+    let f=Fixture {kind}
+    for col:u64 in 0..3 {
+        let j=fixture_joint(kind,col)
+        for i:u64 in 0..=FIXTURE_STEPS {
+            if kind==0 {
+                if i<=120 {
+                    j.curvature=YIELD_CURVE*ratio_at(col)*i.to_f64()/120.0
+                    section_stress(mut j)
+                }
+                if i==160 {unclasp(mut j)}
+            } else {
+                joint_to(mut j,fixture_tick(i))
+                if (col==1 && i==80) || (col==2 && i==160) {unclasp(mut j)}
+            }
+            f.ok=f.ok && j.ok
+            f.error=std.num.max(f.error,j.balance)
+            f.samples.push(Reading {plane:j.strain,tick:j.tick,hot:j.hot+20.0,offset:bow(j.strain),couple:j.moment,stress:j.stress,memory:j.plastic,held:j.gripped})
+        }
+    }
+    move f
+}
+pub fn reading(f:Fixture,col:u64,i:u64) -> Reading {
+    f.samples[col*(FIXTURE_STEPS+1)+i].clone()
+}
+pub fn fixture_report() -> u8 needs {std.sys.Stdio} {
+    std.sys.Stdio.eprintln("case,column,frame,time_s,max_C,bow_mm,moment_Nm,max_MPa,max_plastic_strain,gripped")
+    for kind:u64 in 0..6 {
+        let f=fixture_run(kind)
+        for col:u64 in 0..3 {
+            for i:u64 in 0..=FIXTURE_STEPS {
+                let a=reading(f,col,i)
+                let grip=if a.held {1u64} else {0u64}
+                std.sys.Stdio.eprintln("$kind,$col,$i,${a.tick.to_f64()*JOINT_DT},${a.hot},${a.offset},${a.couple},${a.stress},${a.memory},$grip")
+            }
+        }
+        if !f.ok || f.error>1e-7 {return 1}
+    }
+    0
+}

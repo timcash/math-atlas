@@ -1,5 +1,5 @@
 namespace atlas
-pub const SCENES:u64=11
+pub const SCENES:u64=12
 
 // Four featured edges per flight. The index includes all application edges.
 pub fn requirements(scene:u64) -> [u64;4] {
@@ -9,6 +9,7 @@ pub fn requirements(scene:u64) -> [u64;4] {
         2=>[52,63,67,249]
         3=>[64,73,215,249]
         4=>[62,244,245,249]
+        11=>[339,342,343,346]
         8=>[308,313,321,333]
         9=>[308,311,321,334]
         10=>[308,326,321,335]
@@ -18,6 +19,12 @@ pub fn requirements(scene:u64) -> [u64;4] {
     }
 }
 pub fn purpose(i:u64,j:u64) -> str {
+    if i==11 {return match j {
+        0=>"Find the first yielding fiber."
+        1=>"Predict the bend left behind."
+        2=>"Lock rotation at the ends."
+        _=>"Compare release histories."
+    }}
     if i>=8 {
         return match j {
             0=>"Divide power by travel speed."
@@ -66,7 +73,7 @@ pub fn uses_topic(i:u64,topic:u64) -> bool {
     false
 }
 pub fn route_name(i:u64) -> str {
-    match i {0=>"Rotor",1=>"Impact",2=>"Spring",3=>"Cradle",4=>"Piano",6=>"Weld",7=>"Heat",8=>"Butt",9=>"Lap",10=>"Tee",_=>"NPU"}
+    match i {0=>"Rotor",1=>"Impact",2=>"Spring",3=>"Cradle",4=>"Piano",6=>"Weld",7=>"Heat",8=>"Butt",9=>"Lap",10=>"Tee",11=>"Fixtures",_=>"NPU"}
 }
 pub fn route_title(i:u64) -> str {
     if i==4 {"Piano action"} else {lab_title(i)}
@@ -92,7 +99,7 @@ pub fn routes(s:State,p:Lens,mut v:ui.View<Msg>) {
 pub fn start_route(mut s:State,i:u64) {
     if i>=8 {
         s.lab=Lab {scene:i}
-        s.section=new_joint(i-8,225.0)
+        if i==11 {s.rig=fixture_run(0)} else {s.section=new_joint(i-8,225.0)}
         s.in_lab=true
         s.piano=false
         s.playing=false
@@ -184,7 +191,7 @@ pub fn flight_view(s:State,p:Lens,i:u64,t:f32,mut v:ui.View<Msg>) {
     }
     let reveal=ease(t,0.89,1.0)
     if reveal>0.0 {
-        if i>=8 {joint_view(s,p,mut v)} else if i==4 {piano_view(s,p,mut v)} else if i==7 {thermal_view(s,p,mut v)} else if i==6 {weld_view(s,p,mut v)} else if i==5 {duel_view(s,p,mut v)} else {lab_view(s,p,mut v)}
+        if i==11 {spring_view(s,p,mut v)} else if i>=8 {joint_view(s,p,mut v)} else if i==4 {piano_view(s,p,mut v)} else if i==7 {thermal_view(s,p,mut v)} else if i==6 {weld_view(s,p,mut v)} else if i==5 {duel_view(s,p,mut v)} else {lab_view(s,p,mut v)}
         if !s.film && i<8 {credits(s,p,mut v)}
         shade(mut v,p,1.0-reveal)
     }
@@ -264,6 +271,6 @@ pub fn flight_view(s:State,p:Lens,i:u64,t:f32,mut v:ui.View<Msg>) {
         note(mut v,q,851,1008.0,464.0,"a ∧ b",23.0,ice(spread*fade),false)
         note(mut v,q,852,1008.0,496.0,"ORIENTED AREA",12.0,gray(212,spread*fade),true)
     }
-    let formula=match i {0=>"ΔL = r ∧ J",1=>"v′₂ = (v₁ · n) n",2=>"F = −k (ℓ − ℓ₀)",3=>"p = m v",4=>"τ = r ∧ F",7=>"P′ = M P M⁻¹",_=>"a′ = R a R̃"}
+    let formula=match i {11=>"κᵣ = κ − M / EI",0=>"ΔL = r ∧ J",1=>"v′₂ = (v₁ · n) n",2=>"F = −k (ℓ − ℓ₀)",3=>"p = m v",4=>"τ = r ∧ F",7=>"P′ = M P M⁻¹",_=>"a′ = R a R̃"}
     note(mut v,q,830,725.0,594.0,formula,31.0,ice(spread*fade),false)
 }
