@@ -1,6 +1,8 @@
 import {clipFor} from './film.js'
 const $=s=>document.querySelector(s),canvas=$('canvas'),c=canvas.getContext('2d'),movie=$('video')
-const json=file=>fetch(file).then(r=>r.json())
+// The same module runs at the personal homepage and at /math-atlas/.
+const asset=file=>new URL(file,import.meta.url).href
+const json=file=>fetch(asset(file)).then(r=>r.json())
 const [{slides},{points,zones},samples]=await Promise.all(['joints.json','atlas-map.json','lab-samples.json'].map(json))
 const N=slides.length,F=N+samples.length,red='#ff344b',tau=2*Math.PI
 const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v))
@@ -11,7 +13,7 @@ const edges=points.flatMap(({inputs},id)=>(id>=N&&id<F?inputs.slice(0,4):inputs)
 points.forEach(({lab},id)=>{if(lab<samples.length)edges.push([id,N+lab])})
 const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
 const sheet=new Image()
-sheet.src='previews.jpg'
+sheet.src=asset('previews.jpg')
 let w,h,portrait,pts,labels=[],focus=336,level=0,depth=0,phase=0,playing=true
 let zoom=1,tx=0,ty=0,cam={x:0,y:0,z:1},last=0,frame=0,hover=-1
 let gate=0,delta=0,lastWheel=0,gesture,drag,clock=0,media,origin=0,choice=0
@@ -432,8 +434,9 @@ function showMedia(row,t=0){
   media={...row}
   if(focus>=N+8&&focus<=N+10)media.file='joints-'+[150,225,300][choice]+'.mp4'
   if(focus===N+11)media.start=choice*14
-  if(movie.getAttribute('src')!==media.file){
-    movie.src=media.file
+  const src=asset(media.file)
+  if(movie.src!==src){
+    movie.src=src
     movie.load()
   }
   movie.currentTime=media.start+t
@@ -635,7 +638,7 @@ addEventListener('keydown',e=>{
   else if(level===2&&focus===N+7&&e.key.toLowerCase()==='c'){
     movie.pause();playing=false;movie.currentTime=movie.currentTime>=18?13.5:23.1
   }
-  else if(e.key==='i')location.href='joints.html#lesson-'+(focus<N?focus+1:points[focus].inputs[0]+1)
+  else if(e.key==='i')location.href=asset('joints.html#lesson-'+(focus<N?focus+1:points[focus].inputs[0]+1))
 })
 addEventListener('resize',resize)
 resize()
