@@ -112,6 +112,8 @@ pub fn prerequisite(mut s:State,j:u64) {
     open_lesson(mut s,id)
 }
 pub fn open_lesson(mut s:State,id:u64) {
+    s.medium=false
+    s.staged=false
     s.symbol=false
     s.parent_clip=CLIPS
     s.direct=false

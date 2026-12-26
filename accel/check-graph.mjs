@@ -15,6 +15,14 @@ sources.forEach(([primary,...ids],i)=>{
     assert.equal(clipFor(id),i)
   }
 })
+const featured=points.slice(0,slides.length).filter(p=>p.feature!=null)
+assert(featured.length>=60)
+points.slice(0,slides.length).forEach(({feature},id)=>{
+  if(feature==null)return
+  const film=points[359+feature]
+  assert(film.inputs.includes(id))
+  assert(film.seconds>7)
+})
 zones.forEach(({count},i)=>assert.equal(points.filter(p=>p.zone===i).length,count))
 for(const p of points.slice(359)){
   assert(p.lab>=0&&p.lab<=12)

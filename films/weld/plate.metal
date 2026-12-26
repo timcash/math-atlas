@@ -246,6 +246,10 @@ kernel void atlas_steel(device half4 *img [[buffer(0)]], constant BmCustomUni &u
         a.scale=27.f-1.f*a.u; a.base=264.f;
         a.strength=0.f;
     }
+    if(a.id>=253 && a.id<=260){
+        img[p.y*u.stride+p.x]=half4(half3(algebra(uv,a.id-253,a.t)),1);
+        return;
+    }
     if(a.id>=11){
         float3 rgb=float3(.004f);
         for(int i=0;i<3;i++){

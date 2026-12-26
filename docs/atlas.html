@@ -28,12 +28,20 @@ footer.hint{font:12px/1.5 ui-monospace,monospace;color:#999}
 video{z-index:1}
 #sample{z-index:2}
 @media(prefers-reduced-motion:reduce){video{transition:none}}
+#next{margin-top:10px;color:#aaa;font-size:13px}
+#search{display:none;position:fixed;bottom:max(14px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:min(380px,90vw);padding:10px 18px;background:#161616f7;border-radius:24px;border:1px solid #555;color:white;font:16px system-ui;outline:none;touch-action:auto}
+#search:focus{border-color:#aaa}
+#search::placeholder{color:#aaa;font-size:14px}
+.overview #search{display:block}
+.overview footer{bottom:26px;max-width:calc(46vw - 200px)}
+@media(max-width:950px){.overview footer{display:none}}
 </style>
 </head>
 <body class="overview">
 <canvas aria-label="Math Atlas. Choose a symbol. Zoom in or press Enter for the animation and again for the film. Escape zooms out."></canvas>
-<header><h1>Math Atlas</h1><p id="math"></p></header>
+<header><h1>Math Atlas</h1><p id="math"></p><div id="next"></div></header>
 <footer class="hint" aria-live="polite"></footer>
+<input id="search" type="search" aria-label="Search Math Atlas" placeholder="Search concepts, simulators and films" autocomplete="off" spellcheck="false">
 <video muted playsinline preload="metadata" aria-label="Weld application"></video>
 <div id="sample"></div>
 <script type="module" src="atlas.js"></script>

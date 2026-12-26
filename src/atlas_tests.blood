@@ -249,3 +249,47 @@ test "a film leads into its live solver and back through the same film" {
         assert !s.detail && !s.in_lab && !s.piano
     }
 }
+
+test "zoom from a keyword to a construction and lesson then retrace the long film" {
+    let s=State {mode:5,topics:course(),d:dataset()}
+    for term in ["geometric PRODUCT","Rotors","Springback","Diffusion length","Moving Gaussian","Fixture benchmarks"] {
+        search_map(mut s,term)
+        s.lift=0.0
+        s.cool=0
+        let id=s.best
+        assert id<N && matches(s,id) && previewing(s)
+        let p=lens(s,1200.0,760.0)
+        assert site_at(s,p,600.0,380.0)==id
+        touch(mut s,4,600.0,380.0,1200.0,760.0,-115.0)
+        assert s.detail && s.staged && s.medium && s.focus==id
+        s.lift=1.0
+        for n:u64 in 0..5 {
+            s.cool=0
+            touch(mut s,4,600.0,380.0,1200.0,760.0,if n<2 {-90.0} else {90.0})
+            assert s.focus==id
+            if n==0 || n==2 {assert !s.medium && s.detail && s.clip==CLIPS}
+            if n==1 {assert s.clip==feature(id) && (s.clip==25 || s.clip==31 || s.clip==32)}
+            if n==3 {assert s.medium && s.detail}
+        }
+        assert !s.detail && s.zoom==3.55 && s.best==id
+    }
+}
+test "every featured recording is linked to the same concept" {
+    assert feature(246)<CLIPS && feature(342)<CLIPS && feature(336)<CLIPS
+    for id in 0..N {
+        let i=feature(id)
+        if i<CLIPS {assert clip_math(i).contains(id)}
+    }
+}
+
+test "filter searches by kind and ignores unrelated points" {
+    let s=State {mode:5,topics:course(),d:dataset()}
+    search_map(mut s,"weld simulator")
+    assert s.found==6 && s.best>=N && s.best<FIRST_CLIP
+    search_map(mut s,"motion film")
+    assert s.found>0 && s.best==FIRST_CLIP+32
+    search_map(mut s,"no match anywhere")
+    assert s.best==PLACES && s.found==0
+    search_map(mut s,"  ")
+    assert s.zoom==1.0 && s.hits.len()==0
+}

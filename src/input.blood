@@ -174,7 +174,7 @@ pub fn touch(mut s:State,kind:u64,x:f32,y:f32,w:f32,h:f32,dy:f32) {
     }
     if kind==2 {
         if s.drag==1 && !s.moved && s.detail {
-            if clip_for(s.focus)==CLIPS && !experiment(s.focus) && (s.focus<242 || s.focus>=250) && (x<w*0.27 || x>w*0.73) && y>=h*0.29 && y<h*0.69 {
+            if !s.medium && clip_for(s.focus)==CLIPS && !experiment(s.focus) && (s.focus<242 || s.focus>=250) && (x<w*0.27 || x>w*0.73) && y>=h*0.29 && y<h*0.69 {
                 let list=neighbors(s,if x<w*0.5 {0} else {1})
                 let count=std.num.min(7,list.len())
                 let row=((y/h-0.29)*count.to_f32()/0.40).to_u64()

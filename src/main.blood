@@ -1,7 +1,7 @@
 namespace atlas
 
 pub enum Msg {
-    BodyStep(u64), Force(f64), Bundle, FixtureCase(u64), JointLab(u64), Links, HoldDown, Station, Verify, Heat, Gain, Circle, Panels(u64), Weld, Compare, Sync, LabOpen, LabSelect(u64), Restart, Tune(f64), Piano, Strike, PauseAction, System, Poll, Send, Clear, Edit(str)
+    BodyStep(u64), Force(f64), Bundle, FixtureCase(u64), JointLab(u64), Links, HoldDown, Station, Verify, Heat, Gain, Circle, Panels(u64), Weld, Compare, Sync, LabOpen, LabSelect(u64), Restart, Tune(f64), Piano, Strike, PauseAction, System, Poll, Send, Clear, Edit(str), Filter(str)
     Touch(u64,f32,f32,f32,f32,f32)
     Layout(u64)
     Beat(u64)
@@ -10,6 +10,12 @@ pub enum Msg {
 }
 
 pub struct State {
+    medium:bool=false
+    staged:bool=false
+    hits:Vec<bool>=[]
+    query:str=""
+    found:u64=0
+    best:u64=PLACES
     sites:Vec<Site>=addresses()
     thumbs:bool=false
     viewport_w:f32=1200.0
@@ -244,6 +250,7 @@ pub fn draw(s: State, mut v:ui.View<Msg>) {
             v.key(.Char {ch:49+i.to_u32()},ui.Mods {},.Layout(i))
         }
         explore(s,p,mut v)
+        if s.mode==5 && !s.detail && s.lift==0.0 {search_field(s,p,mut v)}
     }
     v.on_input { move e =>
         let x=e.x
@@ -287,6 +294,7 @@ pub fn on(mut s:State,move msg:Msg,move cmds:ui.Cmds<Msg>,inbox:std.sync.Channel
     let new_beat=false
     if msg is .Advance(_) {if !s.links.active {s.flight=0}}
     match msg {
+        .Filter(q) => if !s.detail {search_map(mut s,q)}
         .Links => toggle_index(mut s)
         .Circle => compare_circle(mut s)
         .Panels(n) => s.compare.count=n
@@ -420,8 +428,8 @@ pub fn on(mut s:State,move msg:Msg,move cmds:ui.Cmds<Msg>,inbox:std.sync.Channel
         .Conformal => open_lesson(mut s,218)
         .Product => open_lesson(mut s,246)
         .Toggle => s.playing = !s.playing
-        .Open => if s.links.active {open_link(mut s)} else {deeper(mut s)}
-        .Back => if s.links.active {previous_link(mut s)} else if s.compare.active {s.compare.leaving=true;s.running=true} else if s.system {s.system=false} else if s.in_lab || s.piano || s.detail {shallower(mut s)} else {reset(mut s)}
+        .Open => if s.links.active {open_link(mut s)} else if s.mode==5 && !s.detail && !s.in_lab && !s.piano && s.hits.len()>0 {if s.best<PLACES {enter_site(mut s,s.best)}} else {deeper(mut s)}
+        .Back => if s.links.active {previous_link(mut s)} else if s.compare.active {s.compare.leaving=true;s.running=true} else if s.system {s.system=false} else if s.in_lab || s.piano || s.detail {shallower(mut s)} else if s.mode==5 && s.hits.len()>0 {search_map(mut s,"")} else {reset(mut s)}
         .Reset => {
             if s.detail {s.angle=TAU*0.25; s.tick=0; s.playing=false}
             else {reset(mut s)}
@@ -486,13 +494,13 @@ pub fn on(mut s:State,move msg:Msg,move cmds:ui.Cmds<Msg>,inbox:std.sync.Channel
         cmds.after(std.time.millis(1000),.Poll)
     }
     if old_detail!=s.detail || old_focus!=s.focus {s.tick=0}
-    if !s.detail && s.lift==0.0 {s.symbol=false}
+    if !s.detail && s.lift==0.0 {s.symbol=false;s.medium=false}
     if new_beat || was_playing!=s.playing || old_detail!=s.detail || old_focus!=s.focus {
         s.timer+=1
         if s.playing && !s.detail {cmds.after(std.time.millis(7000),.Beat(s.timer))}
     }
     if s.in_lab || s.piano || s.detail {s.goal=0.0}
-    if s.detail && s.focus==CIRCLE && !old_detail && !s.in_lab && !s.piano {compare_circle(mut s)}
+    if s.detail && s.focus==CIRCLE && !s.medium && !old_detail && !s.in_lab && !s.piano {compare_circle(mut s)}
     let flying=s.compare.active && (s.compare.zoom<1.0 || (s.compare.quad>0.0 && s.compare.quad<1.0) || (s.compare.count==4 && s.compare.quad==0.0) || (s.compare.count==2 && s.compare.quad==1.0))
     sync_previews(mut s)
     let moving=previewing(s) || s.cool>0 || (s.detail && s.lift<1.0) || (!s.detail && s.lift>0.0)

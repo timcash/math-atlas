@@ -38,11 +38,14 @@ From the repository root, supply a one-based lesson number and a fresh output di
 ./films/topic.sh 268 build/gaussian
 ./films/topic.sh 247 build/product
 ./films/topic.sh weld build/weld-path
+./films/topic.sh algebra build/algebra-path
 ```
 
 The weld path renders eleven seven-second chapters and joins them into **From-Heat-to-Welding.mp4**. The first three use a Gaussian with σ = 24 mm. The moving peak gives way to its local tangent and then a quadratic approximation of the same cross-section. This is the one-dimensional Laplacian for a field constant in the other two axes. The next eight are the chapters below. The combined film links to the welding table simulation.
 
-These eleven topics have dedicated Metal scenes. The other lesson numbers produce a short graph animation from one input through the lesson's operation to a connected application or output lesson. Those animations explain the relationship and contain no new physical predictions.
+The algebra path uses [a projected Euclidean plane](weld/algebra.metal) for lessons 243–250. The eight shots cover unit vectors, oriented area, exterior product, bivectors, geometric product, squaring the plane, reflection and rotors. The direction of the second vector follows θ. The scalar component of the geometric product is cos θ and the oriented area coefficient is sin θ. The rotor uses a half-angle. **Geometric-Algebra.mp4** contains these eight scenes. **From-Vectors-to-Motion.mp4** adds the four experiments from the existing physics reel. Copy that 84-second cut to `docs/vectors-motion.mp4` for the Atlas.
+
+These nineteen topics have dedicated Metal scenes. The other lesson numbers produce a short graph animation from one input through the lesson's operation to a connected application or output lesson. Those animations explain the relationship and contain no new physical predictions.
 
 After changing the catalog or films, regenerate both host layouts and the preview sheet before packaging. The graph generator reads the command-line export of the current Blood graph. Run these commands with FFmpeg and Python 3 available.
 

@@ -39,7 +39,9 @@ fi
 {
     echo 'namespace bloodshot.atlas_weld'
     echo 'priv const PLATE: str = "'
-    cat films/weld/plate.metal
+    sed '/^kernel void atlas_steel/,$d' films/weld/plate.metal
+    cat films/weld/algebra.metal
+    sed -n '/^kernel void atlas_steel/,$p' films/weld/plate.metal
     echo '"'
 } | stage_file plate
 rmdir "$staging"

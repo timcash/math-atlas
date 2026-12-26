@@ -111,7 +111,7 @@ pub fn index_click(mut s:State,x:f32,y:f32) {
     let j=((y-202.0)/52.0).to_u64()
     if j<ids.len() {visit(mut s.links,ids[j])}
 }
-priv fn link_name(s:State,id:u64) -> str {
+pub fn link_name(s:State,id:u64) -> str {
     if id<N {s.topics[id][0].clone()} else if id>=FIRST_CLIP {clip_title(id-FIRST_CLIP)} else {route_title(id-N)}
 }
 // Distinguish the working solver, its verification and its mathematical

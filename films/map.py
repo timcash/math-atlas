@@ -47,10 +47,13 @@ film(11,"Model checks","checks",30,[290,291,292])
 film(11,"Weld dependencies","links",16,[259,270,282,289])
 film(11,"Why welds bend","why-welds-bend",56,[int(n)-1 for n,_ in chapters])
 film(11,"Training to welding","training-weld",50,[297,296,249])
-film(6,"Heat to welding","weld-course",77,[267,268,269]+[int(n)-1 for n,_ in chapters])
+# The long cut contains all eleven chapters, including their prerequisites.
+weld_inputs=list(dict.fromkeys([267,268,269]+[id for chapter in sources for id in chapter]))
+film(6,"Heat to welding","weld-course",77,weld_inputs)
+film(3,"Vectors to motion","vectors-motion",84,list(range(242,250)))
 # Zooming beyond a film enters its associated solver. Map projections
 # and the whole-Atlas montage have no single corresponding solver.
-targets=[7,7,8,11,11,8,8,11,7,7,7,0,12,0,4,5,5,5,0,12,6,7,7,8,8,11,7,7,7,7,6,7]
+targets=[7,7,8,11,11,8,8,11,7,7,7,0,12,0,4,5,5,5,0,12,6,7,7,8,8,11,7,7,7,7,6,7,0]
 assert len(targets)==len(films)
 for row,lab in zip(films,targets):row['lab']=lab
 def region(i):
@@ -63,6 +66,13 @@ def region(i):
     return 10
 points=[dict(zone=region(i),title=s["text"][0],inputs=s["inputs"]) for i,s in enumerate(slides)]
 points.extend(dict(zone=2 if i<6 else 7,title=name,inputs=uses[i]) for i,name in enumerate(labs))
+# Prefer multi-chapter paths and fixture comparisons. Resolve by asset
+# rather than assuming that a given film always has the same array index.
+preferences=['vectors-motion','fixtures','weld-course','joints-225','physics-lab']
+priority=sorted(range(len(films)),key=lambda i: preferences.index(films[i]['file'][:-4]) if films[i]['file'][:-4] in preferences else len(preferences))
+for id,p in enumerate(points[:len(slides)]):
+    best=next((i for i in priority if id in films[i]['inputs']),None)
+    if best is not None:p['feature']=best
 points.extend(films)
 for zone,(name,x,y) in enumerate(zones):
     sites=[i for i,p in enumerate(points) if p["zone"]==zone]
@@ -92,6 +102,10 @@ with open('src/library.blood','w') as out:
         emit(f'pub fn {fn}(i:u64) -> {kind} {{ match i {{')
         for n,v in enumerate(values):emit(f'    {n if n<len(values)-1 else "_"}=>{v}')
         emit('} }')
+    emit('pub fn feature(id:u64) -> u64 { match id {')
+    for id,p in enumerate(points[:len(slides)]):
+        if 'feature' in p:emit(f"    {id}=>{p['feature']}")
+    emit('    _=>CLIPS\n} }')
     emit('pub fn addresses() -> Vec<Site> {\n    let points:Vec<Site>=[]')
     for p in points: emit("    points.push(Site {zone:%s,x:%s,y:%s})"%(p["zone"],p["x"],p["y"]))
     emit('    move points\n}')

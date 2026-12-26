@@ -23,7 +23,7 @@ function resize(){
   w=innerWidth;h=innerHeight;portrait=w/h<.92
   const k=Math.min(devicePixelRatio,2)
   canvas.width=w*k;canvas.height=h*k;c.setTransform(k,0,0,k,0,0)
-  if(old)home()
+  if(old&&!level){if(results)filter();else home()}
   redraw()
 }
 function text(str,x,y,size,color,math=false,max=1000){
@@ -72,8 +72,160 @@ function project(){
     return [a+x*w*k+jitter*Math.sin(i*2.4),b+y*h*k*(portrait?.57+.38*f:1)+jitter*Math.cos(i*2.4)]
   })
 }
-function micro(id,x,y,size){
-  const t=clock*.002
+const search=$('#search')
+let results=null,staged=false,medium=false
+const index=points.map(({title,zone},id)=>[
+  title,zones[zone].title,id<N?'concept '+slides[id].text.slice(1,3).join(' '):id<F?'simulator simulation lab':'video film bloodshot'
+].join(' ').toLowerCase())
+function filter(){
+  const q=search.value.trim().toLowerCase()
+  if(!q){results=null;home();return}
+  const terms=q.split(/\s+/)
+  const weight=i=>{
+    const name=points[i].title.toLowerCase()
+    return name===q?4:name.startsWith(q)?3:name.includes(q)?2:1
+  }
+  results=[...points.keys()].filter(i=>terms.every(t=>index[i].includes(t))).sort((a,b)=>weight(b)-weight(a))
+  hover=-1
+  if(results.length){
+    focus=results[0]
+    const {zone,x,y}=points[focus]
+    region(zone)
+    tx-=w*x*zoom
+    ty-=h*y*zoom*(portrait?.95:1)
+  }
+  redraw()
+}
+search.oninput=filter
+search.onkeydown=e=>{
+  e.stopPropagation()
+  if(e.key==='Escape'){search.value='';filter();search.blur()}
+  if(e.key==='Enter'&&results?.length){search.blur();open(results[0],true)}
+}
+function algebra(id,x,y,r,a,detail=false){
+  const b=Math.cos(a),d=Math.sin(a),area=id>=243&&id<=246
+  const project=(i,j)=>detail?[x+r*(.96*i+.28*j),y+r*(.2*i-.68*j)]:[x+r*i,y-r*j]
+  if(area)x-=r*.5
+  const o=project(0,0),A=project(1,0),B=project(b,d),C=project(1+b,d)
+  const width=clamp(r*.02,1.45,3.5)
+  if(detail)for(let i=-8;i<=8;i++){
+    line(project(i/4,-1.65),project(i/4,1.65),'#ffffff12')
+    line(project(-2,i/4),project(2,i/4),'#ffffff12')
+  }
+  c.beginPath()
+  for(let j=0;j<=72;j++)c.lineTo(...project(Math.cos(tau*j/72),Math.sin(tau*j/72)))
+  c.lineWidth=1;c.strokeStyle='#fff6';c.stroke()
+  if(area){
+    c.beginPath();for(const p of [o,A,C,B])c.lineTo(...p)
+    c.fillStyle='#ff183c42';c.fill()
+    for(let j=1;j<10;j++)line(project(b*j/10,d*j/10),project(1+b*j/10,d*j/10),'#ff344b80')
+    line(B,C,'#ddd',width);line(A,C,red,width)
+  }
+  const arrow=(v,ink)=>{
+    line(o,v,ink,width)
+    const t=Math.atan2(v[1]-o[1],v[0]-o[0])
+    for(const u of [t-.42,t+.42])line(v,[v[0]-width*3*Math.cos(u),v[1]-width*3*Math.sin(u)],ink,width)
+  }
+  arrow(A,'#fff')
+  if(id===246){
+    line(B,project(b,0),'#bbb')
+    line(o,project(b,0),red,width*2)
+  }
+  const double=id===247||id===248
+  if(double)line(project(-b,-d),B,'#aaa',width)
+  if(id===249)arrow(project(Math.cos(a/2),Math.sin(a/2)),'#aaa')
+  const tip=double?project(Math.cos(2*a),Math.sin(2*a)):B
+  arrow(tip,red)
+  c.save();c.shadowColor=red;c.shadowBlur=width*5;dot(...tip,width*1.7,red);c.restore()
+  if(detail){
+    text('a',A[0]+14,A[1]+8,19,'#eee',true)
+    text(double||id===249?'a′':'b',tip[0],tip[1]-19,20,red,true)
+    const value=id===242?'‖b‖ = 1':id===249?'θ / 2 = '+Math.round(a*90/Math.PI)+'°':double?'2θ = '+Math.round(a*360/Math.PI)+'°':(id===246?'a · b = '+b.toFixed(2)+'     ':'')+'a ∧ b = '+d.toFixed(2)+' I'
+    text(value,w*.5,h*.815,clamp(w*.019,16,28),red,true,w*.9)
+  }
+}
+function connections(u){
+  const [x,y]=mapPoint(pts[focus]),cx=mix(x,w/2,u),cy=mix(y,h*.51,u)
+  const r=u*Math.min(w*.135,h*.19)
+  c.save();c.globalAlpha=u
+  micro(focus,cx,cy,r,phase*tau)
+  const outs=[...slides[focus].outputs]
+  for(let id=N;id<points.length;id++)if(points[id].inputs.includes(focus))outs.push(id)
+  for(const side of [-1,1]){
+    const ids=side<0?slides[focus].inputs:outs
+    const mx=w*(.5+side*.337),step=Math.min(30,h*.65/Math.max(1,ids.length))
+    const top=h*.525-step*ids.length/2,span=w*.26
+    text((side<0?'INPUTS   ':'OUTPUTS   ')+ids.length,mx,top-16,clamp(w*.011,10,14),'#aaa',false,span)
+    ids.forEach((id,j)=>{
+      const my=top+step*(j+.5)
+      text((id>=F?'▷  ':id>=N?'∿  ':'')+points[id].title,mx,my,Math.min(step*.82,clamp(w*.014,11,18)),id<N?'#eee':'#bbb',false,span)
+      labels.push([mx,my,span/2,step/2,id])
+    })
+    if(ids.length&&w>650){
+      const px=w*(.5+side*.18),dx=w*.015
+      line([px-dx,cy],[px+dx,cy],'#999')
+      for(const d of [-1,1])line([px+dx,cy],[px+dx-5,cy+d*4],'#aaa')
+    }
+  }
+  c.restore()
+}
+function gaussian(id,x,y,r,t){
+  const a=.65*Math.sin(t),sample=Math.exp(-6*a*a),u=id===267?a:0
+  const width=id===336?6+4*Math.cos(t):6
+  line([x-r,y+r*.5],[x+r,y+r*.5],'#888')
+  const curve=(g,origin,k,ink)=>{
+    c.beginPath()
+    for(let j=-32;j<=32;j++){
+      const z=k*j/32
+      c.lineTo(x+r*(z+origin),y+r*(.5-g(z)))
+    }
+    c.strokeStyle=ink;c.lineWidth=2;c.stroke()
+  }
+  curve(z=>Math.exp(-width*(z-u)**2)*Math.sqrt(width/6),0,1,id===336?red:'#eee')
+  if(id===268||id===269)curve(z=>sample*(1-12*a*z+(id===269?(72*a*a-6)*z*z:0)),a,.27,red)
+  if(id!==336){
+    const pt=[x+r*a,y+r*(.5-(id===267?1:sample))]
+    line(pt,[pt[0],y+r*.5],'#ff344b88')
+    dot(...pt,clamp(r*.02,2,6),red)
+  }
+}
+function matrix(id,x,y,r,t){
+  const f=.5-.5*Math.cos(t),cursor=Math.floor(t*3/tau)%3
+  for(let i=0;i<9;i++){
+    const row=Math.floor(i/3),col=i%3
+    const a=(col-1)*.61*r,b=(row-1)*.61*r,swap=id===71&&i===2
+    const active=id===71?swap:id===72||id===88?row===col&&row<=cursor:col===cursor||(id===93&&row===cursor)
+    dot(x+(swap?mix(a,b,clamp(2*f)):a),y+(swap?mix(b,a,clamp(2*f-1)):b),r*(active?.19:.096),active?red:'#eee')
+  }
+  for(const d of [-1,1]){
+    const xx=x+d*r*.96
+    line([xx,y-.91*r],[xx,y+.91*r],'#ccc')
+    for(const yy of [y-.91*r,y+.91*r])line([xx,yy],[xx-d*r*.15,yy],'#ccc')
+  }
+}
+function micro(id,x,y,size,t=clock*.002){
+  if(id>=267&&id<=269||id===336){gaussian(id,x,y,size,t);return}
+  if([70,71,72,87,88,93,231].includes(id)){matrix(id,x,y,size,t);return}
+  if([215,62,40,236].includes(id)){algebra(242,x,y,size,t);return}
+  if([64,65,74].includes(id)){algebra(243,x,y,size,t);return}
+  if(id>=224&&id<=235){
+    const p=[-1,1].flatMap(d=>[-1,1].map(i=>[x+size*i*.8,y+size*d*.6]))
+    const f=t%tau/Math.PI
+    for(const [a,b] of [[0,1],[0,2],[1,3],[2,3]]){
+      line(p[a],p[b],'#aaa',1.5)
+      if((a===0)===(f<1))dot(...p[a].map((v,i)=>mix(v,p[b][i],f%1)),size*.14,red)
+    }
+    for(const v of p)dot(...v,size*.105,'#fff')
+    return
+  }
+  if(id===276){
+    for(let j=-2;j<=2;j++){
+      const yy=y+size*j*.13
+      line([x-size,yy],[x+size*(.71-.43*Math.cos(t)),yy],j===2?red:'#ccc',2)
+    }
+    return
+  }
+  if(id>=242&&id<=249){algebra(id,x,y,size,t);return}
   c.save();c.translate(x,y)
   if(id>=263 && id<293||id>=308){
     const heat=id<276||id>=308&&id<=315||id===336
@@ -102,17 +254,22 @@ function graph(u){
   const markers=fade(1.35,1.8,z),eq=fade(2.03,2.64,z),anim=fade(3,3.45,z)
   const screen=pts.map(mapPoint).map(([x,y])=>[mix(fx,w/2,u)+(x-fx)*(1+u*3),mix(fy,h/2,u)+(y-fy)*(1+u*3)])
   const hubs=zones.map((_,i)=>mapPoint(zoneAt(i)))
-  const lit=hover>=0?hover:focus
+  const lit=hover>=0?hover:results?results[0]:focus
   const homeZone=near(w*.5,h*.5)
   if(level===0){
     const area=z<1.74?null:zones[homeZone]
     $('h1').textContent=area?.title||'Math Atlas'
     $('#math').textContent=area?area.count+' '+area.kind:N+' concepts   ·   '+samples.length+' simulators   ·   '+(points.length-F)+' films'
-    $('footer').textContent=area?(portrait?'Tap a point to open  ·  Pinch to return':'Select a point or keep zooming    ·    Esc to return'):(portrait?'Tap a neighborhood or pinch to zoom':'Scroll to zoom    ·    Drag to pan    ·    Select a neighborhood')
+    if(results){
+      $('h1').textContent=points[results[0]]?.title||'No matches'
+      $('#math').textContent=results.length+' found'
+    }
+    $('footer').textContent='Scroll to zoom    ·    Drag to pan'
   }
   c.save();c.globalAlpha=1-u
   const blend=.085+.38*fade(2,6,z)
   for(const [i,j] of edges){
+    if(results&&!results.includes(i)&&!results.includes(j))continue
     const [x,y]=screen[i],[xx,yy]=screen[j],a=points[i].zone,b=points[j].zone
     if(portrait&&z>3&&a!==homeZone&&b!==homeZone)continue
     const [hx,hy]=hubs[a],[kx,ky]=hubs[b]
@@ -131,6 +288,7 @@ function graph(u){
     c.lineWidth=active?1.3:.72;c.stroke()
   }
   for(const [id,[x,y]] of screen.entries()){
+    if(results&&!results.includes(id))continue
     if(x<0||x>w||y<0||y>h||portrait&&z>3&&points[id].zone!==homeZone)continue
     dot(x,y,id<N?clamp(w/540,1.35,2.5):clamp(w/285,2.5,4),id===lit?red:id>=N?'#fff':'#d0d0d0')
   }
@@ -150,12 +308,13 @@ function graph(u){
   if(markers>0){
     c.globalAlpha=markers*(1-u)
     const taken=[]
-    const ids=[...points.keys()].sort((a,b)=>(b===lit)-(a===lit)||(b>=N)-(a>=N))
+    const ids=[...(results||points.keys())].sort((a,b)=>(b===lit)-(a===lit)||(b>=N)-(a>=N))
     for(const id of ids){
       const [x,y]=screen[id],p=points[id],film=id>=N
       if(x<9||x>w-9||y<66||y>h-54||portrait&&z>3&&p.zone!==homeZone)continue
       const span=film?clamp(w*z*.057,52,154):clamp(w*.12,70,136)
-      if(taken.some(([a,b,k])=>Math.abs(a-x)<(span+k)*.48&&Math.abs(b-y)<35+anim*71))continue
+      if(y>h-95&&Math.abs(x-w/2)<190+span/2||y<117&&x<Math.min(360,w*.8))continue
+      if(taken.some(([a,b,k])=>Math.abs(a-x)<(span+k)*.515&&Math.abs(b-y)<34+eq*19+anim*65))continue
       taken.push([x,y,span])
       const size=clamp(span*.115,10,16),ty=y+size*.98
       const symbol=glyphs[id-N]||slides[film?p.inputs[0]:id].text[2]
@@ -181,12 +340,16 @@ function graph(u){
   c.restore()
 }
 function shape(u){
-  const i=focus===268?0:clipFor(focus),angle=tau*phase,t=i===5?phase:(1-Math.cos(angle))/2
+  const i=focus===267?5:focus===268||focus===269?0:clipFor(focus),angle=tau*phase,t=i===5?phase:(1-Math.cos(angle))/2
   const [x,y]=mapPoint(pts[focus]),cx=mix(x,w/2,u),cy=mix(y,h*.515,u)
   const k=u*Math.min(w*.372,h*.56)
   const project=(a,b,z)=>[cx+k*(.917*a+.399*b),cy+k*(.122*a-.279*b-.953*z)]
   c.save();c.globalAlpha=u
-  if(i<0){
+  if(focus===268||focus===269){
+    gaussian(focus,cx,cy,u*Math.min(.34*w,.39*h),angle)
+  }else if(focus>=242&&focus<=249){
+    algebra(focus,cx,cy,u*Math.min(w*.238,h*.303),angle,true)
+  }else if(i<0){
     // Animate the actual incoming and outgoing edges as two projected orbits.
     for(const side of [-1,1]){
       const ids=slides[focus][side<0?'inputs':'outputs']
@@ -253,8 +416,8 @@ function draw(now){
   if(depth<1)graph(depth)
   if(depth>0&&focus<N){
     if(playing&&level===1&&!document.hidden)phase=(phase+dt/7)%1
-    shape(depth)
-    if(level===1)$('footer').textContent=slides[focus].text[3+Math.floor(phase*3)]
+    if(medium)connections(depth);else shape(depth)
+    if(level===1)$('footer').textContent=slides[focus].text[3+(medium?0:Math.floor(phase*3))]
   }
   if(!level&&cam.z>3&&!reduced)clock+=dt*1000
   if(depth!==goal||level===1&&playing||!level&&cam.z>3&&!reduced||Math.abs(cam.x-tx)+Math.abs(cam.y-ty)+Math.abs(cam.z-zoom)>.001)redraw()
@@ -279,29 +442,35 @@ function showMedia(row,t=0){
   if(movie.readyState>=2)reveal()
   $('#sample').textContent=focus>=N&&focus<F?'Simulation replay   ·   '+labHint():''
 }
-function open(id){
+function open(id,steps=false,full=false){
+  if(id<0)return
+  search.blur()
   if(id>=points.length){region(id-points.length);return}
   const old=level
   if(old===2){movie.pause();movie.classList.remove('active')}
   if(!level||focus!==id)phase=0
-  origin=old===1&&id>=F?1:0
+  if(id<N){staged=steps;medium=steps&&!full}
+  else if(!old){staged=false;medium=false}
+  origin=old===1&&id>=N?1:0
   focus=id;level=id<N?1:2;hover=-1;delta=0;gate=performance.now()+400
   playing=!reduced
   document.body.classList.remove('overview')
   if(level===1){
     const [title,,eq]=slides[id].text
     $('h1').textContent=title;$('#math').textContent=eq
+    $('#next').textContent=staged&&!medium&&points[id].feature!=null?'▷  '+points[F+points[id].feature].title:''
     $('footer').className=''
   }else{
     choice=id===N+11?0:1
     showMedia(id<F?samples[id-N]:points[id])
   }
-  const hash=id<N?'lesson-'+(id+1):id<F?'sim-'+(id-N+1):'video-'+(id-F+1)
+  const hash=id<N?(medium?'links-':'lesson-')+(id+1):id<F?'sim-'+(id-N+1):'video-'+(id-F+1)
   history.replaceState(null,'','#'+hash)
   last=0;redraw()
 }
 function back(){
-  if(!level){home();return}
+  if(!level){if(results){search.value='';filter()}else home();return}
+  if(level===1&&staged&&!medium){open(focus,true);return}
   if(level===2){
     movie.pause();movie.classList.remove('active');$('#sample').textContent=''
     if(priorClip){
@@ -309,10 +478,11 @@ function back(){
       open(prev.id);origin=prev.origin
       return
     }
-    if(origin){open(originLesson);return}
+    if(origin){open(originLesson,staged,true);return}
   }
-  level=0;hover=-1;delta=0;gate=performance.now()+325
+  staged=false;level=0;hover=-1;delta=0;gate=performance.now()+325
   document.body.classList.add('overview')
+  $('#next').textContent=''
   $('footer').className='hint'
   history.replaceState(null,'',zoom<1.7?'#map-337':'#area-'+(near(w/2,h/2)+1))
   last=0;redraw()
@@ -320,17 +490,19 @@ function back(){
 let originLesson=336,priorClip=null
 function descend(){
   if(level===0){
-    if(hover>=0)open(hover)
+    if(hover>=0)open(hover,true)
+    else if(results){if(results.length)open(results[0],true)}
     else if(zoom<1.8)region(7)
     else{
       const id=hit(w/2,h/2)
-      open(id>=0?id:points.findIndex(p=>p.zone===near(w/2,h/2)))
+      open(id>=0?id:points.findIndex(p=>p.zone===near(w/2,h/2)),true)
     }
-  }else if(level===2 && points[focus].lab<samples.length){
+  }else if(level===2 && !staged && points[focus].lab<samples.length){
     priorClip={id:focus,origin}
     open(N+points[focus].lab)
   }else if(level===1){
-    const clip=focus>=267&&focus<=269?focus-267+8:clipFor(focus)
+    if(medium){phase=0;open(focus,true,true);return}
+    const clip=staged?(points[focus].feature??-1):focus>=267&&focus<=269?focus-267+8:clipFor(focus)
     const id=clip>=0?F+clip:points.findIndex((p,i)=>i>=N&&p.inputs.includes(focus))
     if(id>=N){originLesson=focus;open(id)}
   }
@@ -379,6 +551,7 @@ function hit(x,y){
   if(level||cam.z<1.7)return -1
   let best=20,id=-1
   pts.forEach((pt,i)=>{
+    if(results&&!results.includes(i))return
     const [a,b]=mapPoint(pt),d=Math.hypot(x-a,y-b)
     if(d<best){id=i;best=d}
   })
@@ -395,9 +568,11 @@ function wheel(d,x,y){
     else if(delta< -45)descend()
     return
   }
-  const id=hit(x,y),old=zoom
+  let id=hit(x,y)
+  if(results&&id<0&&hit(w/2,h/2)>=0){x=w/2;y=h/2;id=hit(x,y)}
+  const old=zoom
   const z=clamp(zoom*Math.exp(clamp(-d*.005,-.38,.38)),1,14)
-  if(d<0&&id>=0&&id<points.length&&cam.z>=3.4&&z>=4.9){open(id);return}
+  if(d<0&&id>=0&&id<points.length&&cam.z>=3.4&&z>=4.9){open(id,true);return}
   zoom=z
   if(z===1){home();return}
   tx=clamp(tx+(x-w/2-tx)*(1-z/old),-w*z,w*z)
@@ -439,7 +614,7 @@ canvas.onpointerup=e=>{
   if(drag&&!drag.moved){
     const id=hit(e.clientX,e.clientY)
     if(level===2)toggle()
-    else if(id>=0)open(id)
+    else if(id>=0)open(id,true)
     else if(level)descend()
   }
   drag=null
@@ -451,7 +626,7 @@ addEventListener('keydown',e=>{
   else if(e.key==='Enter'||e.key==='+')descend()
   else if(e.key==='ArrowLeft'||e.key==='ArrowRight')seek(e.key==='ArrowRight'?1:-1)
   else if(e.code==='Space'){e.preventDefault();toggle()}
-  else if(e.key==='0'){priorClip=null;origin=0;back();home()}
+  else if(e.key==='0'){priorClip=null;origin=0;staged=false;back();search.value='';filter()}
   else if(level===2&&focus>=N+8&&focus<F&&['ArrowUp','ArrowDown'].includes(e.key)){
     const t=clamp(movie.currentTime-media.start,0,13.9)
     choice=clamp(choice+(e.key==='ArrowUp'?1:-1),0,focus===N+11?5:2)
@@ -464,7 +639,7 @@ addEventListener('keydown',e=>{
 })
 addEventListener('resize',resize)
 resize()
-const initial=location.hash.match(/^#(lesson|film|video|sim|area)-(\d+)$/)
+const initial=location.hash.match(/^#(lesson|links|film|video|sim|area)-(\d+)$/)
 if(initial){
   const i=Number(initial[2])-1,kind=initial[1]
   if(kind==='area'&&zones[i])region(i,true)
@@ -472,7 +647,11 @@ if(initial){
     const id=kind==='video'?F+i:kind==='sim'?N+i:kind==='film'&&clipFor(i)>=0?F+clipFor(i):i
     if(points[id]){
       region(points[id].zone,true)
-      open(id)
+      if(kind==='links'&&id<N){
+        tx-=w*points[id].x*zoom;ty-=h*points[id].y*zoom*(portrait?.95:1)
+        cam={x:tx,y:ty,z:zoom}
+      }
+      open(id,kind==='links')
       if(kind==='film'){originLesson=i;origin=1}
     }
   }

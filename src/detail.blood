@@ -86,7 +86,7 @@ pub fn detail(s:State,p:Lens,mut v:ui.View<Msg>) {
         6 => "a′ = (${number(d[7])}, ${number(d[8])})"
         _ => "R = ${even(d[9],d[10])}"
     }
-    label(mut v,800,30.0,133.0,s.topics[s.focus][3],14.0,gray(195,1.0),false)
+    label(mut v,800,30.0,133.0,s.topics[s.focus][3+s.tick],14.0,gray(195,1.0),false)
     label(mut v,801,a.x+10.0,a.y+5.0,if square {"1"} else {"a"},17.0,white,false)
     if kind!=7 {label(mut v,802,b.x-4.0,b.y-29.0,if square {"ab"} else {"b"},17.0,if kind==0 {ink} else {white},false)}
     if kind>=5 {label(mut v,803,dest.x-14.0,dest.y+10.0,if square {"(ab)²"} else {"a′"},17.0,ink,false)}
