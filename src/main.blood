@@ -1,7 +1,7 @@
 namespace atlas
 
 pub enum Msg {
-    Compare, Sync, LabOpen, LabSelect(u64), Restart, Tune(f64), Piano, Strike, PauseAction, System, Poll, Send, Clear, Edit(str)
+    Weld, Compare, Sync, LabOpen, LabSelect(u64), Restart, Tune(f64), Piano, Strike, PauseAction, System, Poll, Send, Clear, Edit(str)
     Touch(u64,f32,f32,f32,f32,f32)
     Layout(u64)
     Beat(u64)
@@ -12,6 +12,7 @@ pub enum Msg {
 pub struct State {
     previews:Vec<f32>=[]
     flight:u64=0
+    seam:Seam=Seam {}
     duel:Duel=Duel {}
     lab:Lab=Lab {}
     in_lab:bool=false
@@ -110,6 +111,7 @@ pub fn draw(s: State, mut v:ui.View<Msg>) {
         v.key(.Char {ch:'p'},ui.Mods {},.Piano)
         v.key(.Right,ui.Mods {},.Advance(1))
         v.key(.Left,ui.Mods {},.Advance(249))
+        v.key(.Char {ch:'w'},ui.Mods {},.Weld)
         v.key(.Char {ch:'n'},ui.Mods {},.Compare)
         v.key(.Char {ch:'l'},ui.Mods {},.LabOpen)
         if s.flight>0 {
@@ -120,6 +122,11 @@ pub fn draw(s: State, mut v:ui.View<Msg>) {
         if s.in_lab {
             v.key(.Space,ui.Mods {},.PauseAction)
             v.key(.Char {ch:'r'},ui.Mods {},.Restart)
+            if s.lab.scene==6 {
+                weld_view(s,p,mut v)
+                credits(s,p,mut v)
+                return
+            }
             if s.lab.scene==5 {
                 v.key(.Char {ch:'a'},ui.Mods {},.Sync)
                 duel_view(s,p,mut v)
@@ -190,6 +197,7 @@ pub fn on(mut s:State,move msg:Msg,move cmds:ui.Cmds<Msg>,inbox:std.sync.Channel
     let old_detail=s.detail
     let new_beat=false
     match msg {
+        .Weld => start_route(mut s,6)
         .Compare => start_route(mut s,5)
         .Sync => s.duel.anchored= !s.duel.anchored
         .LabOpen => {let i=lab_for(s.focus);start_route(mut s,i)}
@@ -198,7 +206,7 @@ pub fn on(mut s:State,move msg:Msg,move cmds:ui.Cmds<Msg>,inbox:std.sync.Channel
             let u=s.lab.setting+t*if s.lab.scene==3 {0.5} else {0.05}
             tune(mut s.lab,u)
         }
-        .Restart => if s.lab.scene==5 {begin_duel(mut s)} else {lab_seek(mut s.lab,0); s.running=true}
+        .Restart => if s.lab.scene==6 {s.seam=Seam {};s.running=true} else if s.lab.scene==5 {begin_duel(mut s)} else {lab_seek(mut s.lab,0); s.running=true}
         .Piano => start_route(mut s,4)
         .Strike => strike(mut s)
         .PauseAction => {
@@ -247,7 +255,10 @@ pub fn on(mut s:State,move msg:Msg,move cmds:ui.Cmds<Msg>,inbox:std.sync.Channel
         .Clear => if !s.meter.pending {s.meter.lines.clear();s.meter.status="";s.meter.prompt=""}
         .Touch(kind,x,y,w,h,dy) => touch(mut s,kind,x,y,w,h,dy)
         .Layout(m) => layout(mut s,m)
-        .Advance(i) => if s.in_lab && s.lab.scene==5 {
+        .Advance(i) => if s.in_lab && s.lab.scene==6 {
+            let phase=std.num.clamp(s.seam.phase+if i==1 {0.05} else {-0.05},0.0,0.9999)
+            seam_sample(mut s.seam,phase)
+        } else if s.in_lab && s.lab.scene==5 {
             s.duel.lane=(s.duel.lane+if i==1 {1} else {POP-1})%POP
         } else if s.in_lab {
             let next=(s.lab.scene+if i==1 {1} else {3})%4
@@ -281,6 +292,10 @@ pub fn on(mut s:State,move msg:Msg,move cmds:ui.Cmds<Msg>,inbox:std.sync.Channel
             if s.running && s.flight>0 {
                 s.flight+=1
                 if s.flight>=93 {s.flight=0}
+            } else if s.running && s.in_lab && s.lab.scene==6 {
+                let phase=s.seam.phase+1.0/1200.0
+                seam_sample(mut s.seam,if phase>=1.0 {0.0} else {phase})
+                if s.seam.failed {s.running=false}
             } else if s.running && s.in_lab && s.lab.scene==5 {
                 duel_frame(mut s.duel)
                 if s.duel.failed {s.running=false}
@@ -316,6 +331,7 @@ pub fn on(mut s:State,move msg:Msg,move cmds:ui.Cmds<Msg>,inbox:std.sync.Channel
 pub fn main() -> u8 {
     provide {ui.WindowHost,Counters,ga.Engine,atlas.movie.Mac,std.sys.Host,std.tasks.PoolTasks} {
         if std.os.args().contains("--neural-check") {return check_duel()}
+        if std.os.args().contains("--weld-check") {return check_weld()}
         let home=std.sys.Env.var("HOME") ?? ""
         let local="$home/.local/bin/codex"
         let app="/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex"

@@ -1,0 +1,128 @@
+namespace atlas
+
+pub struct Learning {
+    model:ga.Trainer=ga.Trainer {}
+    losses:Vec<f64>=[]
+}
+pub fn train_sample(mut l:Learning,t:f64) {
+    // Slow down the first few updates. Each vertex represents one real batch.
+    let u=std.num.clamp((t-0.075)/0.775,0.0,1.0)
+    let n=(240.0*u*u+0.0001).to_u64()
+    if n<l.model.epoch {l=Learning {}}
+    while l.model.epoch<n {
+        ga.train_batch(mut l.model)
+        l.losses.push(l.model.loss)
+    }
+}
+priv fn field(net:ga.Trainer,a:f64,b:f64) -> Arm {
+    let r=xy(0.0,0.0)
+    for j in [0u64,3] {
+        let h=if j==0 {a} else {b}
+        let k=j+if h<0.0 {16} else {0}
+        r.x+=net.weights[k]*h.abs()
+        r.y+=net.weights[96+k]*h.abs()
+    }
+    r
+}
+priv fn train_trace(q:Bench,i:u64,loss:f64) -> ui.canvas.Pt {
+    let log=std.num.clamp(-std.f64.ln(loss)/2.30258509299,0.0,9.0)
+    pos2(q,699.0+2.15*i.to_f32(),214.0+36.0*log.to_f32())
+}
+pub fn training_view(f:Film,p:Lens,mut v:ui.View<Msg>) {
+    let t=f.phase
+    let l=f.learning
+    let n=l.model.epoch
+    let k=std.num.min(p.w/1280.0,p.h/720.0)
+    let q=Bench {k,x:p.w*0.5-640.0*k,y:p.h*0.5-360.0*k}
+    let bright=gray(249,1.0)
+    let dim=gray(169,1.0)
+    let cyan=ice(1.0)
+    let size=ui.Size {w:p.w,h:p.h}
+    let stage=Bench {k:150.0*k,x:q.x+323.0*k,y:q.y+375.0*k}
+    let source=if n==0 {"Generate the next state"} else if n<16 {"Learn the direction of motion"} else if n<240 {"Reduce the prediction error"} else {"Ready for the Neural Engine"}
+    note(mut v,q,630,52.0,30.0,"01   /   BLOOD     +     GEOMETRIC ALGEBRA",13.0,dim,true)
+    note(mut v,q,631,50.0,55.0,source,36.0,bright,false)
+    note(mut v,q,632,52.0,110.0,"dx/dt = p     dp/dt = −x",22.0,cyan,false)
+    note(mut v,q,633,939.0,50.0,"UPDATE    $n / 240",16.0,bright,true)
+    note(mut v,q,634,939.0,88.0,"STATE PAIRS    ${n*160}",14.0,dim,true)
+    note(mut v,q,635,55.0,175.0,"PHASE PLANE     /     ONE AXIS",13.0,dim,true)
+    note(mut v,q,636,699.0,175.0,"TRAINING LOSS     /     MEAN SQUARED ERROR",13.0,dim,true)
+    note(mut v,q,637,553.0,383.0,"x",16.0,bright,true)
+    note(mut v,q,638,333.0,193.0,"p",16.0,bright,true)
+    v.canvas("phase",size) {mut c,_ =>
+        for j:u64 in 0..9 {
+            let a=j.to_f64()*0.32-1.28
+            let pen=stroke(gray(107,if j==4 {0.75} else {0.24}),k)
+            c.line(screen(stage,xy(a,-1.20)),screen(stage,xy(a,1.20)),pen)
+            c.line(screen(stage,xy(-1.45,a)),screen(stage,xy(1.45,a)),pen)
+        }
+        let center=screen(stage,xy(0.0,0.0))
+        for r in [0.35f32,0.67,1.0] {c.arc(center,r*stage.k,0.0,6.284,stroke(gray(177,0.48),1.0*k))}
+        for j:u64 in 0..16 {
+            let (b,a)=std.f64.sin_cos(TAU*j.to_f64()/16.0)
+            let point=screen(stage,xy(a,b))
+            let truth=screen(stage,xy(a+0.29*b,b-0.29*a))
+            let est=field(l.model,a,b)
+            let dest=screen(stage,xy(a+0.29*est.x,b+0.29*est.y))
+            c.line(point,truth,stroke(gray(227,0.9),2.1*k))
+            c.arc(truth,4.3*k,0.0,6.284,stroke(bright,1.1*k))
+            c.line(point,dest,stroke(cyan,2.5*k))
+            c.arc(dest,2.0*k,0.0,6.284,stroke(cyan,4.0*k))
+        }
+        let (b,a)=std.f64.sin_cos(-TAU*2.0*t)
+        let pos=screen(stage,xy(0.67*a,0.67*b))
+        let est=field(l.model,0.67*a,0.67*b)
+        let end=screen(stage,plus(xy(0.67*a,0.67*b),mul2(est,0.74)))
+        let target=screen(stage,xy(0.67*a+0.74*0.67*b,0.67*b-0.74*0.67*a))
+        c.line(center,pos,stroke(gray(203,0.67),1.6*k))
+        c.line(pos,target,stroke(bright,2.3*k))
+        c.arc(target,7.0*k,0.0,6.284,stroke(bright,1.4*k))
+        if ui.canvas.Pt.dist(pos,end)>17.0 {arrow(mut c,pos,end,cyan,3.5*k)}
+        ball(mut c,stage,xy(0.67*a,0.67*b),0.082,true)
+    }
+    for j:u64 in 0..4 {
+        note(mut v,q,650+j,637.0,206.0+j.to_f32()*108.0,if j==0 {"1"} else {"1e−${3*j}"},13.0,dim,true)
+    }
+    v.canvas("scale",size) {mut c,_ =>
+        for j:u64 in 0..10 {
+            let y=214.0+36.0*j.to_f32()
+            c.line(pos2(q,699.0,y),pos2(q,1215.0,y),stroke(gray(100,if j%3==0 {0.75} else {0.28}),k))
+        }
+        for i:u64 in 0..5 {
+            let x=699.0+129.0*i.to_f32()
+            c.line(pos2(q,x,214.0),pos2(q,x,538.0),stroke(gray(109,0.4),k))
+        }
+    }
+    for j:u64 in 0..5 {note(mut v,q,660+j,691.0+j.to_f32()*129.0,549.0,"${j*60}",12.0,dim,true)}
+    if n>0 {
+        v.canvas("loss",size) {mut c,_ =>
+            let cur=train_trace(q,1,l.losses[0])
+            for i:u64 in 1..n {
+                let next=train_trace(q,i+1,l.losses[i])
+                c.line(cur,next,stroke(cyan,2.4*k))
+                cur=next
+            }
+            c.arc(cur,3.0*k,0.0,6.284,stroke(cyan,6.0*k))
+        }
+        note(mut v,q,680,911.0,247.0,"MSE   ${l.model.loss.to_f32()}",18.0,cyan,true)
+    }
+    let tip=if n==0 {"The simulator pairs each state with its next state, 1/480 second later."}
+        else if n<16 {"White rings mark the target rates. Cyan arrows show the model learning to turn."}
+        else if n<240 {"Each update uses 160 new states. Moving down three grid lines means 1,000× less squared error."}
+        else {"The 240 updates are complete. The next test is to run predictions back into the model."}
+    note(mut v,q,681,52.0,611.0,tip,19.0,bright,false)
+    note(mut v,q,682,53.0,669.0,"CPU TRAINING    /    10 STATE COMPONENTS    /    32 RELU FEATURES",12.0,dim,true)
+    v.canvas("progress",size) {mut c,_ =>
+        c.line(pos2(q,53.0,651.0),pos2(q,1227.0,651.0),stroke(gray(66,1.0),k))
+        c.line(pos2(q,53.0,651.0),pos2(q,53.0+1174.0*t.to_f32(),651.0),stroke(cyan,1.8*k))
+    }
+}
+pub fn rollout_view(f:Film,p:Lens,mut v:ui.View<Msg>) {
+    duel_view(f.state,p,mut v)
+    let k=std.num.min(p.w/1280.0,p.h/720.0)
+    let q=Bench {k,x:p.w*0.5-640.0*k,y:p.h*0.5-360.0*k}
+    let line=if f.phase<0.26 {"Every simulated second the CPU resets all 4,096 predictions to the exact state."}
+        else if f.phase<0.72 {"Correction is off. Each prediction becomes the next input. Watch the error trace."}
+        else {"Correction is back on. The next reset removes the error accumulated during free motion."}
+    note(mut v,q,819,54.0,661.0,line,17.0,gray(228,1.0),false)
+}

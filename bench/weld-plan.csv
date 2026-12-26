@@ -1,0 +1,3 @@
+model,layer,type,preferred,supported
+seam4096,encode,convolution,ANE,CPU+GPU+ANE
+seam4096,y,convolution,ANE,CPU+GPU+ANE

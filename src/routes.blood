@@ -9,6 +9,7 @@ pub fn requirements(scene:u64) -> [u64;4] {
         2=>[52,63,67,249]
         3=>[64,73,215,249]
         4=>[62,244,245,249]
+        6=>[216,242,246,249]
         _=>[244,245,246,249]
     }
 }
@@ -37,7 +38,11 @@ pub fn purpose(i:u64,j:u64) -> str {
         20=>"Measure orbital angular momentum."
         21=>"Represent the plane of rotation."
         22=>"Compose successive rotations."
-        _=>"Track the orientation of each body."
+        23=>"Track the orientation of each body."
+        24=>"Follow the tangent to the seam."
+        25=>"Normalize the travel direction."
+        26=>"Compose the tilt and heading."
+        _=>"Turn the torch with the curve."
     }
 }
 pub fn uses_topic(i:u64,topic:u64) -> bool {
@@ -45,14 +50,14 @@ pub fn uses_topic(i:u64,topic:u64) -> bool {
     false
 }
 pub fn route_name(i:u64) -> str {
-    match i {0=>"Rotor",1=>"Impact",2=>"Spring",3=>"Cradle",4=>"Piano",_=>"NPU"}
+    match i {0=>"Rotor",1=>"Impact",2=>"Spring",3=>"Cradle",4=>"Piano",6=>"Weld",_=>"NPU"}
 }
 pub fn route_title(i:u64) -> str {
     if i==4 {"Piano action"} else {lab_title(i)}
 }
 pub fn routes(s:State,p:Lens,mut v:ui.View<Msg>) {
     let slot=0u64
-    for i:u64 in 0..6 {
+    for i:u64 in 0..7 {
         if uses_topic(i,s.focus) {
             let x=p.w-245.0-100.0*(slot+1).to_f32()
             label(mut v,960+i,x,p.h-95.0,"↗  ${route_name(i)}",13.0,ice(1.0),false)
@@ -61,7 +66,13 @@ pub fn routes(s:State,p:Lens,mut v:ui.View<Msg>) {
     }
 }
 pub fn start_route(mut s:State,i:u64) {
-    if i==5 {begin_duel(mut s)} else if i==4 {
+    if i==6 {
+        s.lab=Lab {scene:6}
+        s.seam=Seam {}
+        s.in_lab=true
+        s.piano=false
+        s.playing=false
+    } else if i==5 {begin_duel(mut s)} else if i==4 {
         s.in_lab=false
         s.piano=true
         strike(mut s)
@@ -72,7 +83,7 @@ pub fn start_route(mut s:State,i:u64) {
 }
 pub fn from_topic(mut s:State,x:f32,w:f32) {
     let slot=0u64
-    for i:u64 in 0..6 {
+    for i:u64 in 0..7 {
         if uses_topic(i,s.focus) {
             let left=w-245.0-100.0*(slot+1).to_f32()
             if x>=left-7.0 && x<left+93.0 {start_route(mut s,i);return}
@@ -135,7 +146,7 @@ pub fn flight_view(s:State,p:Lens,i:u64,t:f32,mut v:ui.View<Msg>) {
     }
     let reveal=ease(t,0.89,1.0)
     if reveal>0.0 {
-        if i==4 {piano_view(s,p,mut v)} else if i==5 {duel_view(s,p,mut v)} else {lab_view(s,p,mut v)}
+        if i==4 {piano_view(s,p,mut v)} else if i==6 {weld_view(s,p,mut v)} else if i==5 {duel_view(s,p,mut v)} else {lab_view(s,p,mut v)}
         if !s.film {credits(s,p,mut v)}
         shade(mut v,p,1.0-reveal)
     }

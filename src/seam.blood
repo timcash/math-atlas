@@ -1,0 +1,110 @@
+namespace atlas
+// A synthetic seam in a 320 × 150 mm plate. The model sees only 64 samples.
+// Fit continuous piecewise-linear basis functions. For Core ML convert their
+// nodal coefficients to exactly equivalent changes of slope at ReLU knots.
+pub struct Seam {
+    knots:[f64;16]=[0.0;16]
+    epoch:u64=0
+    mse:f64=0.0
+    path:Vec<f32>=[]
+    error:f64=0.0
+    worst:f64=0.0
+    failed:bool=false
+    phase:f64=0.0
+}
+pub fn groove(t:f64) -> f64 {
+    26.0*std.f64.sin(TAU*t-0.48)+6.0*std.f64.sin(2.0*TAU*t+0.53)
+}
+pub fn seam_fit(m:Seam,u:f64) -> f64 {
+    let j=std.num.min(14u64,(15.0*u).to_u64())
+    m.knots[j]+(m.knots[j+1]-m.knots[j])*(15.0*u-j.to_f64())
+}
+pub fn seam_epoch(mut m:Seam) {
+    let grad:[f64;16]=[0.0;16]
+    let loss=0.0f64
+    for i:u64 in 0..64 {
+        let u=i.to_f64()/63.0
+        let v=15.0*u
+        let j=std.num.min(14u64,v.to_u64())
+        let f=v-j.to_f64()
+        let error=seam_fit(m,u)-groove(u)
+        grad[j]+=error*(1.0-f)
+        grad[j+1]+=error*f
+        loss+=error*error
+    }
+    for i:u64 in 0..16 {m.knots[i]-=0.035*grad[i]}
+    m.mse=loss/64.0
+    m.epoch+=1
+}
+pub fn seam_weights(m:Seam) -> Vec<f64> {
+    let w=Vec.filled<f64>(512,0.0)
+    w[0]=15.0*m.knots[1]-14.0*m.knots[0]
+    w[31]=m.knots[0]
+    for j:u64 in 1..15 {w[j]=15.0*(m.knots[j+1]-2.0*m.knots[j]+m.knots[j-1])}
+    move w
+}
+pub fn export_seam(path:str) -> u8 needs {std.sys.Fs,std.sys.Stdio} {
+    let m=Seam {}
+    for _ in 0..96 {seam_epoch(mut m)}
+    let data=std.bytes.Bytes.new()
+    for w in seam_weights(m) {data.push_u32_le(w.to_f32().to_bits())}
+    std.sys.Stdio.eprintln("Seam fit / 96 updates / training MSE ${m.mse} mm²")
+    if (try std.sys.Fs.write(path,std.bytes.Bytes.into_vec(move data))) is .Err(_) {return 3}
+    0u8
+}
+pub fn predict_seam(mut m:Seam) needs {ga.Engine} {
+    let x=Vec.filled<f32>(POP*16,0.0)
+    let y=Vec.filled<f32>(POP*16,0.0)
+    for j:u64 in 0..16 {
+        for i:u64 in 0..POP {
+            x[j*POP+i]=((i.to_f64()+0.5)/4096.0-j.to_f64()/15.0).to_f32()
+        }
+    }
+    if ga.Engine.start(5,4096,0)!=1 || ga.Engine.verify(seam_weights(m))!=1 ||
+        ga.Engine.run(x,mut y)!=1 {m.failed=true;return}
+    let sq=0.0f64
+    for i:u64 in 0..POP {
+        let delta=groove((i.to_f64()+0.5)/4096.0)-y[i].to_f64()
+        sq+=delta*delta
+        m.worst=std.num.max(m.worst,delta.abs())
+    }
+    m.error=std.f64.sqrt(sq/4096.0)
+    m.path=y.slice(0,POP)
+}
+pub fn seam_at(m:Seam,u:f64) -> f64 {
+    if m.path.is_empty() {return seam_fit(m,u)}
+    let x=std.num.clamp(u*4096.0-0.5,0.0,4095.0)
+    let j=std.num.min(4094u64,x.to_u64())
+    m.path[j].to_f64()+(x-j.to_f64())*(m.path[j+1]-m.path[j]).to_f64()
+}
+pub fn seam_sample(mut m:Seam,t:f64) needs {ga.Engine} {
+    if t<m.phase {m=Seam {}}
+    m.phase=t
+    let end=(std.num.clamp((t-0.14)/0.20,0.0,1.0)*96.0).to_u64()
+    while m.epoch<end {seam_epoch(mut m)}
+    if m.epoch==96 && m.path.is_empty() && !m.failed {predict_seam(mut m)}
+}
+test "trained ReLU seam matches local basis between observations" {
+    let m=Seam {}
+    for _ in 0..96 {seam_epoch(mut m)}
+    let w=seam_weights(m)
+    assert m.mse<1.0
+    for i:u64 in 0..128 {
+        let u=(i.to_f64()+0.5)/128.0
+        let y=0.0f64
+        for j:u64 in 0..16 {
+            let z=u-j.to_f64()/15.0
+            y+=std.num.max(0.0,z)*w[j]+std.num.max(0.0,-z)*w[16+j]
+        }
+        assert (y-seam_fit(m,u)).abs()<0.000001
+    }
+}
+pub fn check_weld() -> u8 needs {ga.Engine,std.sys.Stdio} {
+    let s=State {d:dataset(),topics:course()}
+    start_route(mut s,6)
+    for i:u64 in 0..1200 {seam_sample(mut s.seam,i.to_f64()/1200.0)}
+    let m=s.seam
+    std.sys.Stdio.eprintln("Weld simulation / ${m.epoch} updates / ${m.path.len()} points / RMS ${m.error} mm / peak ${m.worst} mm")
+    if m.failed || m.epoch!=96 || m.path.len()!=POP || !(m.error<0.3 && m.worst<1.0) {return 1}
+    0u8
+}

@@ -9,8 +9,10 @@ cp Info.plist "$app/Contents/"
 blood build --release atlas.main -o "$app/Contents/MacOS/MathAtlas"
 blood build --release atlas.movie.main -o "$out/atlas-film"
 ditto "$out/step4096.mlmodelc" "$app/Contents/Resources/step4096.mlmodelc"
-cp "$out/weights.bin" "$app/Contents/Resources/"
+ditto "$out/seam4096.mlmodelc" "$app/Contents/Resources/seam4096.mlmodelc"
+cp "$out/seam.bin" "$out/weights.bin" "$app/Contents/Resources/"
 codesign --force -s - "$app"
 codesign --force -s - "$out/atlas-film"
 codesign --verify --strict "$app"
 "$app/Contents/MacOS/MathAtlas" --neural-check
+"$app/Contents/MacOS/MathAtlas" --weld-check

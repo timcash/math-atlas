@@ -51,7 +51,7 @@ pub fn touch(mut s:State,kind:u64,x:f32,y:f32,w:f32,h:f32,dy:f32) {
             return
         }
     }
-    if s.in_lab && s.lab.scene==5 {if kind==1 {s.running= !s.running};return}
+    if s.in_lab && s.lab.scene>=5 {if kind==1 {s.running= !s.running};return}
     if s.in_lab {lab_touch(mut s,kind,x,y,w,h);return}
     if s.piano {if kind==1 {strike(mut s)}; return}
     let planar=s.mode==0 || s.mode==4
@@ -93,6 +93,7 @@ pub fn touch(mut s:State,kind:u64,x:f32,y:f32,w:f32,h:f32,dy:f32) {
             s.tick=0
             return
         }
+        if !s.detail && x>w-666.0 && x<=w-565.0 && y>=65.0 && y<105.0 {start_route(mut s,6);return}
         if !s.detail && x>w-565.0 && x<=w-464.0 && y>=65.0 && y<105.0 {start_route(mut s,5);return}
         if (!s.detail && x>w-464.0 && x<=w-353.0 && y>=65.0 && y<105.0) ||
             (s.detail && x>w-160.0 && y>=65.0 && y<105.0) {

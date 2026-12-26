@@ -2,11 +2,15 @@ namespace atlas
 
 // A shot is sampled from integer time, independent of playback or rendering speed.
 pub const MAP: u64 = 1000
+pub const WELD:u64=1034
+pub const TRAIN:u64=1032
+pub const ROLLOUT:u64=1033
 pub const DUEL:u64=1031
 pub const LAB:u64=1020
 pub const PIANO: u64 = 1011
 pub const PRODUCT: u64 = 1010
 pub struct Film {
+    learning:Learning=Learning {}
     state: State
     shot: u64 = PRODUCT
     phase: f64 = 0.0
@@ -16,7 +20,16 @@ pub fn sample(mut film:Film,shot:u64,frame:u64,frames:u64,rate:timeline.Timebase
     let u=rate.frame_to_ns(frame).to_f64()/rate.frame_to_ns(frames).to_f64()
     film.shot=shot
     film.phase=u
-    if shot==DUEL {if frame==0 {begin_duel(mut film.state)}} else if shot==REEL {reel_sample(mut film,frame)} else if shot>=LAB && shot<LAB+4 {
+    if shot==WELD {if frame==0 {film.state.seam=Seam {}}}
+    else if shot==TRAIN {if frame==0 {film.learning=Learning {}};train_sample(mut film.learning,u)}
+    else if shot==ROLLOUT {
+        if frame==0 {
+            begin_duel(mut film.state)
+            for _ in 0..ga.EPOCHS {ga.train_batch(mut film.state.duel.trainer)}
+        }
+        film.state.duel.anchored=u<0.26 || u>=0.72
+    }
+    else if shot==DUEL {if frame==0 {begin_duel(mut film.state)}} else if shot==REEL {reel_sample(mut film,frame)} else if shot>=LAB && shot<LAB+4 {
         let i=shot-LAB
         if frame==0 {film.state.lab=lab_setup(i,lab_default(i))}
         lab_sample(mut film.state.lab,u)
@@ -62,7 +75,10 @@ impl ui.App<Msg> for Film {
         let p=lens(f.state,v.width(),v.height())
         let bg=v.style(ui.Style {bg:.Some(gray(12,1.0)),clip_children:true})
         v.stack("film",ui.Box {h:.Fill,style:bg}) {mut v =>
-            if f.shot==DUEL {duel_view(f.state,p,mut v)}
+            if f.shot==WELD {weld_view(f.state,p,mut v)}
+            else if f.shot==TRAIN {training_view(f,p,mut v)}
+            else if f.shot==ROLLOUT {rollout_view(f,p,mut v)}
+            else if f.shot==DUEL {duel_view(f.state,p,mut v)}
             else if f.shot==REEL {reel_view(f,p,mut v)}
             else if f.shot>=LAB && f.shot<LAB+4 {lab_view(f.state,p,mut v)}
             else if f.shot==PIANO {piano_view(f.state,p,mut v)}
@@ -107,6 +123,9 @@ pub fn plan(args:Vec<str>) -> Option<Job> {
     let job=Job {shots:[]}
     for token in args[0].split(",") {
         let shot=match token.trim() {
+            "weld" => atlas.WELD
+            "training" => atlas.TRAIN
+            "rollout" => atlas.ROLLOUT
             "neural" => atlas.DUEL
             "reel" => atlas.REEL
             "rotor" => atlas.LAB
@@ -197,7 +216,15 @@ priv fn run(job:Job,path:str) -> bool needs {ui.WindowHost,Mac,atlas.infer.ML,at
             }
             let a=std.sys.Clock.now()
             atlas.sample(mut f,shot,i,frames,rate)
-            if shot==atlas.DUEL {
+            if shot==atlas.WELD {
+                let ready=f.state.seam.epoch==96
+                atlas.seam_sample(mut f.state.seam,f.phase)
+                if f.state.seam.failed {Mac.cancel(enc.handle);std.sys.Stdio.eprintln("Seam inference failed");return false}
+                if !ready && f.state.seam.epoch==96 {
+                    std.sys.Stdio.eprintln("Synthetic path / RMS ${f.state.seam.error} mm / peak ${f.state.seam.worst} mm")
+                }
+            }
+            if shot==atlas.DUEL || shot==atlas.ROLLOUT {
                 let begin=i*60/job.fps
                 let last=(i+1)*60/job.fps
                 for _ in begin..last {atlas.duel_frame(mut f.state.duel)}
@@ -246,7 +273,7 @@ priv fn run(job:Job,path:str) -> bool needs {ui.WindowHost,Mac,atlas.infer.ML,at
 priv fn cli(args:Vec<str>) -> u8 needs {ui.WindowHost,Mac,atlas.infer.ML,atlas.ga.Engine,std.sys.Env,std.sys.Stdio,std.sys.Clock,std.sys.Process,std.sys.Fs} fails {std.sys.IoError} {
     let .Some(job)=plan(args) else {
         std.sys.Stdio.eprintln("atlas-film SHOTS OUTPUT.mp4 [720|1080|1440|2160] [24|30|60] [SECONDS_PER_SHOT] [h264|hevc]")
-        std.sys.Stdio.eprintln("Shots are comma-separated. Use neural, reel, rotor, impact, pendulums, cradle, piano, product, conformal, stretch, rings, sphere, 4d, pyramid, force or 1–250.")
+        std.sys.Stdio.eprintln("Shots are comma-separated. Use training, rollout, weld, neural, reel, rotor, impact, pendulums, cradle, piano, product, conformal, stretch, rings, sphere, 4d, pyramid, force or 1–250.")
         std.sys.Stdio.eprintln("Example    atlas-film rings,sphere,product lesson.mp4 1080 60 7")
         if args.len()==0 || args[0]=="--help" {return 0}
         return 2
@@ -288,7 +315,7 @@ priv fn ask(prompt:str,fallback:str) -> str needs {std.sys.Stdio} fails {std.sys
 priv fn wizard() -> u8 needs {ui.WindowHost,Mac,atlas.infer.ML,atlas.ga.Engine,std.sys.Env,std.sys.Stdio,std.sys.Clock,std.sys.Process,std.sys.Fs} fails {std.sys.IoError} {
     let home=std.sys.Env.var("HOME") ?? "."
     let dest="$home/Movies/Math-Atlas-${std.sys.Clock.wall().ns/1000000000}.mp4"
-    std.sys.Stdio.write_out("\nMATH ATLAS    /    FILM\n\nChoose one scene or list several in order, separated by commas.\n   neural   reel   rotor   impact   pendulums   cradle\n   piano   rings   sphere   4d   pyramid   force   product   conformal   stretch\n   You can also use lesson numbers from 1 to 250.\n\n")?
+    std.sys.Stdio.write_out("\nMATH ATLAS    /    FILM\n\nChoose one scene or list several in order, separated by commas.\n   training   rollout   weld   neural   reel   rotor   impact   pendulums   cradle\n   piano   rings   sphere   4d   pyramid   force   product   conformal   stretch\n   You can also use lesson numbers from 1 to 250.\n\n")?
     let scenes=ask("Scenes","product")?
     let height=ask("Height in pixels   720 / 1080 / 1440 / 2160","1080")?
     let fps=ask("Frames per second   24 / 30 / 60","60")?

@@ -18,13 +18,13 @@ static NSURL *asset(NSString *name) {
 }
 int atlas_init(int kind,int n,int gpu) {
     @autoreleasepool {
-        if(kind<0||kind>4||(n!=1024&&n!=2048&&n!=4096&&n!=8192&&n!=16384&&n!=32768))return 0;
+        if(kind<0||kind>5||(kind==5 && (gpu||n!=4096))||(n!=1024&&n!=2048&&n!=4096&&n!=8192&&n!=16384&&n!=32768))return 0;
         int key=kind+gpu*10;
         if(cached==key && n==count)return 1;
         cached=-1;
-        count=n;channels=kind==4?16:8;
+        count=n;channels=kind>=4?16:8;
         NSError *error=nil;
-        NSString *op=@[@"gp",@"wedge",@"dot",@"sandwich",@"step"][kind];
+        NSString *op=@[@"gp",@"wedge",@"dot",@"sandwich",@"step",@"seam"][kind];
         if(gpu){
             device=MTLCreateSystemDefaultDevice();
             queue=[device newCommandQueue];
@@ -90,7 +90,7 @@ int atlas_run(float *x,uint64_t nx,float *y,uint64_t ny) {
 }
 int atlas_verify(const double *w,uint64_t n) {
     @autoreleasepool {
-        NSData *data=[NSData dataWithContentsOfURL:asset(@"weights.bin")];
+        NSData *data=[NSData dataWithContentsOfURL:asset(cached==5?@"seam.bin":@"weights.bin")];
         if(n!=512||data.length!=n*4)return 0;
         const float *p=data.bytes;
         for(int i=0;i<n;i++)if((float)w[i]!=p[i])return 0;

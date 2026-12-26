@@ -2,6 +2,22 @@
 
 A local Apple silicon app for exploring a directed graph of mathematical concepts. The lessons, physics, training and UI are written in Blood. A native Objective-C bridge handles the acceleration lab. The Blood UI package provides native macOS windowing, type and Metal rendering. The signed app bundle runs offline on this Mac without a compiler, browser, web server or WebAssembly runtime.
 
+## Training and welding films
+
+Press **W** to watch a virtual torch track a curved joint. **Space** pauses, **← →** seek, **R** restarts and **Esc** returns. Open Tangents, Unit vectors, Geometric product or Rotors from the scene to explore the math.
+
+Blood fits 16 nodal heights to 64 synthetic samples over 96 updates, then expresses the resulting piecewise linear curve as a ReLU network. Core ML evaluates 4,096 intermediate points in one batch. The error is the vertical distance in the plate plane from each prediction to the synthetic curve at the same x coordinate. A rotor points the torch along the local tangent with a fixed tilt. The bead and sparks are illustrations. This experiment models geometry only and has no connection to machinery.
+
+After the build below, export the three silent clips with the following commands.
+
+```sh
+build/ga/atlas-film training training.mp4 1080 60 16
+build/ga/atlas-film rollout rollout.mp4 1080 60 14
+build/ga/atlas-film weld welding.mp4 1080 60 20
+```
+
+The training film slows down the optimizer updates for visibility. The rollout compares the learned spring model with the fp64 reference and switches periodic correction off and back on. Welding uses a separate model. Run `bash accel/trace.sh weld` to trace a fresh render. The captured [device plan](bench/weld-plan.csv) and [hardware events](bench/weld-events.csv) describe one run on this Mac.
+
 ## Neural lab
 
 Open Math Atlas and press **N**. The camera follows the geometric algebra links into a side-by-side demonstration of a 3D spinning mass attached to a spring. Press **A** to turn correction on or off, **← →** to change bodies, **Space** to pause and **R** to retrain. Select one of the four prerequisite names above the drawing to return to its lesson. Press Escape to go back.
@@ -35,7 +51,7 @@ bash accel/trace.sh
 bash accel/trace.sh live
 ```
 
-The delivered report is a snapshot of this M3 Pro. Device placement and timing can vary on another machine. The standalone exporter looks for step4096.mlmodelc and weights.bin alongside the executable. The signed application contains its own copies.
+The delivered report is a snapshot of this M3 Pro. Device placement and timing can vary on another machine. The standalone exporter looks for step4096.mlmodelc, weights.bin, seam4096.mlmodelc and seam.bin alongside the executable. The signed application contains its own copies.
 
 ## First visit
 
@@ -92,7 +108,7 @@ for _ in 0..HZ {simulate(mut w)}
 
 An inverse mass of zero fixes translation. Zero inverse inertia locks rotation. A body can carry several local circle offsets. A Link with positive stiffness is a spring with optional damping. Zero stiffness on a Link means a rigid rod, so the uncoupled demo omits the spring entirely. The solver uses 480 steps per second, projected rod constraints and contact impulses with optional restitution and friction. It targets small scenes. Contact checks are pairwise and discrete, so objects can tunnel at high speeds. The piano retains its separate 2,400 Hz action model and shares the plane algebra.
 
-Define initial conditions and timing in `src/lab.blood`, draw from that state in `src/lab_view.blood` and register prerequisites and their physical meaning in `src/routes.blood`. The same mapping drives the two directions of navigation. The six simulations are endpoints attached to the 250-lesson graph. Their 24 direct links are separate from the 623 lesson edges. They identify the main mathematical tools for each example.
+Define initial conditions and timing in `src/lab.blood`, draw from that state in `src/lab_view.blood` and register prerequisites and their physical meaning in `src/routes.blood`. The same mapping drives the two directions of navigation. The seven simulations are endpoints attached to the 250-lesson graph. Their 28 direct links are separate from the 623 lesson edges. They identify the main mathematical tools for each example.
 
 ### Reproduce the reel
 

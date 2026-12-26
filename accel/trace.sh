@@ -7,6 +7,9 @@ output=bench/events.csv
 if [[ "${1:-}" == live ]]; then
     target=("$PWD/build/Math Atlas.app/Contents/MacOS/MathAtlas" --neural-check)
     output=bench/live-events.csv
+elif [[ "${1:-}" == weld ]]; then
+    target=("$root/atlas-film" weld "${2:-$dir/weld.mp4}" 1080 60 20)
+    output=bench/weld-events.csv
 fi
 xcrun xctrace record --template "Core ML" --time-limit 25s --no-prompt --output "$dir/ga.trace" --launch -- "${target[@]}"
 xcrun xctrace export --input "$dir/ga.trace" --xpath "/trace-toc/run[@number='1']/data/table[@schema='ane-hw-intervals-internal']" > "$dir/hardware.xml"

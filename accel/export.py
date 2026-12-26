@@ -43,14 +43,14 @@ def contract(net,mode,prefix,final=False):
 def export(mode,n):
     m=Model_pb2.Model();m.specificationVersion=5
     feature(m.description.input,'x',16,n)
-    feature(m.description.output,'y',16 if mode=='step' else 8,n)
+    feature(m.description.output,'y',16 if mode in ('step','seam') else 8,n)
     net=m.neuralNetwork;net.arrayInputShapeMapping=1
-    if mode=='step':
+    if mode in ('step','seam'):
         first=np.vstack([np.eye(16),-np.eye(16)])
         conv(net,'encode','x',first)
         l=net.layers.add();l.name='relu';l.input.append('encode');l.output.append('relu')
         l.activation.ReLU.SetInParent()
-        conv(net,'y','relu',np.fromfile(out/'weights.bin','<f4').reshape(16,32))
+        conv(net,'y','relu',np.fromfile(out/('seam.bin' if mode=='seam' else 'weights.bin'),'<f4').reshape(16,32))
     elif mode=='sandwich':
         contract(net,'gp','first')
         contract(net,'gp','second',True)
@@ -95,4 +95,4 @@ kernel void stepNet(device const float* x [[buffer(0)]],device float* y [[buffer
 if __name__=='__main__':
     kernels()
     for mode in sys.argv[1:] or ['gp','sandwich','dot','wedge','step']:
-        for n in (1024,2048,4096,8192,16384,32768):export(mode,n)
+        for n in ((4096,) if mode=='seam' else (1024,2048,4096,8192,16384,32768)):export(mode,n)

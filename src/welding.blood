@@ -1,0 +1,254 @@
+namespace atlas
+// Orthographic shop view. The work plane is e12, height is e3.
+// Every coordinate is a drawing coordinate for a synthetic demonstration.
+@derive(Copy) pub struct W3 {x:f64,y:f64,z:f64}
+priv fn xyz(x:f64,y:f64,z:f64) -> W3 {W3 {x,y,z}}
+priv fn shift(a:W3,b:W3,v:f64) -> W3 {xyz(a.x+v*b.x,a.y+v*b.y,a.z+v*b.z)}
+priv fn project_w(q:Bench,a:W3) -> ui.canvas.Pt {
+    pos2(q,640.0+2.72*(0.98058*a.x-0.196116*a.y).to_f32(),416.0+2.72*(0.53*(0.196116*a.x+0.98058*a.y)-0.848*a.z).to_f32())
+}
+priv fn surface(q:Bench,x:f64,y:f64,z:f64) -> ui.canvas.Pt {project_w(q,xyz(x,y,z))}
+priv fn face(mut c:ui.canvas.Ctx,a:ui.canvas.Pt,b:ui.canvas.Pt,d:ui.canvas.Pt,e:ui.canvas.Pt,col:ui.Color) {
+    c.tri_solid(a,b,d,col,0)
+    c.tri_solid(a,d,e,col,0)
+}
+pub struct Torch {p:W3,a:W3,b:W3,h:W3}
+pub fn torch_pose(m:Seam,u:f64,lift:f64) -> Torch {
+    let left=std.num.max(0.0,u-0.013)
+    let right=std.num.min(1.0,u+0.013)
+    let slope=(seam_at(m,right)-seam_at(m,left))/(320.0*(right-left))
+    // Unit rotor from e1 to the planar tangent, composed with a fixed tilt.
+    let cos=1.0/std.f64.sqrt(1.0+slope*slope)
+    let x:[f64;16]=[0.0;16]
+    x[0]=std.f64.sqrt((1.0+cos)*0.5)
+    x[3]= -slope*cos/(2.0*x[0])
+    x[8]=std.f64.cos(0.14)
+    x[13]= -std.f64.sin(0.14)
+    let r:[f64;8]=[0.0;8]
+    ga.gp(x,mut r,1)
+    let basis:[W3;3]=[xyz(0.0,0.0,0.0);3]
+    for j:u64 in 0..3 {
+        for i:u64 in 0..8 {x[i]=r[i];x[i+8]=0.0}
+        x[8+(1u64<<j)]=1.0
+        let out:[f64;8]=[0.0;8]
+        ga.sandwich(x,mut out,1)
+        basis[j]=xyz(out[1],out[2],out[4])
+    }
+    Torch {p:xyz(320.0*u-160.0,seam_at(m,u),lift),a:basis[0],b:basis[1],h:basis[2]}
+}
+priv fn ringpoint(t:Torch,h:f64,r:f64,theta:f64) -> W3 {
+    let (sn,cs)=std.f64.sin_cos(theta)
+    shift(shift(shift(t.p,t.h,h),t.a,r*cs),t.b,r*sn)
+}
+priv fn sleeve(mut c:ui.canvas.Ctx,q:Bench,t:Torch,z:f64,end:f64,r:f64,top:f64,light:f64) {
+    for j:u64 in 0..28 {
+        let u=TAU*j.to_f64()/28.0
+        let v=TAU*(j+1).to_f64()/28.0
+        let (sn,cs)=std.f64.sin_cos((u+v)*0.5)
+        let n=shift(shift(xyz(0.0,0.0,0.0),t.a,cs),t.b,sn)
+        if 0.166*n.x+0.832*n.y+0.53*n.z< -0.09 {continue}
+        let spec=std.f64.exp(-16.0*(cs+0.42)*(cs+0.42))
+        let l=std.num.clamp(light*(0.37+0.48*sn+0.63*spec),20.0,245.0)
+        face(mut c,project_w(q,ringpoint(t,z,r,u)),project_w(q,ringpoint(t,z,r,v)),
+             project_w(q,ringpoint(t,end,top,v)),project_w(q,ringpoint(t,end,top,u)),gray(l.to_u8(),1.0))
+    }
+}
+priv fn equipment(mut c:ui.canvas.Ctx,q:Bench,t:Torch,part:u64) {
+    if part==0 {
+        sleeve(mut c,q,t,0.0,11.0,0.9,0.9,220.0)
+        sleeve(mut c,q,t,10.0,14.0,5.4,7.4,132.0)
+        sleeve(mut c,q,t,14.0,31.0,7.4,8.8,165.0)
+        sleeve(mut c,q,t,31.0,35.0,8.8,8.8,78.0)
+        sleeve(mut c,q,t,35.0,42.0,8.8,12.3,115.0)
+    } else {
+        sleeve(mut c,q,t,42.0,58.0,12.3,12.3,72.0)
+        sleeve(mut c,q,t,58.0,62.0,12.3,11.0,171.0)
+        sleeve(mut c,q,t,62.0,74.0,11.0,11.0,102.0)
+        sleeve(mut c,q,t,74.0,78.0,11.0,8.0,150.0)
+        let center=project_w(q,shift(t.p,t.h,78.0))
+        for j:u64 in 0..28 {
+            let a=TAU*j.to_f64()/28.0
+            let b=TAU*(j+1).to_f64()/28.0
+            c.tri_solid(center,project_w(q,ringpoint(t,78.0,8.0,a)),project_w(q,ringpoint(t,78.0,8.0,b)),gray(131,1.0),0)
+        }
+        for j:u64 in 0..14 {
+            let u=TAU*j.to_f64()/28.0
+            c.line(project_w(q,ringpoint(t,45.0,12.4,u)),project_w(q,ringpoint(t,55.0,12.4,u)),stroke(gray(17,0.67),1.4*q.k))
+        }
+    }
+}
+priv fn bed(mut c:ui.canvas.Ctx,q:Bench) {
+    let k=q.k
+    for j:u64 in 0..24 {
+        let s=j.to_f64()/24.0
+        let a= -179.0+358.0*s
+        let b=a+358.0/24.0
+        face(mut c,surface(q,a,-72.0,0.0),surface(q,b,-72.0,0.0),surface(q,b,72.0,0.0),surface(q,a,72.0,0.0),gray((50.0+12.0*std.f64.cos(s*3.14)).to_u8(),1.0))
+    }
+    for j:u64 in 0..35 {
+        let x=j.to_f64()*10.0-170.0
+        c.line(surface(q,x,-72.0,0.0),surface(q,x,72.0,0.0),stroke(gray(160,0.14),0.7*k))
+    }
+    for j:u64 in 0..15 {
+        let y=j.to_f64()*10.0-70.0
+        c.line(surface(q,-179.0,y,0.0),surface(q,179.0,y,0.0),stroke(gray(177,0.11),0.6*k))
+    }
+    let a=surface(q,-179.0,72.0,0.0)
+    let b=surface(q,179.0,72.0,0.0)
+    let d=surface(q,179.0,-72.0,0.0)
+    let e=surface(q,-179.0,-72.0,0.0)
+    let f=surface(q,179.0,72.0,-8.0)
+    face(mut c,a,b,f,surface(q,-179.0,72.0,-8.0),gray(32,1.0))
+    face(mut c,b,d,surface(q,179.0,-72.0,-8.0),f,gray(41,1.0))
+    for side in [a,d] {c.line(side,b,stroke(gray(164,1.0),1.3*k));c.line(side,e,stroke(gray(95,1.0),k))}
+    for j:u64 in 0..65 {
+        let x=5.0*j.to_f64()-160.0
+        c.line(surface(q,x,72.0,-1.0),surface(q,x,72.0,if j%8==0 {-6.0} else {-3.0}),stroke(gray(129,1.0),k))
+    }
+}
+priv fn pathpoint(q:Bench,m:Seam,u:f64) -> ui.canvas.Pt {
+    surface(q,320.0*u-160.0,seam_at(m,u),0.0)
+}
+priv fn sparks(mut c:ui.canvas.Ctx,q:Bench,m:Seam,u:f64,light:f32) {
+    let center=pathpoint(q,m,u)
+    for j:u64 in 0..19 {
+        let t=j.to_f32()/19.0
+        let r=(2.0+50.0*(1.0-t)*(1.0-t))*q.k
+        c.arc(center,r*0.5,0.0,6.284,stroke(ice((0.045+0.24*t*t)*light),r))
+    }
+    for j:u64 in 1..32 {
+        let a=j.to_f64()*2.39996
+        let clock=m.phase*(19.0+3.0*std.f64.cos(a))+a
+        let life=clock-clock.to_u64().to_f64()
+        let speed=32.0+10.0*std.f64.sin(a*2.3)
+        let start=std.num.max(0.0,u-0.083*life)
+        let src=xyz(320.0*start-160.0,seam_at(m,start),0.0)
+        let vel=xyz(speed*std.f64.cos(a),speed*std.f64.sin(a),57.0+18.0*std.f64.cos(4.0*a))
+        let t=life*vel.z/83.0
+        let prev=t*0.91
+        let a0=shift(shift(src,vel,prev),xyz(0.0,0.0,-83.0),prev*prev)
+        let a1=shift(shift(src,vel,t),xyz(0.0,0.0,-83.0),t*t)
+        c.line(project_w(q,a0),project_w(q,a1),stroke(gray(255,(1.0-life.to_f32())*light),1.5*q.k))
+    }
+    c.arc(center,3.4*q.k,0.0,6.284,stroke(gray(255,light),6.8*q.k))
+}
+pub fn weld_view(s:State,p:Lens,mut v:ui.View<Msg>) {
+    let m=s.seam
+    let phase=m.phase.to_f32()
+    let scan=ease(phase,0.0,0.14)
+    let travel=std.num.clamp((m.phase-0.405)/0.485,0.0,1.0)
+    let lift=3.0+9.0*(1.0-ease(phase,0.346,0.401)+ease(phase,0.89,0.954)).to_f64()
+    let fire=ease(phase,0.398,0.41)*(1.0-ease(phase,0.887,0.904))
+    let k=std.num.min(p.w/1280.0,p.h/720.0)
+    let q=Bench {k,x:p.w*0.5-640.0*k,y:p.h*0.5-360.0*k}
+    let size=ui.Size {w:p.w,h:p.h}
+    let white=gray(248,1.0)
+    let dim=gray(175,1.0)
+    let blue=ice(1.0)
+    let title=if phase<0.14 {"Scan the seam"} else if phase<0.34 {"Fit a path through the samples"} else if phase<0.89 {"Follow the curved joint"} else {"Inspect the finished pass"}
+    let eq=if phase<0.14 {"s(u) = (x, y, 0)"} else if phase<0.34 {"L = mean (ŷ − y)²"} else {"a′ = R a R̃"}
+    let caption=if phase<0.14 {"The scan measures the joint at 64 points. The gaps between them are unknown to the model."}
+        else if phase<0.34 {"Blood adjusts 16 heights. The cyan line is the model’s prediction after each training update."}
+        else if phase<0.405 {"Core ML predicts 4,096 positions between the samples. The torch takes its heading from the path."}
+        else if phase<0.68 {"The arrow follows the local tangent. A rotor turns the torch as the joint curves."}
+        else if phase<0.89 {"The simulated bead follows the predicted track. The bright spot marks the current position."}
+        else {"The error measures the path against the synthetic joint. Weld strength is outside this model."}
+    v.canvas("plate",size) {mut c,_ =>bed(mut c,q)}
+    v.canvas("gap",size) {mut c,_ =>
+        let prev=surface(q,-179.0,groove(0.0),0.0)
+        for i:u64 in 0..=96 {
+            let u=i.to_f64()/96.0
+            let next=surface(q,320.0*u-160.0,groove(u),0.0)
+            c.line(prev,next,stroke(gray(11,1.0),11.0*k))
+            c.line(pt(prev.x,prev.y+5.7*k),pt(next.x,next.y+5.7*k),stroke(gray(161,1.0),1.0*k))
+            prev=next
+        }
+        c.line(prev,surface(q,179.0,groove(1.0),0.0),stroke(gray(11,1.0),11.0*k))
+    }
+    v.canvas("scan",size) {mut c,_ =>
+        if phase<0.14 {
+            let x=320.0*scan.to_f64()-160.0
+            c.line(surface(q,x,-72.0,0.0),surface(q,x,72.0,0.0),stroke(blue,1.5*k))
+        }
+        let fade=1.0-ease(phase,0.33,0.41)
+        if fade>0.0 {
+            for i:u64 in 0..64 {
+                let u=i.to_f64()/63.0
+                if u>scan.to_f64() {break}
+                let z=surface(q,320.0*u-160.0,groove(u),0.0)
+                c.arc(z,2.8*k,0.0,6.284,stroke(if phase<0.14 {blue} else {gray(246,fade)},2.0*k))
+            }
+        }
+        if phase>=0.14 {
+            let prev=pathpoint(q,m,travel)
+            for j:u64 in 1..=100 {
+                let next=pathpoint(q,m,travel+(1.0-travel)*j.to_f64()/100.0)
+                c.line(prev,next,stroke(ice(if phase<0.41 {1.0} else {0.62}),2.8*k))
+                prev=next
+            }
+        }
+    }
+    if travel>0.0 {
+        v.canvas("bead",size) {mut c,_ =>
+            let last=pathpoint(q,m,0.0)
+            for j:u64 in 1..=101 {
+                let u=travel*j.to_f64()/101.0
+                let next=pathpoint(q,m,u)
+                c.line(last,next,stroke(gray(144,1.0),10.0*k))
+                c.line(pt(last.x,last.y-2.4*k),pt(next.x,next.y-2.4*k),stroke(gray(218,1.0),2.3*k))
+                last=next
+            }
+        }
+        v.canvas("ripples",size) {mut c,_ =>
+            for j:u64 in 0..140 {
+                let u=j.to_f64()/140.0
+                if u>travel {break}
+                let xy=pathpoint(q,m,u)
+                let heat=std.f64.exp(-22.0*(travel-u)).to_f32()*fire
+                c.arc(xy,4.8*k,-1.35,1.35,stroke(if heat>0.1 {ice(heat)} else {gray(62,0.85)},1.55*k))
+            }
+        }
+    }
+    if m.epoch==96 && !m.failed {
+        let pose=torch_pose(m,travel,lift)
+        let center=pathpoint(q,m,travel)
+        v.canvas("nozzle",size) {mut c,_ =>
+            let shadow=surface(q,pose.p.x-8.0,pose.p.y+6.0,0.0)
+            c.line(shadow,pt(shadow.x-75.0*k,shadow.y+10.0*k),stroke(gray(10,0.22),38.0*k))
+            equipment(mut c,q,pose,0)
+        }
+        v.canvas("torch",size) {mut c,_ =>equipment(mut c,q,pose,1)}
+        v.canvas("focus",size) {mut c,_ =>
+            if fire>0.0 {sparks(mut c,q,m,travel,fire)}
+            if phase<0.83 {
+                let tangent=shift(pose.a,pose.h,-pose.a.z/pose.h.z)
+                let tip=project_w(q,shift(xyz(pose.p.x,pose.p.y,0.0),tangent,39.0))
+                arrow(mut c,center,tip,blue,2.5*k)
+            }
+        }
+    }
+    note(mut v,q,621,53.0,28.0,"MATH ATLAS    /    WELDING    /    SYNTHETIC SEAM",13.0,dim,true)
+    note(mut v,q,622,51.0,51.0,title,36.0,white,false)
+    note(mut v,q,623,53.0,100.0,eq,22.0,blue,false)
+    let counter=if phase<0.14 {"SAMPLES     ${(scan*63.0).to_u64()+1} / 64"} else if phase<0.34 {"UPDATE     ${m.epoch} / 96"} else {"PREDICTED POINTS   ${m.path.len()}"}
+    let metric=if m.failed {"MODEL UNAVAILABLE"} else if phase<0.14 {"SPAN    320 mm"} else if m.epoch<96 {"TRAIN MSE    ${number(m.mse)} mm²"} else {"PATH RMS    ${number(m.error)} mm"}
+    note(mut v,q,624,925.0,43.0,counter,15.0,dim,true)
+    note(mut v,q,625,925.0,76.0,metric,17.0,blue,true)
+    note(mut v,q,626,52.0,600.0,caption,18.0,white,false)
+    note(mut v,q,627,52.0,665.0,if s.film {"SIMULATION    /    GEOMETRY ONLY"} else {"Space   Pause / play     ← →   Seek     R   Restart     Esc   Back"},13.0,dim,true)
+    note(mut v,q,628,990.0,665.0,"PASS    ${(100.0*travel).to_u64()} %",13.0,dim,true)
+    v.canvas("pass",size) {mut c,_ =>
+        c.line(pos2(q,53.0,642.0),pos2(q,1226.0,642.0),stroke(gray(86,1.0),k))
+        c.line(pos2(q,53.0,642.0),pos2(q,53.0+1173.0*phase,642.0),stroke(blue,1.8*k))
+    }
+}
+test "the learned tangent and torch axis preserve length through the seam" {
+    let m=Seam {}
+    for _ in 0..96 {seam_epoch(mut m)}
+    for j:u64 in 0..101 {
+        let t=torch_pose(m,j.to_f64()/100.0,3.0)
+        let h=t.h
+        assert (h.x*h.x+h.y*h.y+h.z*h.z-1.0).abs()<1e-10
+        assert (t.a.x*h.x+t.a.y*h.y+t.a.z*h.z).abs()<1e-10
+    }
+}
