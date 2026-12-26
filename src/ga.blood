@@ -18,6 +18,8 @@ pub fn learn(path:str) -> u8 needs {std.sys.Fs,std.sys.Stdio} {
 pub fn main() -> u8 {
     provide {Engine,std.sys.Host} {
         let args=std.os.args()
+        if args.len()==1 && args[0]=="joint-links" {return joint_links()}
+        if args.len()==1 && args[0]=="joints" {return atlas.joint_report()}
         if args.len()==1 && args[0]=="release-curve" {return release_curve()}
         if args.len()==1 && args[0]=="clamps" {return atlas.clamp_report()}
         if args.len()==1 && args[0]=="thermal" {return atlas.thermal_dump()}
@@ -47,4 +49,19 @@ priv fn release_curve() -> u8 needs {std.sys.Stdio} {
         std.sys.Stdio.eprintln("$u,${p.hold.opening},$free,${p.edge},${p.hold.force[0]},${p.hold.force[1]},${p.hold.gap[0]},${p.hold.gap[1]}")
     }
     if p.edge==free {0} else {1}
+}
+
+// Tab-separated dependencies for the companion site. Resolve the links
+// through the same graph routines the Mac index uses.
+priv fn joint_links() -> u8 needs {std.sys.Stdio} {
+    let s=atlas.State {d:atlas.dataset(),topics:atlas.course()}
+    for i in 0..atlas.N {
+        let r=s.topics[i]
+        std.sys.Stdio.eprintln("slide\t$i\t${r[0]}\t${r[1]}\t${r[2]}\t${r[3]}\t${r[4]}\t${r[5]}\t${r[6]}\t${r[7]}\t${r[8]}")
+        for prev in atlas.adjacent(s,i,0) {std.sys.Stdio.eprintln("edge\t$prev\t$i")}
+    }
+    for i:u64 in 0..atlas.SCENES {
+        for id in atlas.applications(i) {std.sys.Stdio.eprintln("uses\t$i\t$id")}
+    }
+    0
 }

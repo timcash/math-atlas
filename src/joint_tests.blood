@@ -1,0 +1,98 @@
+namespace atlas
+
+test "Gaussian spreads with the analytic variance in a uniform insulated plate" {
+    let j=new_joint(0,0.0)
+    for i in 0..j.fibers.len() {
+        let y=j.fibers[i].y
+        j.fibers[i].exposed=0.0
+        j.heat[i]=100.0*std.f64.exp(-y*y/128.0)
+    }
+    let before=section_energy(j)
+    for _ in 0..40 {section_heat(mut j)}
+    let width=64.0+2.0*JOINT_K/HEAT_CAP*2.0
+    let moment=0.0f64
+    for i in 0..j.heat.len() {
+        let y=j.fibers[i].y
+        let expected=800.0/std.f64.sqrt(width)*std.f64.exp(-y*y/(2.0*width))
+        assert (j.heat[i]-expected).abs()<0.08
+        moment+=y*y*j.heat[i]*JOINT_AREA*HEAT_CAP
+    }
+    assert (section_energy(j)-before).abs()<1e-8
+    assert (moment/before-width).abs()<1e-4
+}
+test "three equal bars recover the elastic and reversed plastic stress limits" {
+    // Duplicate at two z levels to remove the unused bending null mode.
+    // Constant properties isolate the three-bar benchmark from softening.
+    let j=Joint {}
+    for z in [-1.0f64,1.0] {
+        for y in [-1.0f64,0.0,1.0] {
+            j.fibers.push(Strand {y,z,piece:1})
+            j.heat.push(if y==0.0 {2.0*JOINT_FY/(JOINT_E*JOINT_ALPHA)} else {0.0})
+        }
+    }
+    let (p,_,ok)=section_balance(j,true)
+    assert ok && (p.x*JOINT_E-JOINT_FY/2.0).abs()<1e-8
+    for i in [1u64,4] {
+        j.fibers[i].plastic=p.x-JOINT_ALPHA*j.heat[i]+JOINT_FY/JOINT_E
+        j.heat[i]=0.0
+    }
+    let (r,_,done)=section_balance(j,true)
+    assert done && ((r.x-j.fibers[1].plastic)*JOINT_E-JOINT_FY/3.0).abs()<1e-8
+    assert (r.x*JOINT_E+JOINT_FY/6.0).abs()<1e-8
+}
+test "free expansion and uniform curvature create no axial stress" {
+    let (e,y)=steel(600.0)
+    assert (e-62000.0).abs()<1e-6 && (y-166.85).abs()<1e-6
+    for kind:u64 in 0..3 {
+        let j=new_joint(kind,0.0)
+        for i in 0..j.fibers.len() {j.heat[i]=25.0+2.0*j.fibers[i].z}
+        section_stress(mut j)
+        assert j.stress<1e-7 && j.plastic==0.0 && j.ok
+        assert (j.strain.z-2.0*JOINT_ALPHA).abs()<1e-11 && j.strain.y.abs()<1e-11
+    }
+}
+test "multi-piece sections balance heat, axial force and both moments on seek" {
+    for kind:u64 in 0..3 {
+        let j=new_joint(kind,225.0)
+        assert j.fibers.len()==(if kind==0 {240} else if kind==1 {320} else {336})
+        joint_sample(mut j,0.98)
+        let result=bow(j.strain)
+        assert j.tick==JOINT_END && j.ok && j.plastic>0.0
+        assert (j.input-225.0).abs()<1e-8 && (section_energy(j)+j.lost-j.input).abs()<1e-7
+        assert bow(j.linear).abs()<0.001 && result.abs()>0.009
+        if kind==0 {assert j.strain.y.abs()<1e-10}
+        let moments=xyz(0.0,0.0,0.0)
+        for f in j.fibers {
+            assert f.stress.abs()<=f.limit+1e-7
+            moments.x+=f.stress
+            moments.y+=f.y*f.stress
+            moments.z+=f.z*f.stress
+        }
+        assert moments.x.abs()+moments.y.abs()+moments.z.abs()<1e-6
+        joint_sample(mut j,0.15)
+        joint_sample(mut j,0.89)
+        joint_sample(mut j,0.98)
+        assert bow(j.strain)==result
+    }
+}
+test "joint routes preserve time, switch geometry and open mathematical lessons" {
+    let s=State {d:dataset(),topics:course()}
+    start_route(mut s,8)
+    s.flight=0
+    touch(mut s,1,640.0,647.0,1280.0,720.0,0.0)
+    touch(mut s,2,640.0,647.0,1280.0,720.0,0.0)
+    let t=s.section.tick
+    assert !s.running && t>0
+    set_joint(mut s,9,300.0)
+    assert s.section.kind==1 && s.section.tick==t && s.section.energy==300.0
+    toggle_index(mut s)
+    assert s.links.id==N+9 && related(s,334,1).contains(N+9)
+    visit(mut s.links,334)
+    open_link(mut s)
+    assert s.detail && s.focus==334 && lab_for(s.focus)==9
+    for i:u64 in 308..N {
+        let r=s.topics[i]
+        for k:u64 in 0..9 {assert !r[k].is_empty()}
+        assert !related(s,i,0).is_empty() && !related(s,i,1).is_empty()
+    }
+}

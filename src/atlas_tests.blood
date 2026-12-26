@@ -110,7 +110,7 @@ test "wheel zoom accumulates and eases while keeping the same cursor anchor" {
 
 test "every terminal relation is unique, reversible and reachable through the index" {
     let s=State {d:dataset(),topics:course()}
-    for scene:u64 in 0..8 {
+    for scene:u64 in 0..SCENES {
         let ids=applications(scene)
         for j in 0..ids.len() {
             let id=ids[j]

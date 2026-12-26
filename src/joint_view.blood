@@ -1,0 +1,228 @@
+namespace atlas
+
+// Preserve the instant when switching joints so comparisons use the same
+// exposure. Recompute from cold because plasticity depends on the path.
+pub fn set_joint(mut s:State,scene:u64,energy:f64) {
+    let t=s.section.phase
+    s.section=new_joint(scene-8,energy)
+    s.lab.scene=scene
+    joint_sample(mut s.section,t)
+}
+priv fn specimen(m:Mill,j:Joint,x:f64,y:f64,z:f64) -> ui.canvas.Pt {
+    let q=j.strain
+    pix(m,x*(1.0+q.x+q.y*y+q.z*z),y-0.5*q.y*x*x,z-0.5*q.z*x*x)
+}
+// A constant-curvature extrusion of the modeled cross section. No gain
+// on the model. Only the separate lower plot exaggerates displacements.
+priv fn member(mut c:ui.canvas.Ctx,m:Mill,j:Joint,y:f64,z:f64,w:f64,h:f64,base:f64,batch:u64) {
+    for a in batch*12..batch*12+12 {
+        let x=4.0*a.to_f64()-120.0-if a>0 {0.28} else {0.0}
+        let end=4.0*a.to_f64()-116.0
+        let p=specimen(m,j,x,y,z)
+        let r=specimen(m,j,end,y,z)
+        let next=specimen(m,j,end,y,z+h)
+        let prev=specimen(m,j,x,y,z+h)
+        let glint=31.0*std.f64.exp(-0.00031*(x+28.0)*(x+28.0))
+        face(mut c,p,r,next,prev,gray((base*0.54+glint).to_u8(),1.0))
+        face(mut c,prev,next,specimen(m,j,end,y+w,z+h),specimen(m,j,x,y+w,z+h),gray((base+glint).to_u8(),1.0))
+        c.line(prev,next,stroke(gray(246,0.9),m.k))
+        c.line(specimen(m,j,x,y+w,z+h),specimen(m,j,end,y+w,z+h),stroke(gray(220,0.65),m.k))
+    }
+    if batch<4 {return}
+    let p=specimen(m,j,120.0,y,z+h)
+    let r=specimen(m,j,120.0,y+w,z+h)
+    face(mut c,p,r,specimen(m,j,120.0,y+w,z),specimen(m,j,120.0,y,z),gray((base*0.41).to_u8(),1.0))
+    c.line(p,r,stroke(gray(248,0.85),m.k))
+}
+priv fn joint_body(mut v:ui.View<Msg>,q:Bench,size:ui.Size,j:Joint) {
+    let m=mount(q,0.54,0.56,2.63,421.0,if j.kind==2 {366.0} else {342.0})
+    let y=seam_y(j.kind)
+    let temp=std.num.min(1.0,j.hot/540.0).to_f32()
+    v.canvas("members",size) {mut c,_ =>
+        for i:u64 in 0..13 {
+            let x=20.0*i.to_f64()-120.0
+            let a=pix(m,x,-68.0,0.0)
+            c.line(a,pix(m,x,66.0,0.0),stroke(gray(120,0.12),q.k))
+            c.line(a,pix(m,x,-72.0,0.0),stroke(gray(230,0.78),1.2*q.k))
+        }
+    }
+    for layer:u64 in 0..2 {
+        for batch:u64 in 0..5 {
+            v.canvas("skin${layer}part$batch",size) {mut c,_ =>
+                if j.kind==0 {
+                    if layer==0 {member(mut c,m,j,0.0,0.0,60.0,8.0,139.0,batch)}
+                    else {member(mut c,m,j,-60.0,0.0,60.0,8.0,183.0,batch)}
+                } else if j.kind==1 {
+                    if layer==0 {member(mut c,m,j,-60.0,0.0,80.0,8.0,141.0,batch)}
+                    else {member(mut c,m,j,-20.0,8.0,80.0,8.0,182.0,batch)}
+                } else {
+                    if layer==0 {member(mut c,m,j,-60.0,0.0,120.0,8.0,173.0,batch)}
+                    else {member(mut c,m,j,-4.0,8.0,8.0,48.0,132.0,batch)}
+                }
+            }
+        }
+    }
+    v.canvas("fillet",size) {mut c,_ =>
+        for a:u64 in 0..40 {
+            let x=a.to_f64()*6.0-120.0
+            let p=specimen(m,j,x,y,8.0)
+            let r=specimen(m,j,x+6.0,y,8.0)
+            c.line(p,r,stroke(gray(45,1.0),10.5*q.k))
+            c.line(p,r,stroke(gray(104,1.0),8.6*q.k))
+            c.line(pt(p.x,p.y-1.5*q.k),pt(r.x,r.y-1.5*q.k),stroke(gray(192,1.0),3.2*q.k))
+        }
+        let a=specimen(m,j,-12.0,y,8.0)
+        let b=specimen(m,j,12.0,y,8.0)
+        for i:u64 in 0..12 {
+            c.line(a,b,stroke(ice(0.075*temp),(8.0+i.to_f32()*3.0)*q.k))
+        }
+        c.line(a,b,stroke(ice(temp),6.5*q.k))
+        c.line(a,b,stroke(gray(255,temp*temp),1.6*q.k))
+        // Red ticks locate the transverse slice. The entire extrusion uses
+        // this same state, without inventing temperature along the length.
+        for y0 in [-60.0f64,60.0] {
+            let d=if y0<0.0 {-1.0f64} else {1.0f64}
+            let top=if j.kind==1 && d>0.0 {16.0} else {8.0}
+            let p=specimen(m,j,0.0,y0,top)
+            let r=specimen(m,j,0.0,y0+d*14.0,top)
+            c.line(p,r,stroke(ice(1.0),2.1*q.k))
+            disc(mut c,p,3.0*q.k,gray(255,1.0))
+        }
+    }
+    section_torch(mut v,m,j,size)
+}
+// Two views of the same cells. Heat uses dark steel → red → white.
+// Signed axial stress uses compression in white and tension in red.
+priv fn section_maps(mut v:ui.View<Msg>,q:Bench,size:ui.Size,j:Joint) {
+    let scale=if j.kind==2 {2.36f32} else {3.02f32}
+    for pass:u64 in 0..2 {
+        let mid=if pass==0 {234.0f32} else {434.0f32}
+        let z0=if j.kind==2 {28.0f32} else if j.kind==1 {8.0f32} else {4.0f32}
+        for batch:u64 in 0..(j.fibers.len()+23)/24 {
+            v.canvas("cell${pass}b$batch",size) {mut c,_ =>
+                for i in batch*24..std.num.min(j.fibers.len(),batch*24+24) {
+                    let f=j.fibers[i]
+                    let x=1035.0+scale*(f.y.to_f32()-1.0)
+                    let y=mid-scale*(f.z.to_f32()+1.0-z0)
+                    let val=std.num.min(1.0,(f.stress/JOINT_FY).abs()).to_f32()
+                    let base=if f.piece==1 {64.0f64} else {94.0f64}
+                    rect_fill(mut c,q,x,y,scale*2.0-0.18,scale*2.0-0.18,if pass==0 {metal_color(j.heat[i]*1.8,base)} else {gray(base.to_u8(),1.0)})
+                    if pass==1 && val>0.0 {rect_fill(mut c,q,x,y,scale*2.0-0.18,scale*2.0-0.18,if f.stress>0.0 {ice(val)} else {gray(255,val)})}
+                }
+            }
+        }
+    }
+}
+priv fn joint_plot(mut v:ui.View<Msg>,q:Bench,size:ui.Size,j:Joint) {
+    let white=gray(243,1.0)
+    let dim=gray(173,1.0)
+    let red=ice(1.0)
+    let a=bow(j.linear)
+    let b=bow(j.strain)
+    note(mut v,q,1930,52.0,540.0,"ELASTIC ONLY    /    mm",14.0,dim,true)
+    title_at(mut v,q,1931,51.0,563.0,number(a),31.0,white)
+    note(mut v,q,1932,945.0,540.0,"WITH YIELDING    /    mm",14.0,dim,true)
+    title_at(mut v,q,1933,944.0,563.0,number(b),31.0,red)
+    note(mut v,q,1934,442.0,610.0,"END RISE    /    240 mm SPAN    /    60× VERTICAL",13.0,dim,true)
+    v.canvas("bow",size) {mut c,_ =>
+        segment(mut c,q,380.0,562.0,900.0,562.0,gray(86,1.0),1.0)
+        for i:u64 in 0..80 {
+            let u=i.to_f32()/40.0-1.0
+            let w=u+0.025
+            let x=640.0+240.0*u
+            if i%2==0 {segment(mut c,q,x,562.0-120.0*a.to_f32()*u*u,x+6.0,562.0-120.0*a.to_f32()*w*w,white,2.0)}
+            segment(mut c,q,x,562.0-120.0*b.to_f32()*u*u,x+6.0,562.0-120.0*b.to_f32()*w*w,red,2.5)
+        }
+        disc(mut c,pos2(q,640.0,562.0),3.0*q.k,white)
+        let px=53.0+1174.0*j.phase.to_f32()
+        segment(mut c,q,53.0,648.0,1227.0,648.0,gray(99,1.0),1.1)
+        segment(mut c,q,53.0,648.0,px,648.0,red,2.0)
+        for u in [0.1375f32,0.275,0.55,0.75,0.90] {
+            let r=53.0+1174.0*u
+            segment(mut c,q,r,644.0,r,652.0,white,1.1)
+        }
+        disc(mut c,pos2(q,px,648.0),4.0*q.k,white)
+    }
+}
+pub fn joint_view(s:State,p:Lens,mut v:ui.View<Msg>) {
+    let j=s.section
+    let q=backplate(p)
+    let size=ui.Size {w:p.w,h:p.h}
+    let white=gray(246,1.0)
+    let dim=gray(182,1.0)
+    let red=ice(1.0)
+    let time=number(j.tick.to_f64()*JOINT_DT)
+    let phase=if !j.ok {"SOLVE FAILED"} else if j.tick<100 {"HEATING"} else {"COOLING"}
+    joint_body(mut v,q,size,j)
+    v.canvas("masthead",size) {mut c,_ =>
+        for i:u64 in 0..18 {
+            rect_fill(mut c,q,0.0,-100.0,810.0,166.0+4.0*i.to_f32(),gray(12,0.175))
+        }
+    }
+    note(mut v,q,1900,53.0,22.0,"WELD JOINTS    /    0${j.kind+1}    /    TWO PIECES",14.0,dim,true)
+    title_at(mut v,q,1901,51.0,45.0,lab_title(8+j.kind),37.0,white)
+    formula(mut v,q,1902,53.0,95.0,if j.tick<100 {"𝑄 = 𝑃 / 𝑣"} else {"𝜎 = 𝐸 (𝜀 − 𝜀ₚ − 𝛼 Δ𝑇)"},26.0,red)
+    note(mut v,q,1911,431.0,107.0,"TRANSVERSE SLICE    /    ALREADY BONDED",12.0,dim,true)
+    note(mut v,q,1903,431.0,48.0,"$phase     $time s",17.0,white,true)
+    note(mut v,q,1904,431.0,81.0,"${j.energy.to_u64()} J/mm    /    8 mm STEEL    /    1×",14.0,dim,true)
+    note(mut v,q,1905,843.0,124.0,"SECTION    /    TEMPERATURE",14.0,dim,true)
+    note(mut v,q,1906,843.0,151.0,"MAX  ${(j.hot+20.5).to_u64()} °C     PEAK  ${(j.peak+20.5).to_u64()} °C",15.0,white,true)
+    note(mut v,q,1907,843.0,326.0,"AXIAL STRESS   /   TENSION",14.0,red,true)
+    note(mut v,q,1908,1115.0,326.0,"COMPRESSION",14.0,white,true)
+    note(mut v,q,1909,843.0,348.0,"MAX |σ|  ${(j.stress+0.5).to_u64()} MPa",14.0,white,true)
+    section_maps(mut v,q,size,j)
+    joint_plot(mut v,q,size,j)
+    let line=if j.phase<0.22 {match j.kind {
+            0=>"Two plates meet edge to edge. Heat enters along the center of the upper face."
+            1=>"Two plates overlap by 40 mm. A narrow bond carries heat across the interface."
+            _=>"A vertical web meets the base. Heat enters beside the foot of the web."
+        }} else if j.phase<0.48 {"The hot fibers try to expand. Cooler steel holds them back. Watch the stress change sign."}
+        else if j.phase<0.75 {"Once a fiber yields, part of its strain remains. The red curve carries this history through cooling."}
+        else {"Compare the ends with the center. Both predictions use the same temperature field. Only red retains plastic strain."}
+    note(mut v,q,1910,53.0,668.0,if s.film {line} else {"1  Butt    2  Lap    3  Tee       ↑ ↓  Heat input       ← →  Seek       Space  Pause       R  Replay       I  Math links"},if s.film {17.0} else {14.0},white,false)
+}
+
+// The nozzle marks passage across x=0. Its 8 mm/s axial motion samples
+// the central 40 mm of travel. Fade the source outside the pulse window.
+priv fn section_torch(mut v:ui.View<Msg>,m:Mill,j:Joint,size:ui.Size) {
+    let t=std.num.min(6.0,j.phase*200.0*JOINT_DT/0.55)
+    if t>=6.0 {return}
+    let x=8.0*(t-2.5)
+    let y=seam_y(j.kind)
+    let clear=610.0*(1.0-ease(t.to_f32(),0.0,0.52)+ease(t.to_f32(),5.0,6.0)).to_f64()
+    let tilt=if j.kind==0 {0.055f64} else {0.345f64}
+    let (a,b)=std.f64.sin_cos(tilt)
+    let (c0,d)=std.f64.sin_cos(-0.185)
+    let r=qmul(spin(d,0.0,c0,0.0),spin(b,a,0.0,0.0))
+    let h=rotate_vec(r,xyz(0.0,0.0,1.0))
+    let tool=Torch {p:shift(xyz(x,y,8.0),h,2.3+clear),a:rotate_vec(r,xyz(1.0,0.0,0.0)),b:rotate_vec(r,xyz(0.0,1.0,0.0)),h}
+    v.canvas("joint_nozzle",size) {mut c,_ =>
+        torch_segment(mut c,m,tool,0.0,7.0,0.55,0.55,230.0)
+        torch_segment(mut c,m,tool,7.0,23.0,5.5,6.0,177.0)
+        torch_segment(mut c,m,tool,23.0,27.0,6.0,7.0,223.0)
+    }
+    v.canvas("joint_handle",size) {mut c,_ =>
+        torch_segment(mut c,m,tool,27.0,36.0,6.3,8.0,85.0)
+        torch_segment(mut c,m,tool,36.0,39.0,8.0,8.0,205.0)
+        torch_segment(mut c,m,tool,39.0,69.0,8.0,7.0,110.0)
+    }
+    v.canvas("joint_cable",size) {mut c,_ =>
+        torch_segment(mut c,m,tool,69.0,74.0,7.0,4.2,184.0)
+        torch_segment(mut c,m,tool,74.0,600.0,4.2,4.2,88.0)
+        let p=pix(m,x,y,8.0)
+        let strength=ease(t.to_f32(),0.51,0.60)*(1.0-ease(t.to_f32(),4.90,5.0))
+        for i:u64 in 0..12 {
+            disc(mut c,p,(3.0+3.0*i.to_f32())*m.k,ice(strength*0.10))
+        }
+        for i:u64 in 0..16 {
+            let a=i.to_f64()*2.39996
+            let u=t*3.7+a
+            let w=u-u.to_u64().to_f64()
+            let e=std.num.max(0.0,w-0.07)
+            let dx=13.0*std.f64.cos(a)
+            let dy= -12.0*std.f64.sin(a).abs()
+            c.line(pix(m,x+dx*w,y+dy*w,8.0+38.0*w*(1.0-w)),pix(m,x+dx*e,y+dy*e,8.0+38.0*e*(1.0-e)),stroke(gray(255,strength*(1.0-w.to_f32())),1.1*m.k))
+        }
+        disc(mut c,p,4.8*m.k,gray(255,strength))
+    }
+}

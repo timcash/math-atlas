@@ -1,0 +1,251 @@
+namespace atlas
+// Transverse finite volumes per millimetre of seam. Length in mm, time in s,
+// temperature rise in K. Each active cell is also a longitudinal fiber.
+pub const JOINT_SHOT:u64=1042
+pub const JOINT_END:u64=24000
+pub const JOINT_DT:f64=0.05
+pub const JOINT_AREA:f64=4.0
+pub const JOINT_LEN:f64=240.0
+pub const JOINT_K:f64=0.042
+pub const JOINT_ALPHA:f64=0.000012
+pub const JOINT_E:f64=200000.0
+pub const JOINT_FY:f64=355.0
+pub struct Strand {
+    y:f64,z:f64,piece:u64
+    E:f64=JOINT_E
+    limit:f64=JOINT_FY
+    plastic:f64=0.0
+    stress:f64=0.0
+    source:f64=0.0
+    exposed:f64=4.0
+}
+@derive(Copy) pub struct FaceFlux {a:u64,b:u64,k:f64}
+pub struct Joint {
+    kind:u64=0
+    energy:f64=225.0
+    phase:f64=0.0
+    tick:u64=0
+    fibers:Vec<Strand>=[]
+    bonds:Vec<FaceFlux>=[]
+    heat:Vec<f64>=[]
+    next:Vec<f64>=[]
+    pulse:Vec<f64>=[]
+    lost:f64=0.0
+    input:f64=0.0
+    hot:f64=0.0
+    peak:f64=0.0
+    stress:f64=0.0
+    plastic:f64=0.0
+    balance:f64=0.0
+    ok:bool=true
+    linear:W3=W3 {x:0.0,y:0.0,z:0.0}
+    strain:W3=W3 {x:0.0,y:0.0,z:0.0}
+}
+pub fn seam_y(kind:u64) -> f64 {match kind {0=>0.0,1=> -20.0,_=> -4.0}}
+priv fn joint_piece(kind:u64,y:f64,z:f64) -> u64 {
+    if kind==0 {return if z>8.0 {0} else if y<0.0 {1} else {2}}
+    if kind==1 {
+        if z<8.0 && y<20.0 {return 1}
+        if z>8.0 && z<16.0 && y> -20.0 {return 2}
+        return 0
+    }
+    if z<8.0 {1} else if y.abs()<4.0 {2} else {0}
+}
+pub fn new_joint(kind:u64,energy:f64) -> Joint {
+    let j=Joint {kind,energy}
+    let index:[u64;1680]=[0;1680]
+    let total=0.0f64
+    for row:u64 in 0..28 {
+        let z=row.to_f64()*2.0+1.0
+        for col:u64 in 0..60 {
+            let y=col.to_f64()*2.0-59.0
+            let piece=joint_piece(kind,y,z)
+            if piece==0 {continue}
+            let dy=y-seam_y(kind)
+            let dz=z-8.0
+            let source=std.f64.exp(-dy*dy/32.0-dz*dz/18.0)
+            total+=source
+            let i=j.fibers.len()
+            j.fibers.push(Strand {y,z,piece,source})
+            let id=row*60+col
+            index[id]=i+1
+            for step in [1u64,60] {
+                if (step==1 && col==0) || id<step || index[id-step]==0 {continue}
+                let a=index[id-step]-1
+                // A 6 mm bonded strip connects the lap at its toe. Beyond
+                // it add a contact resistance in series with half cells.
+                let lap=kind==1 && j.fibers[a].piece!=piece && dy>6.0
+                let k=if lap {2.0/(2.0/JOINT_K+1.0/0.002)} else {JOINT_K}
+                j.bonds.push(FaceFlux {a,b:i,k})
+                j.fibers[i].exposed-=1.0
+                j.fibers[a].exposed-=1.0
+            }
+        }
+    }
+    for f in mut j.fibers {f.source/=total}
+    // Passing a 4 mm Gaussian at 8 mm/s gives a 0.5 s standard deviation.
+    let weight=0.0f64
+    for i:u64 in 0..100 {
+        let time=(i.to_f64()+0.5)*JOINT_DT-2.5
+        let a=std.f64.exp(-2.0*time*time)
+        j.pulse.push(a)
+        weight+=a
+    }
+    for i:u64 in 0..100 {j.pulse[i]*=energy/weight}
+    j.heat=Vec.filled<f64>(j.fibers.len(),0.0)
+    j.next=Vec.filled<f64>(j.fibers.len(),0.0)
+    move j
+}
+priv fn section_heat(mut j:Joint) {
+    let input=if j.tick<100 {j.pulse[j.tick]} else {0.0}
+    let cap=HEAT_CAP*JOINT_AREA
+    let lost=0.0f64
+    for i in 0..j.heat.len() {
+        let loss=0.000030*2.0*j.fibers[i].exposed*j.heat[i]*JOINT_DT
+        lost+=loss
+        j.next[i]=j.heat[i]+(input*j.fibers[i].source-loss)/cap
+    }
+    for i in 0..j.bonds.len() {
+        let f=j.bonds[i]
+        let d=JOINT_DT*f.k*(j.heat[f.b]-j.heat[f.a])/cap
+        j.next[f.a]+=d
+        j.next[f.b]-=d
+    }
+    j.lost+=lost
+    j.input+=input
+    let a=move j.heat
+    j.heat=move j.next
+    j.next=move a
+    j.tick+=1
+}
+// Interpolate the carbon steel reduction factors from NIST TN 1842,
+// Table 4.1. Use effective strength as an idealized uniaxial yield cap.
+// Above the table range this toy solid carries no stress.
+pub fn steel(t:f64) -> (f64,f64) {
+    let e:[f64;13]=[1.0,1.0,0.90,0.80,0.70,0.60,0.31,0.13,0.09,0.068,0.045,0.023,0.0]
+    let f:[f64;13]=[1.0,1.0,1.0,1.0,1.0,0.78,0.47,0.23,0.11,0.06,0.04,0.02,0.0]
+    let r=std.num.clamp(t*0.01,0.0,12.0)
+    let i=std.num.min(11u64,r.to_u64())
+    let u=r-i.to_f64()
+    (JOINT_E*(e[i]+u*(e[i+1]-e[i])),JOINT_FY*(f[i]+u*(f[i+1]-f[i])))
+}
+priv fn axial(q:W3,f:Strand) -> f64 {q.x+f.y*q.y+f.z*q.z}
+pub fn bow(q:W3) -> f64 { -q.z*JOINT_LEN*JOINT_LEN/8.0 }
+// Solve zero axial force and both bending moments. q gives the strain
+// intercept and gradients. Eliminate the intercept before solving the
+// two gradient equations. Recompute the elastic tangent after each yield.
+priv fn section_balance(j:Joint,plastic:bool) -> (W3,f64,bool) {
+    let q=if plastic {j.strain} else {xyz(0.0,0.0,0.0)}
+    let error=1e12f64
+    for _ in 0..24 {
+        let g=xyz(0.0,0.0,0.0)
+        let a=0.0f64
+        let y=0.0f64
+        let z=0.0f64
+        let yy=0.0f64
+        let yz=0.0f64
+        let zz=0.0f64
+        for i in 0..j.fibers.len() {
+            let f=j.fibers[i]
+            let trial=f.E*(axial(q,f)-JOINT_ALPHA*j.heat[i]-if plastic {f.plastic} else {0.0})
+            let s=if plastic {std.num.clamp(trial,-f.limit,f.limit)} else {trial}
+            g.x+=s
+            g.y+=f.y*s
+            g.z+=f.z*s
+            if s==trial {
+                a+=f.E
+                y+=f.E*f.y
+                z+=f.E*f.z
+                yy+=f.E*f.y*f.y
+                yz+=f.E*f.y*f.z
+                zz+=f.E*f.z*f.z
+            }
+        }
+        error=JOINT_AREA*std.num.max(g.x.abs(),std.num.max(g.y.abs(),g.z.abs())/60.0)
+        if error<1e-7 {return (q,error,true)}
+        if a<=0.0 {break}
+        yy-=y*y/a
+        yz-=y*z/a
+        zz-=z*z/a
+        let det=yy*zz-yz*yz
+        if det<=0.0 {break}
+        let r=g.y-y*g.x/a
+        let t=g.z-z*g.x/a
+        let dy=(zz*r-yz*t)/det
+        let dz=(yy*t-yz*r)/det
+        q.x-=(g.x-y*dy-z*dz)/a
+        q.y-=dy
+        q.z-=dz
+    }
+    (q,error,false)
+}
+priv fn section_stress(mut j:Joint) {
+    j.hot=0.0
+    for i in 0..j.fibers.len() {
+        let (e,f)=steel(j.heat[i]+20.0)
+        j.fibers[i].E=e
+        j.fibers[i].limit=f
+        j.hot=std.num.max(j.hot,j.heat[i])
+    }
+    j.peak=std.num.max(j.peak,j.hot)
+    let (linear,r1,ok1)=section_balance(j,false)
+    let (q,r2,ok2)=section_balance(j,true)
+    j.ok=j.ok && ok1 && ok2
+    j.balance=std.num.max(j.balance,std.num.max(r1,r2))
+    j.strain=q
+    j.linear=linear
+    j.stress=0.0
+    j.plastic=0.0
+    for i in 0..j.fibers.len() {
+        let f=j.fibers[i]
+        let strain=axial(q,f)-JOINT_ALPHA*j.heat[i]
+        let trial=f.E*(strain-f.plastic)
+        let s=std.num.clamp(trial,-f.limit,f.limit)
+        // Commit only the converged state. At zero stiffness erase stress memory.
+        if f.E==0.0 {j.fibers[i].plastic=strain}
+        else if s!=trial {j.fibers[i].plastic=strain-s/f.E}
+        j.fibers[i].stress=s
+        j.stress=std.num.max(j.stress,s.abs())
+        j.plastic=std.num.max(j.plastic,j.fibers[i].plastic.abs())
+    }
+}
+pub fn joint_to(mut j:Joint,end:u64) {
+    if j.tick>end {j=new_joint(j.kind,j.energy)}
+    while j.tick<end {
+        section_heat(mut j)
+        if j.tick<=200 || (j.tick<=1200 && j.tick%10==0) || j.tick%100==0 {
+            section_stress(mut j)
+        }
+    }
+}
+pub fn joint_sample(mut j:Joint,t:f64) {
+    let u=std.num.clamp(t,0.0,1.0)
+    // Sample only committed states so scrubbing and rendering give the
+    // same plastic history regardless of display frame rate.
+    let n=if u<0.55 {(u/0.55*200.0).to_u64()}
+        else if u<0.75 {200+10*((u-0.55)*500.0).to_u64()}
+        else {1200+100*std.num.min(228u64,((u-0.75)*1520.0).to_u64())}
+    joint_to(mut j,n)
+    j.phase=u
+}
+pub fn section_energy(j:Joint) -> f64 {
+    let e=0.0f64
+    for t in j.heat {e+=t*JOINT_AREA*HEAT_CAP}
+    e
+}
+pub fn joint_report() -> u8 needs {std.sys.Stdio} {
+    std.sys.Stdio.eprintln("kind,J_per_mm,time_s,hot_C,peak_C,elastic_bow_mm,plastic_bow_mm,side_bow_mm,stress_MPa,plastic_strain,balance_N,heat_error_J_per_mm")
+    for kind:u64 in 0..3 {
+        for energy in [150.0f64,225.0,300.0] {
+            let j=new_joint(kind,energy)
+            for n in [20u64,40,50,60,80,100,200,400,1200,3600,12000,24000] {
+                joint_to(mut j,n)
+                let error=(j.input-section_energy(j)-j.lost).abs()
+                let side= -j.strain.y*JOINT_LEN*JOINT_LEN/8.0
+                std.sys.Stdio.eprintln("$kind,$energy,${n.to_f64()*JOINT_DT},${j.hot+20.0},${j.peak+20.0},${bow(j.linear)},${bow(j.strain)},$side,${j.stress},${j.plastic},${j.balance},$error")
+                if !j.ok || error>1e-7 {return 1}
+            }
+        }
+    }
+    0
+}

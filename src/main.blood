@@ -1,7 +1,7 @@
 namespace atlas
 
 pub enum Msg {
-    Links, HoldDown, Station, Verify, Heat, Gain, Circle, Panels(u64), Weld, Compare, Sync, LabOpen, LabSelect(u64), Restart, Tune(f64), Piano, Strike, PauseAction, System, Poll, Send, Clear, Edit(str)
+    JointLab(u64), Links, HoldDown, Station, Verify, Heat, Gain, Circle, Panels(u64), Weld, Compare, Sync, LabOpen, LabSelect(u64), Restart, Tune(f64), Piano, Strike, PauseAction, System, Poll, Send, Clear, Edit(str)
     Touch(u64,f32,f32,f32,f32,f32)
     Layout(u64)
     Beat(u64)
@@ -11,6 +11,7 @@ pub enum Msg {
 
 pub struct State {
     links:IndexView=IndexView {}
+    section:Joint=Joint {}
     plate:Coupon=Coupon {}
     compare:Comparison=Comparison {}
     previews:Vec<f32>=[]
@@ -140,6 +141,7 @@ pub fn draw(s: State, mut v:ui.View<Msg>) {
         v.key(.Char {ch:'p'},ui.Mods {},.Piano)
         v.key(.Right,ui.Mods {},.Advance(1))
         v.key(.Left,ui.Mods {},.Advance(N-1))
+        v.key(.Char {ch:'j'},ui.Mods {},.JointLab(8))
         v.key(.Char {ch:'d'},ui.Mods {},.Heat)
         v.key(.Char {ch:'w'},ui.Mods {},.Weld)
         v.key(.Char {ch:'n'},ui.Mods {},.Compare)
@@ -153,6 +155,14 @@ pub fn draw(s: State, mut v:ui.View<Msg>) {
         if s.in_lab {
             v.key(.Space,ui.Mods {},.PauseAction)
             v.key(.Char {ch:'r'},ui.Mods {},.Restart)
+            if s.lab.scene>=8 {
+                for i:u64 in 0..3 {v.key(.Char {ch:49+i.to_u32()},ui.Mods {},.JointLab(8+i))}
+                v.key(.Up,ui.Mods {},.Tune(1.0))
+                v.key(.Down,ui.Mods {},.Tune(-1.0))
+                joint_view(s,p,mut v)
+                nav_lab(s,p,mut v)
+                return
+            }
             if s.lab.scene==7 {
                 v.key(.Up,ui.Mods {},.Tune(1.0))
                 v.key(.Down,ui.Mods {},.Tune(-1.0))
@@ -243,6 +253,7 @@ pub fn on(mut s:State,move msg:Msg,move cmds:ui.Cmds<Msg>,inbox:std.sync.Channel
         .Links => toggle_index(mut s)
         .Circle => compare_circle(mut s)
         .Panels(n) => s.compare.count=n
+        .JointLab(i) => if s.in_lab && s.lab.scene>=8 {set_joint(mut s,i,s.section.energy)} else {start_route(mut s,i)}
         .Heat => start_route(mut s,7)
         .HoldDown => {toggle_restraint(mut s.plate);s.running=false}
         .Station => {station_step(mut s.plate);s.running=false}
@@ -253,11 +264,11 @@ pub fn on(mut s:State,move msg:Msg,move cmds:ui.Cmds<Msg>,inbox:std.sync.Channel
         .Sync => s.duel.anchored= !s.duel.anchored
         .LabOpen => {let i=lab_for(s.focus);start_route(mut s,i)}
         .LabSelect(i) => lab_open(mut s,i)
-        .Tune(t) => if s.lab.scene==7 {plate_power(mut s.plate,t*450.0)} else {
+        .Tune(t) => if s.lab.scene>=8 {set_joint(mut s,s.lab.scene,std.num.clamp(s.section.energy+75.0*t,150.0,300.0))} else if s.lab.scene==7 {plate_power(mut s.plate,t*450.0)} else {
             let u=s.lab.setting+t*if s.lab.scene==3 {0.5} else {0.05}
             tune(mut s.lab,u)
         }
-        .Restart => if s.lab.scene==7 {
+        .Restart => if s.lab.scene>=8 {joint_sample(mut s.section,0.0);s.running=true} else if s.lab.scene==7 {
             let power=s.plate.power
             let station=s.plate.hold.station
             s.plate=plate_new(power)
@@ -318,6 +329,10 @@ pub fn on(mut s:State,move msg:Msg,move cmds:ui.Cmds<Msg>,inbox:std.sync.Channel
         .Layout(m) => layout(mut s,m)
         .Advance(i) => if s.links.active {page_link(mut s,i==1)} else if s.compare.active {
             s.compare.angle=std.num.max(0.0,s.compare.angle+if i==1 {0.08726646} else {-0.08726646})
+        } else if s.in_lab && s.lab.scene>=8 {
+            let t=s.section.phase+if i==1 {0.025} else {-0.025}
+            joint_sample(mut s.section,t)
+            s.running=false
         } else if s.in_lab && s.lab.scene==7 {
             let t=std.num.clamp(s.plate.phase+if i==1 {0.05} else {-0.05},0.0,1.0)
             sample_heat(mut s.plate,t)
@@ -361,6 +376,9 @@ pub fn on(mut s:State,move msg:Msg,move cmds:ui.Cmds<Msg>,inbox:std.sync.Channel
             else if s.running && s.flight>0 {
                 s.flight+=1
                 if s.flight>=93 {s.flight=0}
+            } else if s.running && s.in_lab && s.lab.scene>=8 {
+                let t=s.section.phase+1.0/840.0
+                joint_sample(mut s.section,if t>=1.0 {0.0} else {t})
             } else if s.running && s.in_lab && s.lab.scene==7 {
                 let phase=s.plate.phase+1.0/1920.0
                 sample_heat(mut s.plate,if phase>1.0 {0.0} else {phase})
@@ -381,7 +399,7 @@ pub fn on(mut s:State,move msg:Msg,move cmds:ui.Cmds<Msg>,inbox:std.sync.Channel
                 if s.playhead>=420 {s.running=false}
             }
             if s.settle>0 { step(mut s.d,1); s.settle-=1 }
-            if s.playing && s.detail && experiment(s.focus) { s.angle+=0.012 }
+            if s.playing && s.detail && (experiment(s.focus) || s.focus>=308) { s.angle+=0.012 }
         }
     }
     // A slow frame must never change the time a caption stays on screen.
@@ -397,7 +415,7 @@ pub fn on(mut s:State,move msg:Msg,move cmds:ui.Cmds<Msg>,inbox:std.sync.Channel
     if s.in_lab || s.piano || s.detail {s.goal=0.0}
     if s.detail && s.focus==CIRCLE && !old_detail && !s.in_lab && !s.piano {compare_circle(mut s)}
     let flying=s.compare.active && (s.compare.zoom<1.0 || (s.compare.quad>0.0 && s.compare.quad<1.0) || (s.compare.count==4 && s.compare.quad==0.0) || (s.compare.count==2 && s.compare.quad==1.0))
-    if !s.pending && (flying || s.goal>0.0 || (s.playing && s.detail && experiment(s.focus)) || s.settle>0 || s.running) {
+    if !s.pending && (flying || s.goal>0.0 || (s.playing && s.detail && (experiment(s.focus) || s.focus>=308)) || s.settle>0 || s.running) {
         cmds.after(std.time.millis(16),.Frame)
         s.pending=true
     }

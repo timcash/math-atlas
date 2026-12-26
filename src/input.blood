@@ -75,6 +75,18 @@ pub fn touch(mut s:State,kind:u64,x:f32,y:f32,w:f32,h:f32,dy:f32) {
         }
         return
     }
+    if s.in_lab && s.lab.scene>=8 {
+        let q=backplate(p)
+        let u=(x-q.x)/q.k
+        let b=(y-q.y)/q.k
+        if (kind==1 && b>=628.0 && b<=663.0) || s.drag==9 {
+            if kind==2 || kind==0 {s.drag=0;return}
+            s.drag=9
+            s.running=false
+            joint_sample(mut s.section,((u-53.0)/1174.0).to_f64())
+        } else if kind==1 {s.running= !s.running}
+        return
+    }
     if s.in_lab && s.lab.scene==7 && s.plate.hold.checks {return}
     if ((s.in_lab && s.lab.scene!=7) || s.piano) && kind==1 {
         let k=std.num.min(w/1280.0,h/720.0)
@@ -144,6 +156,7 @@ pub fn touch(mut s:State,kind:u64,x:f32,y:f32,w:f32,h:f32,dy:f32) {
             s.tick=0
             return
         }
+        if !s.detail && x>w-663.0 && x<=w-554.0 && y>=16.0 && y<59.0 {start_route(mut s,8);return}
         if !s.detail && x>w-862.0 && x<=w-770.0 && y>=65.0 && y<105.0 {start_route(mut s,7);return}
         if !s.detail && x>w-770.0 && x<=w-666.0 && y>=65.0 && y<105.0 {compare_circle(mut s);return}
         if !s.detail && x>w-666.0 && x<=w-565.0 && y>=65.0 && y<105.0 {start_route(mut s,6);return}

@@ -81,3 +81,15 @@ test "the weld loop runs free first, then held and released, then cold again" {
     atlas.sample(mut f,atlas.WELD_LOOP,0,1800,rate)
     assert f.state.plate.hot==0.0 && !atlas.has_fixture(f.state.plate)
 }
+test "film selectors preserve the geometry and line energy of each joint" {
+    let .Some(job)=plan(["butt,lap,tee,butt150,lap150,tee150,butt300,lap300,tee300","out.mp4"]) else {assert false;return}
+    let rate=timeline.Timebase.from_fps(timeline.Fps(30u32))
+    let f=atlas.Film {state:atlas.State {d:atlas.dataset(),topics:atlas.course(),film:true}}
+    for i:u64 in 0..9 {
+        atlas.sample(mut f,job.shots[i],0,360,rate)
+        atlas.sample(mut f,job.shots[i],68,360,rate)
+        let energy=if i<3 {225.0f64} else if i<6 {150.0f64} else {300.0f64}
+        assert f.state.section.kind==i%3 && f.state.section.energy==energy
+        assert f.state.section.hot>0.0 && f.state.section.ok
+    }
+}

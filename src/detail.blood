@@ -127,6 +127,9 @@ priv fn draw_path(s:State,p:Lens,src:Vec<u64>,dst:Vec<u64>,mut v:ui.View<Msg>) {
     let radius=std.num.min(p.h*0.124,p.w*0.104)
     let size=ui.Size {w:p.w,h:p.h}
     v.canvas("core",size) {mut c,_ =>
+        if s.focus>=308 {
+            joint_diagram(mut c,s.focus,cx,cy,radius,s.angle.to_f32())
+        } else {
         for j:u64 in 0..6 {
             let (sn,cs)=std.f32.sin_cos(j.to_f32()*0.523599+s.angle.to_f32())
             let prev=pt(cx+radius*cs,cy+radius*sn)
@@ -138,6 +141,7 @@ priv fn draw_path(s:State,p:Lens,src:Vec<u64>,dst:Vec<u64>,mut v:ui.View<Msg>) {
             }
         }
         c.arc(pt(cx,cy),radius,0.0,6.284,stroke(ice(0.84),1.4))
+        }
     }
     for side:u64 in 0..2 {
         let count=std.num.min(7,if side==0 {src.len()} else {dst.len()})
@@ -164,6 +168,9 @@ priv fn draw_path(s:State,p:Lens,src:Vec<u64>,dst:Vec<u64>,mut v:ui.View<Msg>) {
                 c.arc(a,1.8,0.0,6.284,stroke(gray(239,1.0),3.5))
             }
         }
+    }
+    if s.focus>=308 && !s.film {
+        label(mut v,865,cx-84.0,cy-radius-39.0,"STEP   ${s.tick%3+1} / 3    ·    CLICK",11.0,gray(187,1.0),true)
     }
     let action=s.topics[s.focus][7]
     let fw=v.measure_text(action,ui.Font.sized(17.0,ui.FACE_MEDIUM))

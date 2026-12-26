@@ -1,4 +1,5 @@
 namespace atlas
+pub const SCENES:u64=11
 
 // Four featured edges per flight. The index includes all application edges.
 pub fn requirements(scene:u64) -> [u64;4] {
@@ -8,12 +9,23 @@ pub fn requirements(scene:u64) -> [u64;4] {
         2=>[52,63,67,249]
         3=>[64,73,215,249]
         4=>[62,244,245,249]
+        8=>[308,313,321,333]
+        9=>[308,311,321,334]
+        10=>[308,326,321,335]
         7=>[259,270,282,289]
         6=>[216,242,246,249]
         _=>[244,245,246,249]
     }
 }
 pub fn purpose(i:u64,j:u64) -> str {
+    if i>=8 {
+        return match j {
+            0=>"Divide power by travel speed."
+            1=>if i==8 {"Exchange heat across the seam."} else if i==9 {"Slow heat across the overlap."} else {"Balance loads in the web."}
+            2=>"Track permanent strain."
+            _=>"Predict longitudinal bow."
+        }
+    }
     match i*4+j {
         0=>"The lever and impulse span an area."
         1=>"Its sign sets the direction of spin."
@@ -54,7 +66,7 @@ pub fn uses_topic(i:u64,topic:u64) -> bool {
     false
 }
 pub fn route_name(i:u64) -> str {
-    match i {0=>"Rotor",1=>"Impact",2=>"Spring",3=>"Cradle",4=>"Piano",6=>"Weld",7=>"Heat",_=>"NPU"}
+    match i {0=>"Rotor",1=>"Impact",2=>"Spring",3=>"Cradle",4=>"Piano",6=>"Weld",7=>"Heat",8=>"Butt",9=>"Lap",10=>"Tee",_=>"NPU"}
 }
 pub fn route_title(i:u64) -> str {
     if i==4 {"Piano action"} else {lab_title(i)}
@@ -63,13 +75,13 @@ pub fn route_title(i:u64) -> str {
 // for concepts used in every experiment.
 pub fn route_pitch(topic:u64,w:f32) -> f32 {
     let count=0u64
-    for i:u64 in 0..8 {if uses_topic(i,topic) {count+=1}}
+    for i:u64 in 0..SCENES {if uses_topic(i,topic) {count+=1}}
     std.num.min(100.0,std.num.max(1.0,w-263.0)/std.num.max(1u64,count).to_f32())
 }
 pub fn routes(s:State,p:Lens,mut v:ui.View<Msg>) {
     let slot=0u64
     let pitch=route_pitch(s.focus,p.w)
-    for i:u64 in 0..8 {
+    for i:u64 in 0..SCENES {
         if uses_topic(i,s.focus) {
             let x=p.w-245.0-pitch*(slot+1).to_f32()
             label(mut v,960+i,x,p.h-95.0,"↗  ${route_name(i)}",std.num.min(13.0,pitch*0.19),ice(1.0),false)
@@ -78,7 +90,13 @@ pub fn routes(s:State,p:Lens,mut v:ui.View<Msg>) {
     }
 }
 pub fn start_route(mut s:State,i:u64) {
-    if i==6 || i==7 {
+    if i>=8 {
+        s.lab=Lab {scene:i}
+        s.section=new_joint(i-8,225.0)
+        s.in_lab=true
+        s.piano=false
+        s.playing=false
+    } else if i==6 || i==7 {
         s.lab=Lab {scene:i}
         if i==7 {s.plate=plate_new(3600.0);s.plate.hold.mode=3;sample_heat(mut s.plate,0.0)} else {s.seam=Seam {}}
         s.in_lab=true
@@ -97,7 +115,7 @@ pub fn start_route(mut s:State,i:u64) {
 pub fn from_topic(mut s:State,x:f32,w:f32) {
     let slot=0u64
     let pitch=route_pitch(s.focus,w)
-    for i:u64 in 0..8 {
+    for i:u64 in 0..SCENES {
         if uses_topic(i,s.focus) {
             let left=w-245.0-pitch*(slot+1).to_f32()
             if x>=left-7.0 && x<left+pitch-7.0 {start_route(mut s,i);return}
@@ -166,8 +184,8 @@ pub fn flight_view(s:State,p:Lens,i:u64,t:f32,mut v:ui.View<Msg>) {
     }
     let reveal=ease(t,0.89,1.0)
     if reveal>0.0 {
-        if i==4 {piano_view(s,p,mut v)} else if i==7 {thermal_view(s,p,mut v)} else if i==6 {weld_view(s,p,mut v)} else if i==5 {duel_view(s,p,mut v)} else {lab_view(s,p,mut v)}
-        if !s.film {credits(s,p,mut v)}
+        if i>=8 {joint_view(s,p,mut v)} else if i==4 {piano_view(s,p,mut v)} else if i==7 {thermal_view(s,p,mut v)} else if i==6 {weld_view(s,p,mut v)} else if i==5 {duel_view(s,p,mut v)} else {lab_view(s,p,mut v)}
+        if !s.film && i<8 {credits(s,p,mut v)}
         shade(mut v,p,1.0-reveal)
     }
     let alpha=ease(t,0.20,0.39)*(1.0-close)

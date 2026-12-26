@@ -85,6 +85,7 @@ pub fn hud(s:State,p:Lens,mut v:ui.View<Msg>) {
         for i:u64 in 0..5 {
             label(mut v,410+i,bar_start(w)+i.to_f32()*80.0,33.0,layout_name(i),12.0,gray(if s.mode==i {255} else {146},1.0),true)
         }
+        label(mut v,434,w-655.0,33.0,"JOINTS [J]",11.0,ice(1.0),true)
         label(mut v,430,w-850.0,74.0,"HEAT  [D]",11.0,ice(1.0),true)
         label(mut v,429,w-757.0,74.0,"CIRCLE  [Q]",11.0,ice(1.0),true)
         label(mut v,428,w-653.0,74.0,"WELD  [W]",11.0,ice(1.0),true)
@@ -98,7 +99,7 @@ pub fn hud(s:State,p:Lens,mut v:ui.View<Msg>) {
         label(mut v,418,w-231.0,h-95.0,"BUNDLE",11.0,gray(156,1.0),true)
         let guide=if s.mode==2 {"Drag to rotate XW / YZ"} else if s.mode==0 || s.mode==4 {"Drag to pan"} else {"Drag to rotate"}
         let slots=0u64
-        for i:u64 in 0..8 {if uses_topic(i,s.focus) {slots+=1}}
+        for i:u64 in 0..SCENES {if uses_topic(i,s.focus) {slots+=1}}
         if w-245.0-slots.to_f32()*100.0>415.0 {
             label(mut v,419,31.0,h-96.0,"$guide    /    Scroll to zoom    /    Enter to open",11.0,gray(156,1.0),true)
         }

@@ -1,0 +1,96 @@
+namespace atlas
+
+// Small worked figures in the dependency slide. Shapes use the same
+// coordinate convention as the section solver. Red marks the varying term.
+priv fn joint_diagram(mut c:ui.canvas.Ctx,id:u64,cx:f32,cy:f32,r:f32,t:f32) {
+    let q=Bench {k:r/100.0,x:cx,y:cy}
+    let white=gray(236,1.0)
+    let dim=gray(95,1.0)
+    let red=ice(1.0)
+    let u=0.5-0.5*std.f32.cos(t)
+    if id==312 || (id>=333 && id<=335) {
+        let k=if id==312 {1u64} else {id-333}
+        let z=if k==2 {42.0f32} else {10.0f32}
+        if k==0 {
+            rect_fill(mut c,q,-99.0,z-14.0,97.5,14.0,dim)
+            rect_fill(mut c,q,1.5,z-14.0,97.5,14.0,white)
+        } else if k==1 {
+            rect_fill(mut c,q,-99.0,z,132.0,13.0,dim)
+            rect_fill(mut c,q,-33.0,z-14.0,132.0,13.0,white)
+        } else {
+            rect_fill(mut c,q,-99.0,z,198.0,13.0,dim)
+            rect_fill(mut c,q,-6.6,z-80.0,13.2,79.0,white)
+        }
+        let a=pos2(q,seam_y(k).to_f32()*1.65,if k==0 {z-14.0} else {z})
+        disc(mut c,a,(7.0+u*12.0)*q.k,ice(0.28))
+        disc(mut c,a,6.0*q.k,red)
+        return
+    }
+    if id==311 || id==313 || id==314 {
+        for i:u64 in 0..4 {
+            let x= -81.0+54.0*i.to_f32()
+            if i<3 {
+                segment(mut c,q,x,0.0,x+54.0,0.0,dim,if i==1 && id==311 {1.2} else {3.0})
+                disc(mut c,pos2(q,x+54.0*u,0.0),4.0*q.k,white)
+            }
+            disc(mut c,pos2(q,x,0.0),13.0*q.k,gray(59,1.0))
+            disc(mut c,pos2(q,x,0.0),12.0*q.k,ice(0.96-0.26*i.to_f32()))
+        }
+        return
+    }
+    if id==322 || id==323 || id==324 || id==326 {
+        for i:u64 in 0..3 {
+            let y= -36.0+36.0*i.to_f32()
+            let hot=i==1
+            let a=if hot {red} else {white}
+            rect_fill(mut c,q,-70.0,y-5.0,140.0,10.0,if hot {ice(0.35+0.65*u)} else {dim})
+            let d=if hot {1.0f32} else {-1.0f32}
+            for sign in [-1.0f32,1.0] {
+                arrow(mut c,pos2(q,sign*(48.0-d*20.0),y),pos2(q,sign*(48.0+d*20.0),y),a,2.0*q.k)
+            }
+        }
+        for x in [-78.0f32,70.0] {rect_fill(mut c,q,x,-58.0,8.0,116.0,white)}
+        return
+    }
+    segment(mut c,q,-94.0,63.0,94.0,63.0,dim,1.0)
+    segment(mut c,q,-90.0,68.0,-90.0,-68.0,dim,1.0)
+    if id==308 || id==309 || id==310 || id==315 || id==327 || id==336 {
+        let width=if id==336 {0.22+0.26*u} else {0.31f32}
+        let center=if id==309 {u-0.5} else {0.0}
+        let last=pos2(q,-90.0,62.0)
+        for i:u64 in 0..=44 {
+            let x=i.to_f32()/22.0-1.0
+            let d=(x-center)/width
+            let mag=std.f32.exp(-0.5*d*d)*0.22/width
+            let a=pos2(q,x*89.0,62.0-mag*117.0)
+            if i%2==0 {c.line(pos2(q,x*89.0,62.0),a,stroke(ice(0.45),4.0*q.k))}
+            c.line(last,a,stroke(white,1.8*q.k))
+            last=a
+        }
+    } else if id==325 || id==330 || id==332 || id==338 {
+        segment(mut c,q,-88.0,15.0,88.0,15.0,dim,1.0)
+        let last=pos2(q,-88.0,15.0-65.0*u)
+        for i:u64 in 1..=40 {
+            let x=i.to_f32()/20.0-1.0
+            let a=pos2(q,88.0*x,15.0-65.0*u*x*x)
+            c.line(last,a,stroke(red,3.0*q.k))
+            last=a
+        }
+    } else if id==329 || id==331 || id==337 {
+        let last=pos2(q,-90.0,-68.0)
+        for i:u64 in 0..6 {
+            let a=pos2(q,-90.0+35.0*i.to_f32(),62.0-130.0*std.f32.exp(-i.to_f32()*0.81))
+            c.line(last,a,stroke(white,1.8*q.k))
+            disc(mut c,a,4.2*q.k,red)
+            last=a
+        }
+    } else {
+        let cap=if id==318 || id==319 {0.92-0.46*u} else if id>=320 {0.6f32} else {1.0f32}
+        let x= -90.0+176.0*cap
+        let y=63.0-128.0*cap
+        segment(mut c,q,-90.0,63.0,86.0,-65.0,dim,1.6)
+        segment(mut c,q,-90.0,63.0,x,y,white,2.6)
+        segment(mut c,q,x,y,86.0,y,red,3.0)
+        disc(mut c,pos2(q,-90.0+176.0*u,63.0-128.0*std.num.min(cap,u)),5.1*q.k,red)
+    }
+}

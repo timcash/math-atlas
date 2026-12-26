@@ -1,8 +1,8 @@
 namespace atlas
 
-pub const N: u64 = 308
-pub const M: u64 = 800
-pub const GROUPS:u64=36
+pub const N: u64 = 339
+pub const M: u64 = 907
+pub const GROUPS:u64=40
 pub const K: u64 = N + GROUPS + 9
 pub const BASE: u64 = HEADER + K * POINT
 pub const TAU: f64 = 6.283185307179586
@@ -69,6 +69,7 @@ pub fn dataset() -> Vec<f64> {
     d[7] = 0.90
     seed(mut d)
     applied_seed(mut d)
+    joint_seed(mut d)
     step(mut d,0)
     move d
 }

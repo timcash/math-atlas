@@ -36,7 +36,7 @@ pub fn applied_course(mut rows:Vec<Vec<str>>) {
     // 266
     rows.push("Exponential decay~Heat transport~f(x) = exp(−x)~Each unit step scales the value by the same factor.~At zero the weight is one.~Far from zero the weight approaches zero.~Positive input~Exponentiate~Falling weight".split("~"))
     // 267
-    rows.push("Moving Gaussian~Heat transport~g = exp(−r² / 2σ²)~Measure distance r from the moving torch center.~A 3.6 mm width σ concentrates heating near the torch.~Divide each weight by their sum so the input power stays fixed.~Torch position~Normalize weights~Heat distribution".split("~"))
+    rows.push("Moving Gaussian~Heat transport~g = exp(−r² / 2σ²)~Measure distance r from the moving torch center.~Width σ controls how tightly the heat is concentrated.~Divide each weight by their sum so the input power stays fixed.~Torch position~Normalize weights~Heat distribution".split("~"))
     // 268
     rows.push("Spatial derivatives~Heat transport~∂T/∂x ≈ ΔT/Δx~Choose one direction in the plate.~Divide the temperature change by the separation along it.~As the distance shrinks this gives the local slope.~Temperature samples~Difference~Slope".split("~"))
     // 269
@@ -44,11 +44,11 @@ pub fn applied_course(mut rows:Vec<Vec<str>>) {
     // 270
     rows.push("Heat diffusion~Heat transport~ρc ∂T/∂t = k∇²T + q~Energy flows from hotter cells to cooler neighbors.~Conductivity k sets the rate for a given gradient.~The source q adds energy as the torch passes.~Temperature field~Diffuse and heat~Rate of change".split("~"))
     // 271
-    rows.push("Thermal boundaries~Heat transport~qₙ = h ΔT~The side faces and the symmetry plane pass no heat.~The exposed top and supported bottom lose heat at different rates.~Both surface losses vanish at room temperature.~Face temperature~Apply boundary law~Outward flux".split("~"))
+    rows.push("Thermal boundaries~Heat transport~qₙ = h ΔT~A symmetry plane passes no heat. Exposed surfaces can lose heat.~The coefficient h sets the loss rate for a given temperature difference.~Both surface losses vanish at room temperature.~Face temperature~Apply boundary law~Outward flux".split("~"))
     // 272
-    rows.push("Finite volumes~Heat transport~ΔQ = Σ Qᵢₙ − Σ Qₒᵤₜ~Split the half plate into small boxes.~Every transfer across an interior face leaves one cell and enters another.~Mirror the half domain when totaling the energy.~Face fluxes~Balance~Cell energy".split("~"))
+    rows.push("Finite volumes~Heat transport~ΔQ = Σ Qᵢₙ − Σ Qₒᵤₜ~Divide the steel into small control volumes.~Every transfer across an interior face leaves one cell and enters another.~Only sources and boundary fluxes change the total heat.~Face fluxes~Balance~Cell energy".split("~"))
     // 273
-    rows.push("Explicit time steps~Heat transport~T′ = T + Δt f(T)~Compute every rate from the same old field.~Advance the temperatures together by 0.125 seconds.~Keep the largest temperature each cell has seen.~Cell rates~Step forward~New field".split("~"))
+    rows.push("Explicit time steps~Heat transport~T′ = T + Δt f(T)~Compute every rate from the same old field.~Advance together by 0.125 s for the plate or 0.05 s for a joint.~Keep the largest temperature each cell has seen.~Cell rates~Step forward~New field".split("~"))
     // 274
     rows.push("Diffusion stability~Heat transport~2aₓ + 2aᵧ + 2az ≤ 1~Each neighbor weight scales as diffusivity times step divided by pitch squared.~Keep the total outgoing weight including face losses at most one.~Halving the pitch typically requires a fourfold smaller time step.~Mesh and time step~Bound weights~Stable update".split("~"))
     // 275
