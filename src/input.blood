@@ -60,6 +60,7 @@ pub fn touch(mut s:State,kind:u64,x:f32,y:f32,w:f32,h:f32,dy:f32) {
             return
         }
         if !s.detail && x<360.0 && y<126.0 {s.detail=true; s.tick=0; return}
+        if !s.detail && x>w-258.0 && x<=w-146.0 && y<105.0 {s.system=true; s.playing=false;return}
         if !s.detail && x>w-146.0 && y<105.0 {
             if x>w-62.0 { zoom(mut s,p,w*0.5,h*0.5,1.38) }
             else if x<w-107.0 { zoom(mut s,p,w*0.5,h*0.5,0.72) }

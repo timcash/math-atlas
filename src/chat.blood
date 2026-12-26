@@ -1,0 +1,67 @@
+namespace atlas
+
+// The child receives text on stdin. Do not interpolate prompts into commands,
+// write to disk, pass screenshots, or use a preexisting Codex conversation.
+pub fn ask_agent(bin:str,question:str,stop:std.sync.Atomic<bool>) -> str needs {std.sys.Process,std.sys.Clock} fails {std.sys.IoError} {
+    let cmd=std.sys.command(bin)
+    cmd.cwd="/var/empty"
+    cmd.args=["exec","--ignore-user-config","--ephemeral","--skip-git-repo-check","--sandbox","read-only",
+        "--disable","shell_tool","--disable","apps","--disable","plugins","--disable","multi_agent","--color","never","-"]
+    cmd.timeout_ns=90000000000
+    let options=std.sys.SpawnOptions {stdin:.Pipe,stdout:.Capture,stderr:.Null,own_group:true,reset_sigpipe:true}
+    let child=std.sys.spawn_io(cmd,options)?
+    if (try child.write_all(question)) is .Err(_) {
+        std.sys.IoChild.abort(move child)
+        return "Could not send the question to Codex."
+    }
+    child.close_stdin()
+    let start=std.sys.Clock.now()
+    loop {
+        if stop.load(.Acquire) || std.sys.Clock.now()-start>=89000000000 {
+            std.sys.IoChild.abort(move child)
+            return if stop.load(.Acquire) {"Stopped."} else {"Codex timed out. Try a shorter question."}
+        }
+        match try child.try_wait() {
+            .Ok(.Some(_)) => break
+            .Ok(.None) => std.sys.Clock.sleep(std.time.millis(100))
+            .Err(_) => {
+                std.sys.IoChild.abort(move child)
+                return "The Codex connection stopped."
+            }
+        }
+    }
+    let result=std.sys.IoChild.close(move child)?
+    if result.status!=std.sys.Exit.Code(0u8) || result.stdout.trim().is_empty() {
+        return "Codex returned no answer. Check your connection and run codex login status in Terminal."
+    }
+    result.stdout.trim()
+}
+
+pub fn agent_loop(bin:str,inbox:std.sync.Channel<str>,replies:std.sync.Channel<str>,stop:std.sync.Atomic<bool>) needs {std.sys.Process,std.sys.Clock} {
+    loop {
+        let .Ok(text)=try inbox.recv() else {break}
+        let response=ask_agent(bin,text,stop) ?? "Could not launch Codex. Check that the CLI is installed and signed in."
+        let _=replies.try_send(move response)
+    }
+}
+pub fn question(m:Monitor,concept:str) -> str {
+    let text="You are the Math Atlas tutor. Answer in plain text in under 110 words. Use Unicode math, no Markdown. Tools are off. Selected concept: $concept.\n"
+    for i in 0..m.lines.len() {
+        text.push(if i%2==0 {"Learner: "} else {"Tutor: "})
+        text.push(m.lines[i])
+        text.push("\n")
+    }
+    text.push("Learner: ")
+    text.push(m.prompt.trim())
+    move text
+}
+
+namespace atlas.probe
+pub fn main() -> u8 {
+    provide {std.sys.Host} {
+        let stop=std.sync.Atomic.new<bool>(false)
+        let reply=atlas.ask_agent("codex","Math Atlas connection check. Reply with just the value of 7 times 6.",stop) ?? "error"
+        std.sys.Stdio.eprintln(reply)
+        if reply.contains("42") {0u8} else {1u8}
+    }
+}

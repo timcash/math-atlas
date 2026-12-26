@@ -1,7 +1,7 @@
 namespace atlas
 
-@derive(Copy, Eq)
 pub enum Msg {
+    System, Poll, Send, Clear, Edit(str)
     Touch(u64,f32,f32,f32,f32,f32)
     Layout(u64)
     Beat(u64)
@@ -10,6 +10,8 @@ pub enum Msg {
 }
 
 pub struct State {
+    system:bool=false
+    meter:Monitor=Monitor {}
     d: Vec<f64>
     topics: Vec<Vec<str>>
     mode: u64 = 0
@@ -88,11 +90,13 @@ pub fn layout_name(f:u64) -> str {
 }
 
 pub fn draw(s: State, mut v:ui.View<Msg>) {
+    if s.system {panel(s,mut v);return}
     let w = v.width()
     let h = v.height()
     let p = lens(s,w,h)
     let bg = v.style(ui.Style {bg:.Some(gray(12,1.0)),clip_children:true})
     v.stack("scene",ui.Box {h:.Fill,style:bg}) { mut v =>
+        v.key(.Char {ch:'m'},ui.Mods {},.System)
         v.key(.Escape,ui.Mods {},.Back)
         v.key(.Right,ui.Mods {},.Advance(1))
         v.key(.Left,ui.Mods {},.Advance(249))
@@ -139,12 +143,48 @@ pub fn layout(mut s:State,m:u64) {
     s.settle=if m==4 {100} else {0}
     reset(mut s)
 }
-pub fn on(mut s:State,move msg:Msg,move cmds:ui.Cmds<Msg>) -> ui.Cmds<Msg> {
+pub fn on(mut s:State,move msg:Msg,move cmds:ui.Cmds<Msg>,inbox:std.sync.Channel<str>,replies:std.sync.Channel<str>,stop:std.sync.Atomic<bool>) -> ui.Cmds<Msg> needs {Counters,atlas.movie.Mac} {
     let old_focus=s.focus
     let was_playing=s.playing
     let old_detail=s.detail
     let new_beat=false
     match msg {
+        .System => {
+            s.system= !s.system
+            s.playing=false
+            s.drag=0
+            if s.system {measure(mut s.meter)}
+        }
+        .Poll => {
+            s.meter.polling=false
+            if s.system {measure(mut s.meter)}
+            if s.meter.pending {
+                if replies.try_recv() is .Ok(reply) {
+                    s.meter.pending=false
+                    s.meter.status=""
+                    s.meter.lines.push(reply)
+                }
+            }
+        }
+        .Edit(value) => s.meter.prompt=value
+        .Send => {
+            if s.meter.pending {stop.store(true,.Release)}
+            else if !s.meter.prompt.trim().is_empty() {
+                if s.meter.prompt.len()>3000 {s.meter.status="Keep the question under 3,000 bytes."}
+                else {
+                    if s.meter.lines.len()>=8 {s.meter.lines=s.meter.lines.slice(2,8)}
+                    let text=question(s.meter,s.topics[s.focus][0])
+                    stop.store(false,.Release)
+                    if inbox.try_send(move text) is .Ok(_) {
+                        s.meter.lines.push(s.meter.prompt.trim())
+                        s.meter.prompt=""
+                        s.meter.pending=true
+                        s.meter.status="Thinking…"
+                    } else {s.meter.status="Codex is busy. Please try again."}
+                }
+            }
+        }
+        .Clear => if !s.meter.pending {s.meter.lines.clear();s.meter.status="";s.meter.prompt=""}
         .Touch(kind,x,y,w,h,dy) => touch(mut s,kind,x,y,w,h,dy)
         .Layout(m) => layout(mut s,m)
         .Advance(i) => {s.focus=(s.focus+i)%N; s.tick=0}
@@ -152,7 +192,7 @@ pub fn on(mut s:State,move msg:Msg,move cmds:ui.Cmds<Msg>) -> ui.Cmds<Msg> {
         .Product => {s.detail=true; s.focus=246; s.tick=0; s.playing=false; s.angle=TAU/6.0}
         .Toggle => s.playing = !s.playing
         .Open => s.detail = !s.detail
-        .Back => if s.detail {s.detail=false} else {reset(mut s)}
+        .Back => if s.system {s.system=false} else if s.detail {s.detail=false} else {reset(mut s)}
         .Reset => {
             if s.detail {s.angle=TAU*0.25; s.playing=false}
             else {reset(mut s)}
@@ -175,6 +215,10 @@ pub fn on(mut s:State,move msg:Msg,move cmds:ui.Cmds<Msg>) -> ui.Cmds<Msg> {
         }
     }
     // A slow frame must never change the time a caption stays on screen.
+    if (s.system || s.meter.pending) && !s.meter.polling {
+        s.meter.polling=true
+        cmds.after(std.time.millis(1000),.Poll)
+    }
     if old_detail!=s.detail || old_focus!=s.focus {s.tick=0}
     if new_beat || was_playing!=s.playing || old_detail!=s.detail || old_focus!=s.focus {
         s.timer+=1
@@ -187,6 +231,27 @@ pub fn on(mut s:State,move msg:Msg,move cmds:ui.Cmds<Msg>) -> ui.Cmds<Msg> {
     move cmds
 }
 pub fn main() -> u8 {
-    let state=State {d:dataset(),topics:course()}
-    provide { ui.WindowHost } { ui.run("Math Atlas",1200.0,760.0,move state,draw,on) }
+    provide {ui.WindowHost,Counters,atlas.movie.Mac,std.sys.Host,std.tasks.PoolTasks} {
+        let home=std.sys.Env.var("HOME") ?? ""
+        let local="$home/.local/bin/codex"
+        let app="/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex"
+        let bin=if std.sys.Fs.exists(local) ?? false {local.clone()} else if std.sys.Fs.exists(app) ?? false {app.clone()} else {"codex"}
+        let inbox=std.sync.Channel.new<str>(1)
+        let replies=std.sync.Channel.new<str>(1)
+        let stop=std.sync.Atomic.new<bool>(false)
+        let start_in_system=std.os.args().contains("--system")
+        let code=scope {
+            let worker=fork {agent_loop(bin,inbox,replies,stop)}
+            let state=State {d:dataset(),topics:course(),system:start_in_system}
+            if start_in_system {measure(mut state.meter)}
+            let rc=ui.run("Math Atlas",1200.0,760.0,move state,draw,|mut s,move msg,move cmds| on(mut s,move msg,move cmds,inbox,replies,stop))
+            stop.store(true,.Release)
+            inbox.close()
+            std.tasks.Task.join_ok(move worker)
+            rc
+        }
+        std.sync.Channel.release(move inbox)
+        std.sync.Channel.release(move replies)
+        code
+    }
 }

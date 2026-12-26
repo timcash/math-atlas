@@ -1,0 +1,137 @@
+namespace atlas.infer
+
+@derive(Copy) @repr(transparent) pub struct Ref { priv raw:u64 }
+pub extern service ML {
+    @objc_class("MLModelConfiguration") fn config() -> Ref
+    @objc_class("MLModel") fn model() -> Ref
+    @objc_class("MLMultiArray") fn array() -> Ref
+    @objc_class("NSMutableArray") fn list() -> Ref
+    @objc_class("NSNumber") fn number() -> Ref
+    @objc_class("MLFeatureValue") fn feature() -> Ref
+    @objc_class("MLDictionaryFeatureProvider") fn provider() -> Ref
+    @objc_class("NSString") fn string() -> Ref
+    @objc_class("NSURL") fn url() -> Ref
+    @objc_class("NSDictionary") fn dict() -> Ref
+    @objc("stringWithUTF8String:") fn key(cls:Ref,s:std.ffi.CStr) -> Ref
+    @objc("alloc") fn alloc(cls:Ref) -> Ref
+    @objc("init") fn init(obj:Ref) -> Ref
+    @objc("initWithBytes:length:encoding:") fn text(o:Ref,@ptr bytes:[u8],n:u64,enc:u64) -> Ref
+    @objc("fileURLWithPath:") fn path(cls:Ref,s:Ref) -> Ref
+    @objc("release") fn release(obj:Ref)
+    @objc("setComputeUnits:") fn units(cfg:Ref,units:i64)
+    @objc("modelWithContentsOfURL:configuration:error:") fn open(cls:Ref,url:Ref,cfg:Ref,error:u64) -> Ref
+    @objc("array") fn dims(cls:Ref) -> Ref
+    @objc("addObject:") fn add(obj:Ref,item:Ref)
+    @objc("numberWithLongLong:") fn num(cls:Ref,n:i64) -> Ref
+    @objc("initWithShape:dataType:error:") fn tensor(obj:Ref,dims:Ref,kind:i64,error:u64) -> Ref
+    @objc("featureValueWithMultiArray:") fn wrap(cls:Ref,input:Ref) -> Ref
+    @objc("dictionaryWithObject:forKey:") fn entry(cls:Ref,value:Ref,key:Ref) -> Ref
+    @objc("initWithDictionary:error:") fn input(obj:Ref,d:Ref,error:u64) -> Ref
+    @objc("predictionFromFeatures:error:") fn predict(model:Ref,f:Ref,error:u64) -> Ref
+    @objc("featureValueForName:") fn get(obj:Ref,name:Ref) -> Ref
+    @objc("multiArrayValue") fn result(value:Ref) -> Ref
+    @objc("dataPointer") fn data(value:Ref) -> u64
+    @objc("dataType") fn dtype(value:Ref) -> i64
+    @objc("count") fn count(value:Ref) -> i64
+    @objc("strides") fn strides(value:Ref) -> Ref
+    @objc("objectAtIndex:") fn item(value:Ref,i:u64) -> Ref
+    @objc("longLongValue") fn integer(value:Ref) -> i64
+    fn write(dst:u64,@ptr src:[f32],size:u64) -> u64 = "memcpy"
+    fn read(@ptr mut dst:[f32],src:u64,size:u64) -> u64 = "memcpy"
+}
+priv fn dense(a:Ref,channels:i64) -> bool needs {ML} {
+    if a.raw==0 || ML.dtype(a)!=65568 || ML.count(a)!=channels*16384 {return false}
+    let strides=ML.strides(a)
+    let n=ML.count(strides)
+    if n<3 {return false}
+    ML.integer(ML.item(strides,(n-1).to_u64()))==1 &&
+    ML.integer(ML.item(strides,(n-2).to_u64()))==128 &&
+    (channels==1 || ML.integer(ML.item(strides,(n-3).to_u64()))==16384)
+}
+priv fn run(path:str,units:i64,delta:f32) -> bool needs {ML,atlas.movie.Mac,std.sys.Stdio,std.sys.Clock} {
+    let pool=atlas.movie.Mac.push()
+    defer atlas.movie.Mac.pop(pool)
+    let name=ML.text(ML.alloc(ML.string()),path,path.len(),4)
+    defer ML.release(name)
+    let config=ML.init(ML.alloc(ML.config()))
+    defer ML.release(config)
+    ML.units(config,units)
+    let model=ML.open(ML.model(),ML.path(ML.url(),name),config,0)
+    if model.raw==0 {std.sys.Stdio.eprintln("Failed to open compiled model");return false}
+    let shape=ML.dims(ML.list())
+    for n in [1i64,4,128,128] {ML.add(shape,ML.num(ML.number(),n))}
+    let tensor=ML.tensor(ML.alloc(ML.array()),shape,65568,0)
+    defer ML.release(tensor)
+    if !dense(tensor,4) {return false}
+    let dict=ML.entry(ML.dict(),ML.wrap(ML.feature(),tensor),ML.key(ML.string(),c"geometry"))
+    let provider=ML.input(ML.alloc(ML.provider()),dict,0)
+    defer ML.release(provider)
+    if provider.raw==0 {return false}
+    let key=ML.key(ML.string(),c"mask")
+    let planes=Vec.filled<f32>(65536,0.0)
+    let pred=Vec.filled<f32>(16384,0.0)
+    let masks=Vec.filled<bool>(16384,false)
+    let hits:u64=0
+    let union_count:u64=0
+    let copy_hits:u64=0
+    let copy_union:u64=0
+    let elapsed:u64=0
+    let direct:u64=0
+    let fill:u64=0
+    for frame:u64 in 0..97 {
+        let inner=atlas.movie.Mac.push()
+        defer atlas.movie.Mac.pop(inner)
+        let t=(frame.to_f32()+0.37)*6.283185/96.0
+        let (s,c)=std.f32.sin_cos(t)
+        let (sn,cs)=std.f32.sin_cos(t-delta)
+        let start=std.sys.Clock.now()
+        for i:u64 in 0..16384 {
+            let x=(i%128).to_f32()*0.025-1.0875
+            let y=(i/128).to_f32()*0.025-1.5875
+            let input=atlas.learn.features(x,y,atlas.learn.inside(x,y,sn,cs),s,c)
+            for j:u64 in 0..4 {planes[j*16384+i]=input[j]}
+        }
+        let addr=ML.data(tensor)
+        if addr==0 {return false}
+        let _=ML.write(addr,planes,65536*4)
+        let begin=std.sys.Clock.now()
+        let output=ML.predict(model,provider,0)
+        if output.raw==0 {return false}
+        let matrix=ML.result(ML.get(output,key))
+        if !dense(matrix,1) || ML.data(matrix)==0 {return false}
+        let _=ML.read(mut pred,ML.data(matrix),16384*4)
+        let end=std.sys.Clock.now()
+        for i:u64 in 0..16384 {
+            let x=(i%128).to_f32()*0.025-1.0875
+            let y=(i/128).to_f32()*0.025-1.5875
+            masks[i]=atlas.learn.inside(x,y,s,c)
+        }
+        if frame==0 {continue}
+        direct+=std.sys.Clock.now()-end
+        elapsed+=end-begin
+        fill+=begin-start
+        for i:u64 in 0..16384 {
+            let truth=masks[i]
+            let copied=planes[i]>0.5
+            let predicted=pred[i]>=0.5
+            if truth && predicted {hits+=1}
+            if truth || predicted {union_count+=1}
+            if truth && copied {copy_hits+=1}
+            if truth || copied {copy_union+=1}
+        }
+    }
+    std.sys.Stdio.eprintln("Compute policy $units   /   96 frames   /   IoU $hits/$union_count   /   copy $copy_hits/$copy_union")
+    std.sys.Stdio.eprintln("Mean microseconds   /   input ${fill/96000}   /   predict and read ${elapsed/96000}   /   exact mask ${direct/96000}")
+    hits>0 && copy_hits>0 && union_count>0 && copy_union>0
+}
+pub fn main() -> u8 {
+    provide {ML,atlas.movie.Mac,std.sys.Host} {
+        let args=std.os.args()
+        if args.len()!=1 || !args[0].ends_with(".mlmodelc") {return 2}
+        for delta in [0.16f32,0.014959965f32] {
+            std.sys.Stdio.eprintln("Angle increment $delta rad")
+            if !run(args[0],0,delta) || !run(args[0],3,delta) {return 1}
+        }
+        0u8
+    }
+}

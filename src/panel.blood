@@ -1,0 +1,150 @@
+namespace atlas
+
+pub fn gib(bytes:u64) -> str {
+    let n=(bytes*10+536870912)/1073741824
+    "${n/10}.${n%10}"
+}
+
+priv fn series(m:Monitor,col:u64,w:f32,mut v:ui.View<Msg>) {
+    v.canvas("activity",ui.Size {w,h:67.0}) {mut c,_ =>
+        for j:u64 in 0..3 {
+            let y=4.0+j.to_f32()*29.0
+            c.line(pt(0.0,y),pt(w,y),stroke(gray(65,0.6),0.8))
+        }
+        let n=std.num.min(60,m.samples)
+        for i in 0..n {
+            let z=m.history[col*60+(m.samples-1-i)%60]
+            if z>100 {continue}
+            let x=w-3.0-(w-6.0)*i.to_f32()/59.0
+            let y=62.0-0.58*z.to_f32()
+            if i==0 {c.arc(pt(x,y),1.75,0.0,6.284,stroke(ice(1.0),3.5))}
+            if i+1<n {
+                let prev=m.history[col*60+(m.samples-2-i)%60]
+                if prev<=100 {
+                    c.line(pt(x,y),pt(x-(w-6.0)/59.0,62.0-0.58*prev.to_f32()),stroke(ice(1.0),1.65))
+                }
+            }
+        }
+    }
+}
+
+priv fn metric(m:Monitor,i:u64,w:f32,mut v:ui.View<Msg>) {
+    let title=match i {0=>"CPU",1=>"GPU",2=>"MEMORY",3=>"DISK",_=>"NPU"}
+    let value=match i {
+        0 => if m.samples<2 {"…"} else {"${m.cpu}%"}
+        1 => if m.gpu<=100 {"${m.gpu}%"} else {"—"}
+        2 => "${gib(m.used)} GiB"
+        3 => "${gib(m.available)} GiB"
+        _ => if m.ane>0 {"${m.ane} cores"} else {"—"}
+    }
+    let detail=match i {
+        0 => "${m.count} logical cores"
+        1 => if m.gpu_cores>0 {"${m.gpu_cores} cores   /   Metal"} else {"Metal"}
+        2 => "Used of ${gib(m.total)} GiB"
+        3 => "Free of ${gib(m.disk)} GiB"
+        _ => if m.ane>0 {"Core ML available"} else {"Unavailable"}
+    }
+    let cap=v.style(ui.Style {color:.Some(gray(174,1.0)),font:ui.Font.sized(12.0,ui.FACE_MONO)})
+    let main=v.style(ui.Style {color:.Some(gray(249,1.0)),font:ui.Font.sized(if w<175.0 {19.0} else {26.0},ui.FACE_MEDIUM)})
+    let sub=v.style(ui.Style {color:.Some(gray(203,1.0)),font:ui.Font.sized(13.0,ui.FACE_REGULAR)})
+    v.col_ix(i,ui.Box {w:.Fixed(w),gap:8.0}) {mut v =>
+        v.text("metric",title,cap)
+        v.text("value",value,main)
+        v.text("unit",detail,sub)
+        if i<2 {series(m,i,w,mut v)}
+        else {
+            v.canvas("meter",ui.Size {w,h:67.0}) {mut c,_ =>
+                if i==4 {
+                    for j in 0..std.num.min(m.ane,32) {
+                        let span=(w-6.0)/m.ane.to_f32()
+                        let x=span*(j.to_f32()+0.5)
+                        c.line(pt(x,21.0),pt(x,44.0),stroke(gray(188,0.95),span*0.48))
+                    }
+                } else {
+                    let used=if i==2 {utilization(m.used,m.total)} else {100-utilization(m.available,m.disk)}
+                    c.line(pt(3.0,32.0),pt(w-3.0,32.0),stroke(gray(54,1.0),5.0))
+                    c.line(pt(3.0,32.0),pt(3.0+(w-6.0)*used.to_f32()/100.0,32.0),stroke(white_ink(),5.0))
+                }
+            }
+        }
+        let hint=match i {
+            0 => "Load  /  60 s"
+            1 => "Load  /  60 s"
+            2 => if m.pressure>1 {"High pressure"} else if m.pressure==1 {"Normal pressure"} else {"Pressure unknown"}
+            3 => "Data volume"
+            _ => "Core count only"
+        }
+        v.text("hint",hint,cap)
+    }
+}
+
+priv fn white_ink() -> ui.Color {gray(228,1.0)}
+
+pub fn panel(s:State,mut v:ui.View<Msg>) {
+    let w=v.width()
+    let h=v.height()
+    let margin:f32=if w<880.0 {14.0} else {34.0}
+    let span=w-2.0*margin
+    let band=std.num.max(60.0,(span-80.0)/5.0)
+    let m=s.meter
+    let root=v.style(ui.Style {bg:.Some(gray(14,1.0)),clip_children:true})
+    let cap=v.style(ui.Style {color:.Some(gray(159,1.0)),font:ui.Font.sized(12.0,ui.FACE_MONO)})
+    let focus=v.style(ui.Style {color:.Some(ice(1.0)),font:ui.Font.sized(12.0,ui.FACE_MONO)})
+    let heading=v.style(ui.Style {color:.Some(white_ink()),font:ui.Font.sized(25.0,ui.FACE_MEDIUM)})
+    let body=v.style(ui.Style {color:.Some(white_ink()),font:ui.Font.sized(16.0,ui.FACE_REGULAR)})
+    let btn=v.style(ui.Style {bg:.Some(gray(39,1.0)),color:.Some(white_ink()),radius:7.0,font:ui.Font.sized(13.0,ui.FACE_MEDIUM)})
+    let send=v.style(ui.Style {bg:.Some(ice(1.0)),color:.Some(gray(11,1.0)),radius:7.0,font:ui.Font.sized(15.0,ui.FACE_SEMIBOLD)})
+    let field=v.style(ui.Style {bg:.Some(gray(28,1.0)),border:.Some(gray(87,1.0)),border_w:1.0,radius:7.0,color:.Some(white_ink()),pad:ui.Insets.xy(14.0,10.0),font:ui.Font.sized(16.0,ui.FACE_REGULAR)})
+    v.col("system",ui.Box {style:root,h:.Fill,pad:ui.Insets.xy(margin,28.0),gap:18.0}) {mut v =>
+        v.key(.Escape,ui.Mods {},.Back)
+        v.key(.Enter,ui.Mods {},.Send)
+        v.key(.Char {ch:'f'},ui.Mods {cmd:true,ctrl:true},.Full)
+        v.row("title",ui.Box {align:.Center}) {mut v =>
+            v.text_box("app","Math Atlas    /    System",.Fill,.Hug,heading)
+            v.button_box("back","←  Back   Esc",.Fixed(114.0),.Fixed(34.0),btn,.Back)
+        }
+        v.scroll("content",ui.Box {h:.Fill,gap:22.0}) {mut v =>
+            v.row("telemetry",ui.Box {gap:20.0}) {mut v =>
+                for i:u64 in 0..5 {metric(m,i,band,mut v)}
+            }
+            if h>600.0 && m.count>0 {
+                v.row("cores",ui.Box {gap:8.0}) {mut v =>
+                    let cw=(span+8.0)/m.count.to_f32()-8.0
+                    for i in 0..m.count {
+                        v.col_ix(i,ui.Box {w:.Fixed(cw),gap:8.0}) {mut v =>
+                            v.text("n","C${i+1}",cap)
+                            v.canvas("bar",ui.Size {w:cw,h:7.0}) {mut c,_ =>
+                                c.line(pt(2.0,3.0),pt(cw-2.0,3.0),stroke(gray(60,1.0),4.0))
+                                if m.samples>1 {c.line(pt(2.0,3.0),pt(2.0+(cw-4.0)*m.loads[i].to_f32()/100.0,3.0),stroke(ice(1.0),4.0))}
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        v.row("agent",ui.Box {align:.Center,gap:12.0}) {mut v =>
+            v.text_box("scope","CODEX    /    READ ONLY    /    ${s.topics[s.focus][0]}",.Fill,.Hug,focus)
+            if !m.status.is_empty() {v.text("state",m.status,cap)}
+            if !m.pending {v.button_box("clear","Clear",.Fixed(74.0),.Fixed(29.0),btn,.Clear)}
+        }
+        v.scroll("messages",ui.Box {h:.Fixed(std.num.max(72.0,h*0.31)),gap:16.0}) {mut v =>
+            if m.lines.len()==0 {
+                v.text_box("tip","Ask about the selected concept or a mathematical experiment.",.Fill,.Hug,body)
+                v.text_box("privacy","Send shares your question, recent chat and the concept title with Codex. Hardware readings stay on this Mac.",.Fill,.Hug,cap)
+            }
+            let pairs=(m.lines.len()+1)/2
+            for j in 0..pairs {
+                let idx=(pairs-1-j)*2
+                v.col_ix(idx,ui.Box {gap:9.0}) {mut v =>
+                    v.text_box("q",m.lines[idx],.Fill,.Hug,focus)
+                    if idx+1<m.lines.len() {v.text_box("a",m.lines[idx+1],.Fill,.Hug,body)}
+                }
+            }
+        }
+        v.row("compose",ui.Box {gap:12.0,align:.Center}) {mut v =>
+            v.field("question","Ask Codex",m.prompt,ui.FieldSpec {h:.Fixed(48.0),style:field},|move value| .Edit(value))
+            v.button_box("send",if m.pending {"Stop"} else {"Send  ↵"},.Fixed(106.0),.Fixed(48.0),send,.Send)
+        }
+    }
+    if !m.polling {v.reply=.Some(.Poll)}
+}

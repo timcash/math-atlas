@@ -1,0 +1,76 @@
+namespace atlas.learn
+
+// Narrow Core ML model writer for this particular dense pixel network.
+// Field numbers follow Apple's Model, FeatureTypes and NeuralNetwork protobufs.
+priv fn varint(mut b:std.bytes.Bytes,x:u64) {
+    let n=x
+    while n>=128 {b.push_byte((128+n%128).to_u8());n/=128}
+    b.push_byte(n.to_u8())
+}
+priv fn num(mut b:std.bytes.Bytes,field:u64,n:u64) {
+    varint(mut b,field*8)
+    varint(mut b,n)
+}
+priv fn put(mut b:std.bytes.Bytes,field:u64,data:[u8]) {
+    varint(mut b,field*8+2)
+    varint(mut b,data.len())
+    b.push_bytes(data)
+}
+priv fn feature(name:str,channels:u64) -> std.bytes.Bytes {
+    let array=std.bytes.Bytes.new()
+    for d in [1u64,channels,128,128] {num(mut array,1,d)}
+    num(mut array,2,65568)
+    let kind=std.bytes.Bytes.new()
+    put(mut kind,5,array)
+    let desc=std.bytes.Bytes.new()
+    put(mut desc,1,name)
+    put(mut desc,3,kind)
+    move desc
+}
+priv fn weights(mut layer:std.bytes.Bytes,id:u64,w:[f32]) {
+    let raw=std.bytes.Bytes.new()
+    for x in w {raw.push_u32_le(x.to_bits())}
+    let packed=std.bytes.Bytes.new()
+    put(mut packed,1,raw)
+    put(mut layer,id,packed)
+}
+priv fn layer(mut net:std.bytes.Bytes,input:str,output:str,tag:u64,spec:std.bytes.Bytes) {
+    let item=std.bytes.Bytes.new()
+    put(mut item,1,output)
+    put(mut item,2,input)
+    put(mut item,3,output)
+    put(mut item,tag,spec)
+    put(mut net,1,item)
+}
+priv fn conv(mut net:std.bytes.Bytes,input:str,output:str,w:[f32],bias:[f32]) {
+    let p=std.bytes.Bytes.new()
+    num(mut p,1,bias.len())
+    num(mut p,2,w.len()/bias.len())
+    num(mut p,10,1)
+    for _ in 0..2 {num(mut p,20,1);num(mut p,30,1)}
+    put(mut p,50,"")
+    num(mut p,70,1)
+    weights(mut p,90,w)
+    weights(mut p,91,bias)
+    layer(mut net,input,output,100,p)
+}
+pub fn encode(w:[f32]) -> Vec<u8> {
+    let desc=std.bytes.Bytes.new()
+    put(mut desc,1,feature("geometry",4))
+    put(mut desc,10,feature("mask",1))
+    let net=std.bytes.Bytes.new()
+    num(mut net,5,1)
+    conv(mut net,"geometry","hidden",w[0..64],w[64..80])
+    let relu=std.bytes.Bytes.new()
+    put(mut relu,10,"")
+    layer(mut net,"hidden","positive",130,relu)
+    conv(mut net,"positive","score",w[80..96],w[96..97])
+    let sigmoid=std.bytes.Bytes.new()
+    put(mut sigmoid,40,"")
+    layer(mut net,"score","mask",130,sigmoid)
+    let file=std.bytes.Bytes.new()
+    num(mut file,1,4)
+    put(mut file,2,desc)
+    put(mut file,500,net)
+    std.bytes.Bytes.into_vec(move file)
+}

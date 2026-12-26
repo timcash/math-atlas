@@ -1,0 +1,91 @@
+namespace atlas.learn
+
+// Per-pixel classifier. A 1x1 convolution is the same affine map at every
+// pixel. 4 input planes -> 16 ReLUs -> 1 logit -> sigmoid. 97 parameters.
+// Training uses random points in the plane and exact parametric coordinates.
+// It never reads the target mask as a feature.
+pub struct Net {
+    w:[f32;97]=[0.0;97]
+    m:[f32;97]=[0.0;97]
+    v:[f32;97]=[0.0;97]
+}
+pub fn inside(x:f32,y:f32,s:f32,c:f32) -> bool {
+    if s.abs()<0.000001 {return false}
+    let v=y/s
+    let u=x-v*c
+    u>=0.0 && u<=1.0 && v>=0.0 && v<=1.0
+}
+pub fn features(x:f32,y:f32,prev:bool,s:f32,c:f32) -> [f32;4] {
+    // Signed plane coordinates p∧b and a∧p, oriented using a∧b.
+    let sign:f32=if s<0.0 {-1.0} else {1.0}
+    [if prev {1.0} else {0.0},(x*s-y*c)*sign,y*sign,s.abs()]
+}
+priv fn uniform(mut seed:[u64]) -> f32 {
+    seed[0]=(1664525*seed[0]+1013904223)%4294967296
+    seed[0].to_f32()/4294967296.0
+}
+pub fn predict(w:[f32],x:[f32],mut h:[f32]) -> f32 {
+    let logit=w[96]
+    for j:u64 in 0..16 {
+        let z=w[64+j]
+        for i:u64 in 0..4 {z+=w[j*4+i]*x[i]}
+        h[j]=std.num.max(0.0,z)
+        logit+=w[80+j]*h[j]
+    }
+    1.0/(1.0+std.f32.exp(-logit))
+}
+pub fn train(mut net:Net) {
+    let seed:[u64;1]=[1739u64]
+    for i:u64 in 0..96 {net.w[i]=uniform(mut seed)-0.5}
+    let h:[f32;16]=[0.0;16]
+    let b1:f32=1.0
+    let b2:f32=1.0
+    for step:u64 in 0..5000 {
+        let grad:[f32;97]=[0.0;97]
+        for _ in 0..96 {
+            let t=6.283185*uniform(mut seed)
+            let (s,c)=std.f32.sin_cos(t)
+            let (sn,cs)=std.f32.sin_cos(t-0.65*uniform(mut seed))
+            let px=3.2*uniform(mut seed)-1.1
+            let py=2.2*uniform(mut seed)-1.1
+            let x=features(px,py,inside(px,py,sn,cs),s,c)
+            let target:f32=if inside(px,py,s,c) {1.0} else {0.0}
+            let e=predict(net.w,x,mut h)-target
+            grad[96]+=e
+            for j:u64 in 0..16 {
+                grad[80+j]+=e*h[j]
+                if h[j]<=0.0 {continue}
+                let d=e*net.w[80+j]
+                grad[64+j]+=d
+                for i:u64 in 0..4 {grad[j*4+i]+=d*x[i]}
+            }
+        }
+        b1*=0.9
+        b2*=0.999
+        let lr:f32=if step<4100 {0.026} else {0.005}
+        for i:u64 in 0..97 {
+            let g=grad[i]/96.0
+            net.m[i]=0.9*net.m[i]+0.1*g
+            net.v[i]=0.999*net.v[i]+0.001*g*g
+            net.w[i]-=lr*(net.m[i]/(1.0-b1))/(std.f32.sqrt(net.v[i]/(1.0-b2))+0.0000001)
+        }
+    }
+}
+
+pub fn main() -> u8 {
+    provide {std.sys.Host} {
+        let args=std.os.args()
+        if args.len()!=1 || !args[0].ends_with(".mlmodel") || (std.sys.Fs.exists(args[0]) ?? true) {
+            std.sys.Stdio.eprintln("Choose a new .mlmodel filename")
+            return 2
+        }
+        let model=Net {}
+        let start=std.sys.Clock.now()
+        train(mut model)
+        let elapsed=(std.sys.Clock.now()-start)/1000000
+        let data=encode(model.w)
+        if (try std.sys.Fs.write(args[0],data)) is .Err(_) {return 3}
+        std.sys.Stdio.eprintln("Trained 97 parameters on 480000 samples in ${elapsed} ms")
+        0u8
+    }
+}

@@ -74,3 +74,29 @@ Arguments after the filename are height (720, 1080, 1440 or 2160), FPS (24, 30 o
 The Blood timeline samples exact rational frame times. The CPU evaluates geometry, Metal draws it offscreen, and Blood reads BGRA pixels directly into a locked Core Video buffer. AVFoundation requires a hardware encoder. The renderer waits for writer capacity, drains temporary objects every frame and checks system memory pressure every 30 frames. Monitor disk space on long exports. MP4 output uses a temporary sibling and a hard link for safe publication on APFS.
 
 For a new custom shot, follow `src/product.blood`, assign a shot key and add it to `plan`, `sample` and `Film.draw` in `src/movie.blood`. Keep geometry independent of the interactive clock. The force simulation is sequential. Other shots use direct time sampling.
+
+## System and tutor
+
+Press M or click System on the map. CPU ticks, Metal device activity, estimated physical memory use, memory pressure and free space on the data volume refresh about once per second. Core ML reports the Neural Engine core count and availability. The bars in that section are hardware inventory, not utilization. Escape returns to the previous screen.
+
+The chat field uses the signed-in Codex CLI with a read-only sandbox and shell tools, plugins, apps and additional agents disabled. Each Send starts one ephemeral process with the question, selected title and at most three previous exchanges on stdin. It does not join an existing conversation. Hardware samples stay local. Stop cancels the current child. Clear removes the in-memory chat. Internet and a Codex login are required only for chat.
+
+## A small learned rasterizer
+
+The Blood trainer fits a 4→16→1 pixel classifier with Adam and outputs a Core ML neural network. Its inputs are the previous binary mask plus three geometric features of the next pose, computed from oriented wedge products. The target is the exact binary mask of the new parallelogram. The coordinates use the plane before projection. There is no training on photos, colors or text. One-step validation uses the true previous mask, not a chain of predictions.
+
+```sh
+mkdir -p build
+blood run --release atlas.learn.main -- build/Mask.mlmodel
+xcrun coremlcompiler compile build/Mask.mlmodel build
+blood run --release atlas.infer.main -- build/Mask.mlmodelc
+```
+
+96 test poses at 128×128 on this M3 Pro yielded the following pooled intersection over union. The large step was 0.16 rad. The small step was 2π/420 rad. Core ML policy 3 allows the CPU and Neural Engine, so these timings do not prove individual operations ran on the accelerator.
+
+| Increment | Prior mask | CPU model | CPU + Neural Engine allowed |
+| --- | ---: | ---: | ---: |
+| Large | 70.5% | 96.9% | 96.9% |
+| Small | 96.4% | 97.3% | 97.3% |
+
+For the small step, direct CPU rasterization took 13 µs. With policy 3 the model took 252 µs including readback, plus 20 µs for inputs. The comparison only covers the mask. Film rendering keeps the exact path. The model writer implements a small subset of Apple's Core ML protobuf format in Blood.

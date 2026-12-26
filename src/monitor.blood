@@ -1,0 +1,162 @@
+namespace atlas
+
+@repr(transparent) @derive(Copy) pub struct DeviceRef { priv raw:u64 }
+
+// Native read-only counters. The single Mach allocation per sample is released
+// in the same scope. No subprocess, shell, sudo or persistent monitoring daemon.
+pub extern service Counters {
+    fn host() -> u32 = "mach_host_self"
+    fn task() -> u32 = "mach_task_self"
+    fn drop_port(task:u32,name:u32) -> i32 = "mach_port_deallocate"
+    fn cpu(host:u32,flavor:i32,@ptr mut count:[u32],@ptr mut addr:[u64],@ptr mut words:[u32]) -> i32 = "host_processor_info"
+    fn copy(@ptr mut dst:[u32],src:u64,bytes:u64) -> u64 = "memcpy"
+    fn free(task:u32,addr:u64,bytes:u64) -> i32 = "mach_vm_deallocate"
+    fn vm(host:u32,flavor:i32,@ptr mut data:[u32],@ptr mut size:[u32]) -> i32 = "host_statistics64"
+    fn disk(path:std.ffi.CStr,@ptr mut data:[u64]) -> i32 = "statfs"
+    fn info(name:std.ffi.CStr,@ptr mut value:[u64],@ptr mut size:[u64],newval:u64,len:u64) -> i32 = "sysctlbyname"
+    fn match_gpu(name:std.ffi.CStr) -> u64 = "IOServiceMatching"
+    fn gpu(port:u32,dict:u64) -> u32 = "IOServiceGetMatchingService"
+    fn stat(service:u32,key:DeviceRef,allocator:u64,options:u32) -> DeviceRef = "IORegistryEntryCreateCFProperty"
+    fn release(obj:DeviceRef) = "CFRelease"
+    fn drop_service(service:u32) -> i32 = "IOObjectRelease"
+    @objc_class("NSString") fn string() -> DeviceRef
+    @objc("stringWithUTF8String:") fn key(cls:DeviceRef,text:std.ffi.CStr) -> DeviceRef
+    @objc("objectForKey:") fn lookup(obj:DeviceRef,key:DeviceRef) -> DeviceRef
+    @objc("unsignedLongLongValue") fn value(obj:DeviceRef) -> u64
+    @objc_class("MLModel") fn model() -> DeviceRef
+    @objc_class("MLNeuralEngineComputeDevice") fn neural() -> DeviceRef
+    @objc("availableComputeDevices") fn devices(cls:DeviceRef) -> DeviceRef
+    @objc("count") fn count(array:DeviceRef) -> u64
+    @objc("objectAtIndex:") fn item(array:DeviceRef,i:u64) -> DeviceRef
+    @objc("isKindOfClass:") fn instance(obj:DeviceRef,cls:DeviceRef) -> bool
+    @objc("totalCoreCount") fn cores(obj:DeviceRef) -> u64
+}
+
+pub struct Monitor {
+    previous:[u32;256]=[0u32;256]
+    loads:[u64;64]=[0u64;64]
+    history:[u64;120]=[0u64;120]
+    samples:u64=0
+    count:u64=0
+    cpu:u64=0
+    gpu:u64=101
+    gpu_cores:u64=0
+    ane:u64=0
+    total:u64=0
+    page_size:u64=0
+    used:u64=0
+    disk:u64=0
+    available:u64=0
+    pressure:u64=0
+    prompt:str=""
+    pending:bool=false
+    lines:Vec<str>=[]
+    status:str=""
+    polling:bool=false
+}
+
+pub fn utilization(busy:u64,total:u64) -> u64 {
+    if total==0 {0} else {std.num.min(100,(busy*100+total/2)/total)}
+}
+priv fn read_cpu(mut m:Monitor,host:u32,task:u32) needs {Counters} {
+    let count:[u32;1]=[0u32]
+    let words:[u32;1]=[0u32]
+    let addr:[u64;1]=[0u64]
+    if Counters.cpu(host,2,mut count,mut addr,mut words)!=0 {return}
+    let bytes=words[0].to_u64()*4
+    defer {let _=Counters.free(task,addr[0],bytes)}
+    if addr[0]==0 || count[0]>64 || words[0]!=count[0]*4 {return}
+    let data:[u32;256]=[0u32;256]
+    let _=Counters.copy(mut data,addr[0],bytes)
+    let total:u64=0
+    let busy:u64=0
+    for i in 0..count[0].to_u64() {
+        let ticks:u64=0
+        let active:u64=0
+        for j:u64 in 0..4 {
+            let k=i*4+j
+            let dx=(4294967296u64+data[k].to_u64()-m.previous[k].to_u64())%4294967296u64
+            if j!=2 {active+=dx}
+            ticks+=dx
+            m.previous[k]=data[k]
+        }
+        m.loads[i]=utilization(active,ticks)
+        total+=ticks
+        busy+=active
+    }
+    m.count=count[0].to_u64()
+    m.cpu=utilization(busy,total)
+}
+
+priv fn read_gpu(mut m:Monitor) needs {Counters} {
+    m.gpu=101
+    let matching=Counters.match_gpu(c"AGXAccelerator")
+    if matching==0 {return}
+    let service=Counters.gpu(0,matching)
+    if service==0 {return}
+    defer {let _=Counters.drop_service(service)}
+    let cls=Counters.string()
+    let stats=Counters.stat(service,Counters.key(cls,c"PerformanceStatistics"),0,0)
+    if stats.raw!=0 {
+        defer Counters.release(stats)
+        let val=Counters.lookup(stats,Counters.key(cls,c"Device Utilization %"))
+        if val.raw!=0 {m.gpu=Counters.value(val)}
+    }
+    if m.gpu_cores==0 {
+        let cores=Counters.stat(service,Counters.key(cls,c"gpu-core-count"),0,0)
+        if cores.raw!=0 {m.gpu_cores=Counters.value(cores); Counters.release(cores)}
+    }
+}
+priv fn sys(k:std.ffi.CStr) -> u64 needs {Counters} {
+    let value:[u64;1]=[0u64]
+    let size:[u64;1]=[8u64]
+    if Counters.info(k,mut value,mut size,0,0)==0 {value[0]} else {0}
+}
+pub fn measure(mut m:Monitor) needs {Counters,atlas.movie.Mac} {
+    let pool=atlas.movie.Mac.push()
+    defer atlas.movie.Mac.pop(pool)
+    let host=Counters.host()
+    let task=Counters.task()
+    defer {let _=Counters.drop_port(task,host)}
+    read_cpu(mut m,host,task)
+    read_gpu(mut m)
+    if m.samples==0 {
+        let devices=Counters.devices(Counters.model())
+        for i in 0..Counters.count(devices) {
+            let d=Counters.item(devices,i)
+            if Counters.instance(d,Counters.neural()) {m.ane=Counters.cores(d)}
+        }
+        m.total=sys(c"hw.memsize")
+        m.page_size=sys(c"hw.pagesize")
+    }
+    m.pressure=sys(c"kern.memorystatus_vm_pressure_level")
+    let vm:[u32;38]=[0u32;38]
+    let n:[u32;1]=[38u32]
+    if Counters.vm(host,4,mut vm,mut n)==0 && n[0]>=36 {
+        // Anonymous, non-purgeable pages + wired + compressed physical storage.
+        let pages=vm[35].to_u64()+vm[3].to_u64()+vm[32].to_u64()
+        m.used=(pages-std.num.min(pages,vm[22].to_u64()))*m.page_size
+    }
+    let fs:[u64;512]=[0u64;512]
+    if Counters.disk(c"/System/Volumes/Data",mut fs)==0 {
+        let block=fs[0]%4294967296u64
+        m.disk=block*fs[1]
+        m.available=block*fs[3]
+    }
+    m.history[m.samples%60]=m.cpu
+    m.history[60+m.samples%60]=m.gpu
+    m.samples+=1
+}
+
+namespace atlas.stats
+pub fn main() -> u8 {
+    provide {atlas.Counters,atlas.movie.Mac,std.sys.Host} {
+        let m=atlas.Monitor {}
+        for _ in 0..3 {
+            atlas.measure(mut m)
+            std.sys.Stdio.eprintln("CPU ${m.count} × ${m.cpu}% GPU ${m.gpu_cores} × ${m.gpu}% ANE ${m.ane} RAM ${m.used}/${m.total} disk ${m.available}/${m.disk} pressure ${m.pressure}")
+            std.sys.Clock.sleep(std.time.millis(400))
+        }
+        0u8
+    }
+}
