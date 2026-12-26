@@ -10,17 +10,40 @@ pub const LAB:u64=1020
 pub const PIANO: u64 = 1011
 pub const PRODUCT: u64 = 1010
 pub struct Film {
+    handoff:bool=false
     learning:Learning=Learning {}
     state: State
     shot: u64 = PRODUCT
     phase: f64 = 0.0
 }
 
-pub fn sample(mut film:Film,shot:u64,frame:u64,frames:u64,rate:timeline.Timebase) {
+pub fn sample(mut film:Film,requested:u64,index:u64,length:u64,rate:timeline.Timebase) {
+    let shot=requested
+    let frame=index
+    let frames=length
+    if requested==HYPE {
+        let a=length*16/40
+        let b=length*22/40
+        let c=length*28/40
+        if index<a {shot=ORBIT;frames=a}
+        else if index<b {shot=TRAIN;frame=index-a;frames=b-a}
+        else if index<c {shot=ROLLOUT;frame=index-b;frames=c-b}
+        else {shot=FORGE;frame=index-c;frames=length-c}
+    }
     let u=rate.frame_to_ns(frame).to_f64()/rate.frame_to_ns(frames).to_f64()
+    film.handoff=requested==HYPE
     film.shot=shot
     film.phase=u
-    if shot==WELD {if frame==0 {film.state.seam=Seam {}}}
+    if shot==ORBIT || shot==FORGE {
+        if frame==0 {
+            layout(mut film.state,1)
+            film.state.focus=if shot==ORBIT {CIRCLE} else {249}
+            if shot==FORGE {film.state.seam=Seam {}}
+        }
+        if shot==ORBIT && u<0.32 {fly_sphere(mut film.state,(u*3.2).to_f32())}
+        if shot==FORGE && u>0.72 {fly_sphere(mut film.state,1.0-ease(u.to_f32(),0.718,0.963))}
+    }
+    else if shot==WELD {if frame==0 {film.state.seam=Seam {}}}
     else if shot==TRAIN {if frame==0 {film.learning=Learning {}};train_sample(mut film.learning,u)}
     else if shot==ROLLOUT {
         if frame==0 {
@@ -75,7 +98,12 @@ impl ui.App<Msg> for Film {
         let p=lens(f.state,v.width(),v.height())
         let bg=v.style(ui.Style {bg:.Some(gray(12,1.0)),clip_children:true})
         v.stack("film",ui.Box {h:.Fill,style:bg}) {mut v =>
-            if f.shot==WELD {weld_view(f.state,p,mut v)}
+            if f.shot==ORBIT {
+                let t=f.phase.to_f32()
+                circle_view(f.state,p,std.num.min(1.0,t*3.2),std.num.max(0.0,t-0.262)*(12.56637/0.738),ease(t,0.573,0.661),if f.shot==ORBIT && f.handoff {ease(t,0.925,1.0)} else {0.0},mut v)
+            }
+            else if f.shot==FORGE {return_view(f.state,p,f.phase.to_f32(),mut v)}
+            else if f.shot==WELD {weld_view(f.state,p,mut v)}
             else if f.shot==TRAIN {training_view(f,p,mut v)}
             else if f.shot==ROLLOUT {rollout_view(f,p,mut v)}
             else if f.shot==DUEL {duel_view(f.state,p,mut v)}
@@ -123,6 +151,8 @@ pub fn plan(args:Vec<str>) -> Option<Job> {
     let job=Job {shots:[]}
     for token in args[0].split(",") {
         let shot=match token.trim() {
+            "hype" => atlas.HYPE
+            "circle" => atlas.ORBIT
             "weld" => atlas.WELD
             "training" => atlas.TRAIN
             "rollout" => atlas.ROLLOUT
@@ -174,6 +204,7 @@ priv fn run(job:Job,path:str) -> bool needs {ui.WindowHost,Mac,atlas.infer.ML,at
     let sh=ui.Window.open(w,h,"Atlas Render",.Dark,.Headless {scale})
     if !sh.is_open() {std.sys.Stdio.eprintln("Metal surface unavailable"); return false}
     defer sh.close()
+    atlas.math_type(mut sh)
     let sz=sh.pixel_size()
     if sz.w.to_u64()!=width || sz.h.to_u64()!=job.height {std.sys.Stdio.eprintln("Surface size mismatch"); return false}
     let sc=ui.Scene.open<atlas.Msg>(512,w,h)
@@ -216,15 +247,15 @@ priv fn run(job:Job,path:str) -> bool needs {ui.WindowHost,Mac,atlas.infer.ML,at
             }
             let a=std.sys.Clock.now()
             atlas.sample(mut f,shot,i,frames,rate)
-            if shot==atlas.WELD {
+            if f.shot==atlas.WELD || f.shot==atlas.FORGE {
                 let ready=f.state.seam.epoch==96
-                atlas.seam_sample(mut f.state.seam,f.phase)
+                atlas.seam_sample(mut f.state.seam,if f.shot==atlas.FORGE {std.num.min(1.0,f.phase/0.73)} else {f.phase})
                 if f.state.seam.failed {Mac.cancel(enc.handle);std.sys.Stdio.eprintln("Seam inference failed");return false}
                 if !ready && f.state.seam.epoch==96 {
                     std.sys.Stdio.eprintln("Synthetic path / RMS ${f.state.seam.error} mm / peak ${f.state.seam.worst} mm")
                 }
             }
-            if shot==atlas.DUEL || shot==atlas.ROLLOUT {
+            if f.shot==atlas.DUEL || f.shot==atlas.ROLLOUT {
                 let begin=i*60/job.fps
                 let last=(i+1)*60/job.fps
                 for _ in begin..last {atlas.duel_frame(mut f.state.duel)}
@@ -273,7 +304,7 @@ priv fn run(job:Job,path:str) -> bool needs {ui.WindowHost,Mac,atlas.infer.ML,at
 priv fn cli(args:Vec<str>) -> u8 needs {ui.WindowHost,Mac,atlas.infer.ML,atlas.ga.Engine,std.sys.Env,std.sys.Stdio,std.sys.Clock,std.sys.Process,std.sys.Fs} fails {std.sys.IoError} {
     let .Some(job)=plan(args) else {
         std.sys.Stdio.eprintln("atlas-film SHOTS OUTPUT.mp4 [720|1080|1440|2160] [24|30|60] [SECONDS_PER_SHOT] [h264|hevc]")
-        std.sys.Stdio.eprintln("Shots are comma-separated. Use training, rollout, weld, neural, reel, rotor, impact, pendulums, cradle, piano, product, conformal, stretch, rings, sphere, 4d, pyramid, force or 1–250.")
+        std.sys.Stdio.eprintln("Shots are comma-separated. Use hype, circle, training, rollout, weld, neural, reel, rotor, impact, pendulums, cradle, piano, product, conformal, stretch, rings, sphere, 4d, pyramid, force or 1–250.")
         std.sys.Stdio.eprintln("Example    atlas-film rings,sphere,product lesson.mp4 1080 60 7")
         if args.len()==0 || args[0]=="--help" {return 0}
         return 2
@@ -315,7 +346,7 @@ priv fn ask(prompt:str,fallback:str) -> str needs {std.sys.Stdio} fails {std.sys
 priv fn wizard() -> u8 needs {ui.WindowHost,Mac,atlas.infer.ML,atlas.ga.Engine,std.sys.Env,std.sys.Stdio,std.sys.Clock,std.sys.Process,std.sys.Fs} fails {std.sys.IoError} {
     let home=std.sys.Env.var("HOME") ?? "."
     let dest="$home/Movies/Math-Atlas-${std.sys.Clock.wall().ns/1000000000}.mp4"
-    std.sys.Stdio.write_out("\nMATH ATLAS    /    FILM\n\nChoose one scene or list several in order, separated by commas.\n   training   rollout   weld   neural   reel   rotor   impact   pendulums   cradle\n   piano   rings   sphere   4d   pyramid   force   product   conformal   stretch\n   You can also use lesson numbers from 1 to 250.\n\n")?
+    std.sys.Stdio.write_out("\nMATH ATLAS    /    FILM\n\nChoose one scene or list several in order, separated by commas.\n   hype   circle   training   rollout   weld   neural   reel   rotor   impact   pendulums   cradle\n   piano   rings   sphere   4d   pyramid   force   product   conformal   stretch\n   You can also use lesson numbers from 1 to 250.\n\n")?
     let scenes=ask("Scenes","product")?
     let height=ask("Height in pixels   720 / 1080 / 1440 / 2160","1080")?
     let fps=ask("Frames per second   24 / 30 / 60","60")?

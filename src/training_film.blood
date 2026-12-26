@@ -36,13 +36,13 @@ pub fn training_view(f:Film,p:Lens,mut v:ui.View<Msg>) {
     let q=Bench {k,x:p.w*0.5-640.0*k,y:p.h*0.5-360.0*k}
     let bright=gray(249,1.0)
     let dim=gray(169,1.0)
-    let cyan=ice(1.0)
+    let red=ice(1.0)
     let size=ui.Size {w:p.w,h:p.h}
     let stage=Bench {k:150.0*k,x:q.x+323.0*k,y:q.y+375.0*k}
-    let source=if n==0 {"Generate the next state"} else if n<16 {"Learn the direction of motion"} else if n<240 {"Reduce the prediction error"} else {"Ready for the Neural Engine"}
-    note(mut v,q,630,52.0,30.0,"01   /   BLOOD     +     GEOMETRIC ALGEBRA",13.0,dim,true)
-    note(mut v,q,631,50.0,55.0,source,36.0,bright,false)
-    note(mut v,q,632,52.0,110.0,"dx/dt = p     dp/dt = −x",22.0,cyan,false)
+    let source="Train the orbit"
+    note(mut v,q,630,52.0,30.0,"MATH ATLAS    /    BLOOD    /    TRAINING",13.0,dim,true)
+    title_at(mut v,q,631,50.0,49.0,source,39.0,bright)
+    formula(mut v,q,632,52.0,100.0,"𝑥′ = 𝑝        𝑝′ = −𝑥",34.0,red)
     note(mut v,q,633,939.0,50.0,"UPDATE    $n / 240",16.0,bright,true)
     note(mut v,q,634,939.0,88.0,"STATE PAIRS    ${n*160}",14.0,dim,true)
     note(mut v,q,635,55.0,175.0,"PHASE PLANE     /     ONE AXIS",13.0,dim,true)
@@ -66,8 +66,8 @@ pub fn training_view(f:Film,p:Lens,mut v:ui.View<Msg>) {
             let dest=screen(stage,xy(a+0.29*est.x,b+0.29*est.y))
             c.line(point,truth,stroke(gray(227,0.9),2.1*k))
             c.arc(truth,4.3*k,0.0,6.284,stroke(bright,1.1*k))
-            c.line(point,dest,stroke(cyan,2.5*k))
-            c.arc(dest,2.0*k,0.0,6.284,stroke(cyan,4.0*k))
+            c.line(point,dest,stroke(red,2.5*k))
+            c.arc(dest,2.0*k,0.0,6.284,stroke(red,4.0*k))
         }
         let (b,a)=std.f64.sin_cos(-TAU*2.0*t)
         let pos=screen(stage,xy(0.67*a,0.67*b))
@@ -77,7 +77,7 @@ pub fn training_view(f:Film,p:Lens,mut v:ui.View<Msg>) {
         c.line(center,pos,stroke(gray(203,0.67),1.6*k))
         c.line(pos,target,stroke(bright,2.3*k))
         c.arc(target,7.0*k,0.0,6.284,stroke(bright,1.4*k))
-        if ui.canvas.Pt.dist(pos,end)>17.0 {arrow(mut c,pos,end,cyan,3.5*k)}
+        if ui.canvas.Pt.dist(pos,end)>17.0 {arrow(mut c,pos,end,red,3.5*k)}
         ball(mut c,stage,xy(0.67*a,0.67*b),0.082,true)
     }
     for j:u64 in 0..4 {
@@ -99,30 +99,30 @@ pub fn training_view(f:Film,p:Lens,mut v:ui.View<Msg>) {
             let cur=train_trace(q,1,l.losses[0])
             for i:u64 in 1..n {
                 let next=train_trace(q,i+1,l.losses[i])
-                c.line(cur,next,stroke(cyan,2.4*k))
+                c.line(cur,next,stroke(red,2.4*k))
                 cur=next
             }
-            c.arc(cur,3.0*k,0.0,6.284,stroke(cyan,6.0*k))
+            c.arc(cur,3.0*k,0.0,6.284,stroke(red,6.0*k))
         }
-        note(mut v,q,680,911.0,247.0,"MSE   ${l.model.loss.to_f32()}",18.0,cyan,true)
+        note(mut v,q,680,911.0,247.0,"MSE   ${l.model.loss.to_f32()}",18.0,red,true)
     }
-    let tip=if n==0 {"The simulator pairs each state with its next state, 1/480 second later."}
-        else if n<16 {"White rings mark the target rates. Cyan arrows show the model learning to turn."}
-        else if n<240 {"Each update uses 160 new states. Moving down three grid lines means 1,000× less squared error."}
-        else {"The 240 updates are complete. The next test is to run predictions back into the model."}
+    let tip=if n==0 {"Position and momentum trace a circle in the phase plane."}
+        else if n<16 {"Red predictions move toward the white targets."}
+        else if n<240 {"Each batch teaches the model to predict the next 1/480 of a second."}
+        else {"Now feed each prediction back into the model."}
     note(mut v,q,681,52.0,611.0,tip,19.0,bright,false)
     note(mut v,q,682,53.0,669.0,"CPU TRAINING    /    10 STATE COMPONENTS    /    32 RELU FEATURES",12.0,dim,true)
     v.canvas("progress",size) {mut c,_ =>
         c.line(pos2(q,53.0,651.0),pos2(q,1227.0,651.0),stroke(gray(66,1.0),k))
-        c.line(pos2(q,53.0,651.0),pos2(q,53.0+1174.0*t.to_f32(),651.0),stroke(cyan,1.8*k))
+        c.line(pos2(q,53.0,651.0),pos2(q,53.0+1174.0*t.to_f32(),651.0),stroke(red,1.8*k))
     }
 }
 pub fn rollout_view(f:Film,p:Lens,mut v:ui.View<Msg>) {
     duel_view(f.state,p,mut v)
     let k=std.num.min(p.w/1280.0,p.h/720.0)
     let q=Bench {k,x:p.w*0.5-640.0*k,y:p.h*0.5-360.0*k}
-    let line=if f.phase<0.26 {"Every simulated second the CPU resets all 4,096 predictions to the exact state."}
-        else if f.phase<0.72 {"Correction is off. Each prediction becomes the next input. Watch the error trace."}
-        else {"Correction is back on. The next reset removes the error accumulated during free motion."}
+    let line=if f.phase<0.26 {"The CPU corrects the predictions every second."}
+        else if f.phase<0.72 {"Correction off. Watch the error grow."}
+        else {"Correction on. The error drops at each reset."}
     note(mut v,q,819,54.0,661.0,line,17.0,gray(228,1.0),false)
 }

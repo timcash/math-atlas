@@ -12,15 +12,27 @@ pub fn nearest(s:State,p:Lens,x:f32,y:f32,range:f32) -> u64 {
 }
 
 pub fn zoom(mut s:State,p:Lens,x:f32,y:f32,ratio:f32) {
-    let z=std.num.clamp(s.zoom*ratio,0.52,15.0)
+    let current=if s.goal>0.0 {s.goal} else {s.zoom}
+    let z=std.num.clamp(current*ratio,0.52,15.0)
     if z>=14.99 && ratio>1.0 {
         let hit=nearest(s,p,x,y,70.0)
         if hit<N {s.focus=hit; s.detail=true; s.tick=0; return}
     }
+    s.goal=z
+    s.anchor_x=x-p.w*0.5
+    s.anchor_y=y-p.h*0.528
+    smooth_zoom(mut s)
+}
+// Ease toward the accumulated wheel target in log scale. Recompute the
+// translation at every sample to keep the point under the cursor invariant.
+pub fn smooth_zoom(mut s:State) {
+    let delta=std.f32.ln(s.goal/s.zoom)
+    let z=if delta.abs()<0.0007 {s.goal} else {s.zoom*std.f32.exp(delta*0.25)}
     let change=1.0-z/s.zoom
-    s.px+=(x-p.x)*change
-    s.py+=(y-p.y)*change
+    s.px+=(s.anchor_x-s.px)*change
+    s.py+=(s.anchor_y-s.py)*change
     s.zoom=z
+    if z==s.goal {s.goal=0.0}
 }
 
 pub fn bar_start(w:f32) -> f32 { w-418.0 }
@@ -30,6 +42,11 @@ pub fn seek(mut s:State,x:f32,w:f32) {
     s.tick=0
 }
 pub fn touch(mut s:State,kind:u64,x:f32,y:f32,w:f32,h:f32,dy:f32) {
+    if s.compare.active {
+        if kind==1 {s.running= !s.running}
+        if kind==4 && dy>1.0 {s.compare.leaving=true;s.running=true}
+        return
+    }
     let p=lens(s,w,h)
     if s.flight>0 {
         if kind==1 && s.flight>=48 && s.flight<70 {
@@ -93,6 +110,7 @@ pub fn touch(mut s:State,kind:u64,x:f32,y:f32,w:f32,h:f32,dy:f32) {
             s.tick=0
             return
         }
+        if !s.detail && x>w-770.0 && x<=w-666.0 && y>=65.0 && y<105.0 {compare_circle(mut s);return}
         if !s.detail && x>w-666.0 && x<=w-565.0 && y>=65.0 && y<105.0 {start_route(mut s,6);return}
         if !s.detail && x>w-565.0 && x<=w-464.0 && y>=65.0 && y<105.0 {start_route(mut s,5);return}
         if (!s.detail && x>w-464.0 && x<=w-353.0 && y>=65.0 && y<105.0) ||

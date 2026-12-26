@@ -105,16 +105,24 @@ pub fn names(s:State,p:Lens,mut v:ui.View<Msg>) {
         if y<76.0 || y>p.h-110.0 || (y<132.0 && b.x<430.0) || b.x<0.0 || b.x>p.w {continue}
         if s.mode==1 && group && s.d[HEADER+POINT*index+14]< -0.3 {continue}
         let text=s.topics[i][if group {1} else {0}]
-        let hw=v.measure_text(text,ui.Font.sized(12.0,ui.FACE_MEDIUM))*0.5
+        let show_math=ease(s.zoom,5.5,7.5)
+        let em=12.0+show_math*3.0
+        let math=s.topics[i][2]
+        let math_width=if show_math>0.0 {v.measure_text(math,ui.Font.sized(17.0,ui.FACE_USER))} else {0.0}
+        let hw=std.num.max(math_width,v.measure_text(text,ui.Font.sized(em,ui.FACE_MEDIUM)))*0.5
         let x=std.num.clamp(b.x,hw+8.0,std.num.max(hw+8.0,p.w-hw-8.0))
         let ok=for k in 0..lx.len() {
-            if (lx[k]-x).abs()<hw+half[k]+12.0 && (ly[k]-y).abs()<21.0 {break false}
+            if (lx[k]-x).abs()<hw+half[k]+12.0 && (ly[k]-y).abs()<21.0+44.0*show_math {break false}
         } else {true}
         if ok {
             lx.push(x)
             ly.push(y)
             half.push(hw)
-            label(mut v,i,x-hw,y,text,12.0,if i==s.focus {ice(1.0)} else {gray(223,1.0)},false)
+            let left=x-v.measure_text(text,ui.Font.sized(em,ui.FACE_MEDIUM))*0.5
+            label(mut v,i,left,y-5.0*show_math,text,em,if i==s.focus {ice(1.0)} else {gray(223,1.0)},false)
+            if show_math>0.0 {
+                formula(mut v,Bench {k:1.0,x:0.0,y:0.0},2000+i,x-math_width*0.5,y+33.0,math,17.0,gray(242,show_math))
+            }
         }
     }
 }

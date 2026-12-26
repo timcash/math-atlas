@@ -2,6 +2,25 @@
 
 A local Apple silicon app for exploring a directed graph of mathematical concepts. The lessons, physics, training and UI are written in Blood. A native Objective-C bridge handles the acceleration lab. The Blood UI package provides native macOS windowing, type and Metal rendering. The signed app bundle runs offline on this Mac without a compiler, browser, web server or WebAssembly runtime.
 
+## One orbit, four views
+
+Press **Q** on the map to follow the Geometry to algebra node into the unit circle. The pair view plots the solutions of **x² + y² = 1**. The square areas and the point share the same angle. After one turn the view opens into four panels. The sine and cosine plots drive the two coordinates. Adding time gives a helix, and projecting that helix onto the coordinate plane recovers the circle.
+
+**2** holds the pair view and **4** holds the quad. Press **Space** to pause and use **← →** to move by five degrees. Press **Esc** to fly back to the same projection. Wheel zoom on the map eases around the cursor and reveals formulas near the closest zoom levels.
+
+The interactive app and movie exporter both use STIX Two Math from macOS. To render the silent picture track after building, run
+
+```sh
+build/ga/atlas-film hype atlas-picture.mp4 1080 60 40
+build/ga/atlas-film circle circle.mp4 1080 60 16
+```
+
+The 40-second edit moves from the Atlas and circle through training at 16 s, rollout at 22 s and synthetic welding at 28 s. It returns through the Rotors node. The delivered film adds an original instrumental score in a separate audio pass. To add a local score of the same duration, run
+
+```sh
+ffmpeg -n -i atlas-picture.mp4 -i score.wav -map 0:v -map 1:a -c:v copy -c:a aac -b:a 256k -af 'afade=t=out:st=39.4:d=0.6' -movflags +faststart Math-Atlas-Blood.mp4
+```
+
 ## Training and welding films
 
 Press **W** to watch a virtual torch track a curved joint. **Space** pauses, **← →** seek, **R** restarts and **Esc** returns. Open Tangents, Unit vectors, Geometric product or Rotors from the scene to explore the math.
@@ -91,7 +110,7 @@ Press **G**, then **L**. The camera follows the geometric product from the map, 
 | 4 · Cradle | Release one, two or three balls | Adding vectors, dot products, measuring an angle, rotors |
 | P · Piano | Change the initial force | Vectors, exterior product, bivectors, rotors |
 
-Inside the four lab scenes use **← →** or **1–4** to switch, **↑ ↓** or the cyan slider to change the input, **Space** to pause and **R** to restart. Drag the timeline to replay a moment. Changing the input while paused recalculates the same instant. The animation is retimed for teaching. The simulation clock above the controls shows physical time.
+Inside the four lab scenes use **← →** or **1–4** to switch, **↑ ↓** or the red slider to change the input, **Space** to pause and **R** to restart. Drag the timeline to replay a moment. Changing the input while paused recalculates the same instant. The animation is retimed for teaching. The simulation clock above the controls shows physical time.
 
 For example, pause the rotor after 0.5 s and move the impulse to the right. The point of application is r = (1.12, 0) m and the impulse is J = (0, 3) N·s. Their wedge gives a signed angular impulse of 3.36 N·m·s. Dividing by the moment of inertia of 2 kg·m² gives 1.68 rad/s. At the pivot it falls to zero. Move equally far left and it becomes −1.68 rad/s. A rotor R updates the arm by a′ = R a R̃, preserving its length.
 

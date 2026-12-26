@@ -92,3 +92,18 @@ test "conformal linear map preserves the 45 degree angle while a stretch and cri
         if i==222 {assert dot.abs()<0.00001}
     }
 }
+test "wheel zoom accumulates and eases while keeping the same cursor anchor" {
+    let s=State {d:dataset(),topics:course()}
+    let a=pos(s,lens(s,1260.0,720.0),CIRCLE)
+    for _ in 0..3 {zoom(mut s,lens(s,1260.0,720.0),a.x,a.y,1.5)}
+    assert s.zoom<3.375 && s.goal==3.375
+    for _ in 0..40 {
+        if s.goal==0.0 {break}
+        let before=s.zoom
+        smooth_zoom(mut s)
+        assert s.zoom>before && s.zoom<=3.375
+        let b=pos(s,lens(s,1260.0,720.0),CIRCLE)
+        assert ui.canvas.Pt.dist(a,b)<0.002
+    }
+    assert s.goal==0.0 && s.zoom==3.375
+}

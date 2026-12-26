@@ -1,7 +1,7 @@
 namespace atlas
 
 pub enum Msg {
-    Weld, Compare, Sync, LabOpen, LabSelect(u64), Restart, Tune(f64), Piano, Strike, PauseAction, System, Poll, Send, Clear, Edit(str)
+    Circle, Panels(u64), Weld, Compare, Sync, LabOpen, LabSelect(u64), Restart, Tune(f64), Piano, Strike, PauseAction, System, Poll, Send, Clear, Edit(str)
     Touch(u64,f32,f32,f32,f32,f32)
     Layout(u64)
     Beat(u64)
@@ -10,6 +10,7 @@ pub enum Msg {
 }
 
 pub struct State {
+    compare:Comparison=Comparison {}
     previews:Vec<f32>=[]
     flight:u64=0
     seam:Seam=Seam {}
@@ -26,6 +27,9 @@ pub struct State {
     topics: Vec<Vec<str>>
     mode: u64 = 0
     focus: u64 = 246
+    goal:f32=0.0
+    anchor_x:f32=0.0
+    anchor_y:f32=0.0
     zoom: f32 = 1.0
     px: f32 = 0.0
     py: f32 = 0.0
@@ -65,7 +69,7 @@ pub fn at(s: State, p: Lens, k: u64) -> ui.canvas.Pt {
 pub fn pos(s: State,p: Lens,i:u64) -> ui.canvas.Pt { at(s,p,HEADER+i*POINT+12) }
 
 pub fn gray(n: u8, alpha:f32) -> ui.Color { ui.Color.srgb(n,n,n,alpha) }
-pub fn ice(alpha:f32) -> ui.Color { ui.Color.srgb(83,231,255,alpha) }
+pub fn ice(alpha:f32) -> ui.Color { ui.Color.srgb(228,28,51,alpha) }
 pub fn stroke(ink:ui.Color,width:f32) -> ui.canvas.StrokeStyle { ui.canvas.StrokeStyle { ink, width, caps:ui.CAP_ROUND } }
 
 pub fn label(mut v:ui.View<Msg>, key:u64, x:f32, y:f32, text:str, size:f32, color:ui.Color, mono:bool) {
@@ -106,6 +110,18 @@ pub fn draw(s: State, mut v:ui.View<Msg>) {
     let p = lens(s,w,h)
     let bg = v.style(ui.Style {bg:.Some(gray(12,1.0)),clip_children:true})
     v.stack("scene",ui.Box {h:.Fill,style:bg}) { mut v =>
+        if s.compare.active {
+            v.key(.Escape,ui.Mods {},.Back)
+            v.key(.Char {ch:'q'},ui.Mods {},.Back)
+            v.key(.Char {ch:'2'},ui.Mods {},.Panels(2))
+            v.key(.Char {ch:'4'},ui.Mods {},.Panels(4))
+            v.key(.Left,ui.Mods {},.Advance(249))
+            v.key(.Right,ui.Mods {},.Advance(1))
+            v.key(.Space,ui.Mods {},.PauseAction)
+            comparison_view(s,p,mut v)
+            return
+        }
+        if !s.in_lab && !s.piano {v.key(.Char {ch:'q'},ui.Mods {},.Circle)}
         v.key(.Char {ch:'m'},ui.Mods {},.System)
         v.key(.Escape,ui.Mods {},.Back)
         v.key(.Char {ch:'p'},ui.Mods {},.Piano)
@@ -176,6 +192,7 @@ pub fn draw(s: State, mut v:ui.View<Msg>) {
     }
 }
 pub fn reset(mut s:State) {
+    s.goal=0.0
     s.zoom=1.0
     s.px=0.0
     s.py=0.0
@@ -197,6 +214,8 @@ pub fn on(mut s:State,move msg:Msg,move cmds:ui.Cmds<Msg>,inbox:std.sync.Channel
     let old_detail=s.detail
     let new_beat=false
     match msg {
+        .Circle => compare_circle(mut s)
+        .Panels(n) => s.compare.count=n
         .Weld => start_route(mut s,6)
         .Compare => start_route(mut s,5)
         .Sync => s.duel.anchored= !s.duel.anchored
@@ -209,7 +228,7 @@ pub fn on(mut s:State,move msg:Msg,move cmds:ui.Cmds<Msg>,inbox:std.sync.Channel
         .Restart => if s.lab.scene==6 {s.seam=Seam {};s.running=true} else if s.lab.scene==5 {begin_duel(mut s)} else {lab_seek(mut s.lab,0); s.running=true}
         .Piano => start_route(mut s,4)
         .Strike => strike(mut s)
-        .PauseAction => {
+        .PauseAction => if s.compare.active {s.running= !s.running} else {
             if s.flight>0 {
                 s.running= !s.running
                 if !s.running {s.flight=62}
@@ -255,7 +274,9 @@ pub fn on(mut s:State,move msg:Msg,move cmds:ui.Cmds<Msg>,inbox:std.sync.Channel
         .Clear => if !s.meter.pending {s.meter.lines.clear();s.meter.status="";s.meter.prompt=""}
         .Touch(kind,x,y,w,h,dy) => touch(mut s,kind,x,y,w,h,dy)
         .Layout(m) => layout(mut s,m)
-        .Advance(i) => if s.in_lab && s.lab.scene==6 {
+        .Advance(i) => if s.compare.active {
+            s.compare.angle=std.num.max(0.0,s.compare.angle+if i==1 {0.08726646} else {-0.08726646})
+        } else if s.in_lab && s.lab.scene==6 {
             let phase=std.num.clamp(s.seam.phase+if i==1 {0.05} else {-0.05},0.0,0.9999)
             seam_sample(mut s.seam,phase)
         } else if s.in_lab && s.lab.scene==5 {
@@ -271,7 +292,7 @@ pub fn on(mut s:State,move msg:Msg,move cmds:ui.Cmds<Msg>,inbox:std.sync.Channel
         .Product => {s.detail=true; s.focus=246; s.tick=0; s.playing=false; s.angle=TAU/6.0}
         .Toggle => s.playing = !s.playing
         .Open => s.detail = !s.detail
-        .Back => if s.system {s.system=false} else if s.in_lab {s.flight=0;s.in_lab=false; s.running=false; s.drag=0} else if s.piano {s.flight=0;s.piano=false; s.running=false} else if s.detail {s.detail=false} else {reset(mut s)}
+        .Back => if s.compare.active {s.compare.leaving=true;s.running=true} else if s.system {s.system=false} else if s.in_lab {s.flight=0;s.in_lab=false; s.running=false; s.drag=0} else if s.piano {s.flight=0;s.piano=false; s.running=false} else if s.detail {s.detail=false} else {reset(mut s)}
         .Reset => {
             if s.detail {s.angle=TAU*0.25; s.playing=false}
             else {reset(mut s)}
@@ -289,7 +310,9 @@ pub fn on(mut s:State,move msg:Msg,move cmds:ui.Cmds<Msg>,inbox:std.sync.Channel
         .Full => cmds.fullscreen()
         .Frame => {
             s.pending=false
-            if s.running && s.flight>0 {
+            if s.goal>0.0 {smooth_zoom(mut s)}
+            if s.compare.active {comparison_step(mut s)}
+            else if s.running && s.flight>0 {
                 s.flight+=1
                 if s.flight>=93 {s.flight=0}
             } else if s.running && s.in_lab && s.lab.scene==6 {
@@ -322,7 +345,10 @@ pub fn on(mut s:State,move msg:Msg,move cmds:ui.Cmds<Msg>,inbox:std.sync.Channel
         s.timer+=1
         if s.playing {cmds.after(std.time.millis(7000),.Beat(s.timer))}
     }
-    if !s.pending && ((s.playing && s.detail && experiment(s.focus)) || s.settle>0 || s.running) {
+    if s.in_lab || s.piano || s.detail {s.goal=0.0}
+    if s.detail && s.focus==CIRCLE && !old_detail && !s.in_lab && !s.piano {compare_circle(mut s)}
+    let flying=s.compare.active && (s.compare.zoom<1.0 || (s.compare.quad>0.0 && s.compare.quad<1.0) || (s.compare.count==4 && s.compare.quad==0.0) || (s.compare.count==2 && s.compare.quad==1.0))
+    if !s.pending && (flying || s.goal>0.0 || (s.playing && s.detail && experiment(s.focus)) || s.settle>0 || s.running) {
         cmds.after(std.time.millis(16),.Frame)
         s.pending=true
     }
@@ -344,7 +370,15 @@ pub fn main() -> u8 {
             let worker=fork {agent_loop(bin,inbox,replies,stop)}
             let state=State {d:dataset(),topics:course(),system:start_in_system}
             if start_in_system {measure(mut state.meter)}
-            let rc=ui.run("Math Atlas",1200.0,760.0,move state,draw,|mut s,move msg,move cmds| on(mut s,move msg,move cmds,inbox,replies,stop))
+            let sh=ui.Window.open(1200.0,760.0,"Math Atlas",.Dark,.Standard {})
+            let rc=2u8
+            if sh.is_open() {
+                math_type(mut sh)
+                let scene=ui.Scene.open<Msg>(512,1200.0,760.0)
+                sh.run_with(mut scene,mut state,16,draw,|mut s,move msg,move cmds| on(mut s,move msg,move cmds,inbox,replies,stop))
+                sh.close()
+                rc=0u8
+            }
             stop.store(true,.Release)
             inbox.close()
             std.tasks.Task.join_ok(move worker)

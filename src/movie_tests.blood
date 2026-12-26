@@ -47,3 +47,17 @@ test "the GA reel selects the right graph node and demonstrates the sign of the 
         assert f.state.lab.scene==i-1 && f.state.lab.world.ticks==0
     }
 }
+test "hype edit samples all four shots at exact frame boundaries" {
+    let .Some(j)=plan(["hype,circle","atlas.mp4","1080","60","40"]) else {assert false;return}
+    assert j.shots[1]==atlas.ORBIT
+    let rate=timeline.Timebase.from_fps(timeline.Fps(60u32))
+    let f=atlas.Film {state:atlas.State {d:atlas.dataset(),topics:atlas.course(),film:true}}
+    for i:u64 in 0..4 {
+        let times:[u64;4]=[0,960,1320,1680]
+        let shots:[u64;4]=[atlas.ORBIT,atlas.TRAIN,atlas.ROLLOUT,atlas.FORGE]
+        atlas.sample(mut f,j.shots[0],times[i],2400,rate)
+        assert f.phase==0.0 && f.shot==shots[i]
+    }
+    atlas.sample(mut f,j.shots[0],2399,2400,rate)
+    assert f.phase<1.0 && f.phase>0.99 && f.state.focus==249
+}

@@ -1,0 +1,451 @@
+namespace atlas
+
+pub const CIRCLE:u64=236
+pub const ORBIT:u64=1035
+pub const HYPE:u64=1036
+pub const FORGE:u64=1037
+
+// Every chart reads the same time and point. Plot coordinates are y-up.
+@derive(Copy) pub struct Phase {t:f32,x:f32,y:f32}
+pub fn phase_of(t:f32) -> Phase {
+    let (y,x)=std.f32.sin_cos(t)
+    Phase {t,x,y}
+}
+priv fn dot_light(mut c:ui.canvas.Ctx,p:ui.canvas.Pt,k:f32,a:f32) {
+    for i:u64 in 0..7 {disc(mut c,p,(9.0+2.6*i.to_f32())*k,ice(0.057*a))}
+    disc(mut c,p,7.0*k,ice(a))
+    disc(mut c,p,3.1*k,gray(255,a))
+}
+priv fn backplate(p:Lens) -> Bench {
+    let k=std.num.min(p.w/1280.0,p.h/720.0)
+    Bench {k,x:p.w*0.5-640.0*k,y:p.h*0.5-360.0*k}
+}
+priv fn rect_fill(mut c:ui.canvas.Ctx,q:Bench,x:f32,y:f32,w:f32,h:f32,col:ui.Color) {
+    face(mut c,pos2(q,x,y),pos2(q,x+w,y),pos2(q,x+w,y+h),pos2(q,x,y+h),col)
+}
+priv fn segment(mut c:ui.canvas.Ctx,q:Bench,x:f32,y:f32,x2:f32,y2:f32,col:ui.Color,w:f32) {
+    c.line(pos2(q,x,y),pos2(q,x2,y2),stroke(col,w*q.k))
+}
+priv fn orbit_dial(mut v:ui.View<Msg>,p:Lens,q:Bench,a:Phase,r:f32,show:f32,trace:f32) {
+    let o=pos2(q,0.0,0.0)
+    let size=ui.Size {w:p.w,h:p.h}
+    let k=q.k
+    let red=ice(show)
+    let white=gray(252,show)
+    let e=pos2(q,r*a.x,-r*a.y)
+    v.canvas("instrument",size) {mut c,_ =>
+        for i:u64 in 0..13 {
+            let z=r*(i.to_f32()-6.0)/5.0
+            let g=gray(if i==6 {121} else {47},show)
+            segment(mut c,q,z,-1.2*r,z,1.2*r,g,0.8)
+            segment(mut c,q,-1.2*r,z,1.2*r,z,g,0.8)
+        }
+        for i:u64 in 0..120 {
+            let (sn,cs)=std.f32.sin_cos(i.to_f32()*6.283185/120.0)
+            let len=if i%10==0 {11.0} else if i%5==0 {6.0} else {2.0}
+            let rad=r+7.0
+            segment(mut c,q,rad*cs,rad*sn,(rad+len)*cs,(rad+len)*sn,gray(155,show*0.83),1.0)
+        }
+        c.arc(o,r*k,0.0,6.284,stroke(gray(95,show),1.4*k))
+        c.arc(o,r*k,-trace*6.283185,0.0,stroke(white,2.3*k))
+        let foot=pos2(q,r*a.x,0.0)
+        c.tri_solid(o,foot,e,ice(0.16*show),0)
+        c.line(o,foot,stroke(white,2.7*k))
+        c.line(foot,e,stroke(red,2.7*k))
+        c.line(o,e,stroke(white,1.4*k))
+        disc(mut c,o,3.2*k,white)
+        for i:u64 in 0..48 {
+            let z=a.t-0.019*i.to_f32()
+            let b=phase_of(z)
+            let d=phase_of(z-0.019)
+            segment(mut c,q,b.x*r,-b.y*r,d.x*r,-d.y*r,ice(show*(1.0-i.to_f32()/48.0)),4.5)
+        }
+        dot_light(mut c,e,k,show)
+    }
+    formula(mut v,q,1121,r*1.24,-15.0,"𝑥",24.0,white)
+    formula(mut v,q,1122,-6.0,-r*1.25-24.0,"𝑦",24.0,red)
+}
+priv fn area_pair(mut v:ui.View<Msg>,p:Lens,q:Bench,a:Phase,show:f32) {
+    let size=ui.Size {w:p.w,h:p.h}
+    let value=a.x*a.x
+    let white=gray(251,show)
+    let red=ice(show)
+    v.canvas("areas",size) {mut c,_ =>
+        for i:u64 in 0..2 {
+            let x=if i==0 {-122.0} else {122.0}
+            let color=if i==0 {white} else {red}
+            let r=if i==0 {a.x.abs()*94.0} else {a.y.abs()*94.0}
+            for j:u64 in 0..11 {
+                let z=j.to_f32()*18.8-94.0
+                segment(mut c,q,x+z,-92.0,x+z,96.0,gray(58,show),0.9)
+                segment(mut c,q,x-94.0,z+2.0,x+94.0,z+2.0,gray(58,show),0.9)
+            }
+            rect_fill(mut c,q,x-r,96.0-2.0*r,2.0*r,2.0*r,if i==0 {gray(234,0.17*show)} else {ice(0.31*show)})
+            for h:u64 in 0..2 {
+                let u=h.to_f32()*2.0
+                segment(mut c,q,x-r,96.0-u*r,x+r,96.0-u*r,color,2.0)
+                segment(mut c,q,x-r+u*r,96.0,x-r+u*r,96.0-2.0*r,color,2.0)
+            }
+            for h:u64 in 1..29 {
+                let u=h.to_f32()/14.5
+                let b=std.num.min(1.0,u)*2.0*r
+                let d=std.num.max(0.0,u-1.0)*2.0*r
+                segment(mut c,q,x-r+b,96.0-d,x-r+d,96.0-b,if i==0 {gray(255,0.37*show)} else {ice(0.75*show)},0.85)
+            }
+        }
+        rect_fill(mut c,q,-216.0,133.0,432.0*value,7.0,white)
+        rect_fill(mut c,q,-216.0+432.0*value,133.0,432.0*(1.0-value),7.0,red)
+        segment(mut c,q,-216.0+432.0*value,128.0,-216.0+432.0*value,145.0,gray(12,show),2.0)
+    }
+    formula(mut v,q,1111,-134.0,-154.0,"𝑥²",38.0,white)
+    formula(mut v,q,1112,108.0,-154.0,"𝑦²",38.0,red)
+    formula(mut v,q,1113,-13.0,-25.0,"+",37.0,white)
+    note(mut v,q,1114,-151.0,157.0,"${number(value.to_f64())}    +    ${number(1.0-value.to_f64())}    =    1",22.0,white,true)
+}
+priv fn waves(mut v:ui.View<Msg>,p:Lens,q:Bench,a:Phase,alpha:f32) {
+    let size=ui.Size {w:p.w,h:p.h}
+    let k=q.k
+    let t=a.t/6.283185
+    let u=t-t.to_u64().to_f32()
+    let x=370.0*(u-0.5)
+    v.canvas("oscillations",size) {mut c,_ =>
+        for j:u64 in 0..9 {
+            let y=(j.to_f32()-4.0)*17.0
+            segment(mut c,q,-185.0,y,185.0,y,gray(if j==4 {122} else {49},alpha),0.9)
+            segment(mut c,q,y*2.72,-68.0,y*2.72,68.0,gray(60,alpha),0.8)
+        }
+        segment(mut c,q,x,-76.0,x,76.0,gray(221,0.76*alpha),1.0)
+        for i:u64 in 0..2 {
+            let color=if i==0 {gray(248,alpha)} else {ice(alpha)}
+            let prev=pos2(q,-185.0,if i==0 {-68.0} else {0.0})
+            for j:u64 in 1..=98 {
+                let w=j.to_f32()/98.0
+                let z=phase_of(w*6.283185)
+                let next=pos2(q,370.0*(w-0.5),-68.0*if i==0 {z.x} else {z.y})
+                c.line(prev,next,stroke(color,2.3*k))
+                prev=next
+            }
+            let pin=pos2(q,x,-68.0*if i==0 {a.x} else {a.y})
+            disc(mut c,pin,5.4*k,color)
+            disc(mut c,pin,2.4*k,gray(12,alpha))
+        }
+    }
+    formula(mut v,q,1130,-131.0,83.0,"𝑥 = cos 𝑡",24.0,gray(245,alpha))
+    formula(mut v,q,1131,46.0,83.0,"𝑦 = sin 𝑡",24.0,ice(alpha))
+}
+priv fn coil(q:Bench,z:f32,t:f32) -> ui.canvas.Pt {
+    let a=phase_of(t)
+    pos2(q,283.0*(z-0.5)+45.0*a.x,-66.0*a.y+23.0*a.x+22.0*(z-0.5))
+}
+priv fn helix(mut v:ui.View<Msg>,p:Lens,q:Bench,a:Phase,alpha:f32) {
+    let k=q.k
+    let size=ui.Size {w:p.w,h:p.h}
+    let red=ice(alpha)
+    let u=a.t/6.283185
+    let z=0.5*(u-2.0*(u/2.0).to_u64().to_f32())
+    v.canvas("helix",size) {mut c,_ =>
+        for i:u64 in 0..13 {
+            let h=i.to_f32()/12.0
+            let prev=coil(q,h,0.0)
+            for j:u64 in 1..=18 {
+                let next=coil(q,h,j.to_f32()*6.283185/18.0)
+                c.line(prev,next,stroke(gray(137,alpha*if i%12==0 {0.72} else {0.23}),k))
+                prev=next
+            }
+        }
+    }
+    v.canvas("curve",size) {mut c,_ =>
+        for j:u64 in 0..12 {
+            let t=j.to_f32()*6.283185/12.0
+            c.line(coil(q,0.0,t),coil(q,1.0,t),stroke(gray(100,alpha*0.48),0.9*k))
+        }
+        let prev=coil(q,0.0,0.0)
+        for j:u64 in 1..=164 {
+            let b=j.to_f32()/164.0
+            let next=coil(q,b,b*12.56637)
+            c.line(prev,next,stroke(if b<z {red} else {gray(248,alpha)},2.7*k))
+            prev=next
+        }
+        let pin=coil(q,z,a.t)
+        c.line(pin,coil(q,1.0,a.t),stroke(red,1.45*k))
+        disc(mut c,coil(q,1.0,a.t),4.0*k,gray(255,alpha))
+        dot_light(mut c,pin,k,alpha)
+    }
+    formula(mut v,q,1140,-105.0,83.0,"(cos 𝑡, sin 𝑡, 𝑡)",24.0,gray(250,alpha))
+}
+
+// This camera tracks the actual projected lesson even during sphere rotation.
+// Scale in logarithmic space so the last few frames don't slam into the node.
+pub fn track(p:Lens,source:ui.canvas.Pt,target:ui.canvas.Pt,z:f32) -> Lens {
+    Lens {w:p.w,h:p.h,x:target.x+(p.x-source.x)*z,y:target.y+(p.y-source.y)*z,rx:p.rx*z,ry:p.ry*z}
+}
+priv fn locate(s:State,p:Lens,q:Bench,u:f32,mut v:ui.View<Msg>) -> ui.canvas.Pt {
+    let from=pos(s,p,s.focus)
+    let aim=glide(from,pos2(q,944.0,382.0),ease(u,0.07,0.87))
+    let mag=std.f32.exp(2.58*ease(u,0.04,0.99))
+    let cam=track(p,from,aim,mag)
+    let k=q.k
+    let fade=1.0-ease(u,0.63,0.96)
+    if fade>0.0 {
+        mesh(s,cam,true,mut v)
+        cartography(s,cam,q,u,mut v)
+        let weight=ease(u,0.10,0.4)
+        let used:Vec<ui.canvas.Pt>=[]
+        for j:u64 in 0..N {
+            let i=(j+s.focus)%N
+            let g=s.d[HEADER+POINT*i+15].to_u64()%100
+            let coarse=u<0.44 && i!=s.focus
+            let node=if coarse {N+g} else {i}
+            let o=pos(s,cam,node)
+            if o.x<62.0*k || o.x>p.w-95.0*k || o.y<65.0*k || o.y>p.h-68.0*k || (o.x<500.0*k && o.y<179.0*k) {continue}
+            if s.mode==1 && s.d[HEADER+POINT*node+14]<0.03 && i!=s.focus {continue}
+            let clear=for prev in used {if (prev.x-o.x).abs()<145.0*k && (prev.y-o.y).abs()<41.0*k {break false}} else {true}
+            if !clear {continue}
+            used.push(o)
+            let name=s.topics[i][if coarse {1} else {0}]
+            let vis=if i==s.focus {1.0} else if coarse {1.0-ease(u,0.24,0.44)} else {ease(u,0.44,0.59)}
+            let col=if i==s.focus {gray(255,1.0)} else {gray(210,0.78*vis)}
+            let sz=if i==s.focus {20.0} else {14.0}
+            let w=v.measure_text(name,ui.Font.sized(sz*k,ui.FACE_MEDIUM))
+            let x=std.num.clamp(o.x-w*0.5,8.0,std.num.max(8.0,p.w-w-8.0))
+            let top=o.y-(if i==s.focus {58.0} else {26.0})*k
+            if i==s.focus {
+                v.canvas("station",ui.Size {w:p.w,h:p.h}) {mut c,_ =>
+                    let plate=Bench {k,x,y:top}
+                    rect_fill(mut c,plate,-9.0,-2.0,w/k+18.0,sz+9.0,gray(12,0.88))
+                    segment(mut c,plate,-9.0,-2.0,-9.0,sz+7.0,ice(1.0),2.2)
+                }
+            }
+            label(mut v,1200+i,x,top,name,sz*k,col,false)
+        }
+        if fade<1.0 {shade(mut v,p,1.0-fade)}
+        v.canvas("target",ui.Size {w:p.w,h:p.h}) {mut c,_ =>
+            let r=(22.0+14.0*weight)*k
+            for j:u64 in 0..4 {
+                let t=j.to_f32()*1.570796+u*3.142
+                c.arc(aim,r,t,t+0.56,stroke(ice(fade),2.0*k))
+            }
+            dot_light(mut c,aim,k,fade)
+        }
+    }
+    aim
+}
+priv fn chapter(mut v:ui.View<Msg>,q:Bench,id:u64,deck:str,name:str,eq:str,alpha:f32) {
+    if alpha<=0.001 {return}
+    note(mut v,q,id,53.0,29.0,deck,13.0,gray(191,alpha),true)
+    title_at(mut v,q,id+1,50.0,48.0,name,42.0,gray(253,alpha))
+    if eq=="𝑥² + 𝑦² = 1" {
+        formula(mut v,q,id+2,53.0,99.0,"𝑥² +",35.0,gray(247,alpha))
+        formula(mut v,q,id+500,129.0,99.0,"𝑦²",35.0,ice(alpha))
+        formula(mut v,q,id+600,175.0,99.0,"= 1",35.0,gray(247,alpha))
+    } else {formula(mut v,q,id+2,53.0,99.0,eq,35.0,ice(alpha))}
+}
+priv fn bridge_line(mut c:ui.canvas.Ctx,q:Bench,x:f32,y:f32,x1:f32,y1:f32,t:f32,alpha:f32) {
+    let a=pos2(q,x,y)
+    let b=pos2(q,x1,y1)
+    arrow(mut c,a,b,gray(209,alpha),1.3*q.k)
+    let s=t-t.to_u64().to_f32()
+    disc(mut c,glide(a,b,s),4.5*q.k,ice(alpha*ease(s,0.0,0.12)*(1.0-ease(s,0.83,1.0))))
+}
+priv fn inset(q:Bench,x:f32,y:f32,m:f32) -> Bench {
+    Bench {x:q.x+x*q.k,y:q.y+y*q.k,k:q.k*m}
+}
+pub fn circle_view(s:State,p:Lens,u:f32,theta:f32,m:f32,handoff:f32,mut v:ui.View<Msg>) {
+    let q=backplate(p)
+    let size=ui.Size {w:p.w,h:p.h}
+    let fade=ease(u,0.79,0.98)*(1.0-ease(handoff,0.0,0.48))
+    let appear=ease(u,0.65,1.0)
+    let a=phase_of(theta)
+    let destination=if u<1.0 {locate(s,p,q,u,mut v)} else {pos2(q,944.0,382.0)}
+    let z=1.0-0.485*m
+    let row=382.0-132.0*m
+    let rad=159.0*z*(1.0-handoff)+150.0*handoff
+    let start=pt(destination.x,destination.y-132.0*q.k*m)
+    let end=glide(start,pos2(q,323.0,375.0),handoff)
+    let right=Bench {k:q.k,x:end.x,y:end.y}
+    if u<1.0 {
+        chapter(mut v,q,1150,"BLOOD    /    250 CONCEPTS     623 LINKS","Math Atlas","𝑥² + 𝑦² = 1",1.0-ease(u,0.60,0.82))
+    }
+    if appear<=0.0 {return}
+    let blend=ease(m,0.29,0.77)
+    chapter(mut v,q,1153,"MATH ATLAS    /    ALGEBRA     →     GEOMETRY","The unit circle","𝑥² + 𝑦² = 1",fade*(1.0-blend))
+    chapter(mut v,q,1156,"MATH ATLAS    /    FOUR REPRESENTATIONS","One orbit, four views","𝑥² + 𝑦² = 1",blend*fade)
+    let left=inset(q,332.0,row,z)
+    if fade>0.0 {area_pair(mut v,p,left,a,fade)}
+    orbit_dial(mut v,p,right,a,18.0+(rad-18.0)*appear,appear,std.num.clamp(theta/6.283185,0.0,1.0))
+    if handoff>0.37 {
+        chapter(mut v,q,1170,"MATH ATLAS    /    BLOOD    /    TRAINING","Train the orbit","𝑥′ = 𝑝        𝑝′ = −𝑥",ease(handoff,0.37,0.95))
+    }
+    if handoff>0.48 {return}
+    let show=ease(m,0.1,0.99)*fade
+    let tick=theta/1.57
+    let time=theta/6.283185
+    let phase=time-time.to_u64().to_f32()
+    let alpha=gray(220,fade)
+    let lower=506.0+(1.0-show)*175.0
+    if show>0.0 {
+        waves(mut v,p,inset(q,332.0,lower,1.0),a,show)
+        helix(mut v,p,inset(q,944.0,lower,1.0),a,show)
+        note(mut v,q,1165,585.0,lower-33.0,"ADD TIME",14.0,gray(210,show),true)
+        note(mut v,q,1166,370.0,372.0,"SQUARE + ADD",13.0,gray(213,show),true)
+        note(mut v,q,1167,982.0,372.0,"PROJECT",13.0,gray(213,show),true)
+    }
+    v.canvas("morphisms",size) {mut c,_ =>
+        bridge_line(mut c,q,558.0,row,710.0,row,tick,fade)
+        if show>0.0 {
+            bridge_line(mut c,q,558.0,lower,710.0,lower,tick,show)
+            bridge_line(mut c,q,332.0,414.0,332.0,364.0,tick,show)
+            bridge_line(mut c,q,944.0,410.0,944.0,362.0,tick,show)
+        }
+        segment(mut c,q,53.0,652.0,1227.0,652.0,gray(68,fade),1.0)
+        segment(mut c,q,53.0,652.0,53.0+1174.0*phase,652.0,ice(fade),2.0)
+    }
+    note(mut v,q,1160,607.0,row-34.0,"PLOT",14.0,alpha,true)
+    note(mut v,q,1161,947.0,43.0,"ANGLE    ${number((phase*360.0).to_f64())}°",15.0,alpha,true)
+    formula(mut v,q,1162,946.0,70.0,"(${number(a.x.to_f64())}, ${number(a.y.to_f64())})",25.0,gray(248,fade))
+    let caption=if blend>0.5 {"Project the helix onto the 𝑥𝑦 plane. The same circle appears."} else {"The areas add to one. Every solution lies on the circle."}
+    note(mut v,q,1164,53.0,669.0,if s.film {caption} else {"2   Pair       4   Quad       ← →   Turn       Space   Pause / play       Esc   Atlas"},17.0,gray(238,fade),false)
+}
+
+pub fn fly_sphere(mut s:State,u:f32) {
+    let t=ease(u,0.0,0.77).to_f64()
+    s.d[1]= -1.15+1.94*t
+    s.d[2]=0.28-0.51*t
+    step(mut s.d,0)
+}
+pub fn return_view(s:State,p:Lens,t:f32,mut v:ui.View<Msg>) {
+    let u=1.0-ease(t,0.718,0.963)
+    let q=backplate(p)
+    if u<1.0 {
+        let _=locate(s,p,q,u,mut v)
+        chapter(mut v,q,1150,"BLOOD    /    GEOMETRIC ALGEBRA","Math Atlas","𝑎′ = 𝑅 𝑎 𝑅⁻¹",1.0-ease(u,0.53,0.85))
+    }
+    if t<0.799 {
+        let m=1.0-ease(t,0.718,0.80)
+        let k=0.04+0.96*m
+        let spot=pos2(q,944.0,382.0)
+        let wq=Bench {k:k*q.k,x:spot.x+(q.x-spot.x)*k,y:spot.y+(q.y-spot.y)*k}
+        v.canvas("recede",ui.Size {w:p.w,h:p.h}) {mut c,_ =>
+            rect_fill(mut c,wq,0.0,0.0,1280.0,720.0,gray(12,1.0))
+        }
+        weld_stage(s,p,wq,mut v)
+
+    }
+}
+
+// Independent of the lesson player. Keep the original projection and pan
+// untouched, so reversing the flight lands back on the same map.
+@derive(Copy) pub struct Comparison {
+    active:bool=false
+    leaving:bool=false
+    zoom:f32=0.0
+    angle:f32=0.0
+    quad:f32=0.0
+    count:u64=0
+}
+pub fn compare_circle(mut s:State) {
+    s.goal=0.0
+    s.focus=CIRCLE
+    s.detail=false
+    s.playing=false
+    s.compare=Comparison {active:true}
+    s.running=true
+    s.drag=0
+}
+pub fn comparison_step(mut s:State) {
+    let b=s.compare
+    if b.leaving {
+        s.compare.zoom=std.num.max(0.0,b.zoom-1.0/105.0)
+        if s.compare.zoom<=0.0 {s.compare=Comparison {};s.running=false}
+        return
+    }
+    s.compare.zoom=std.num.min(1.0,b.zoom+1.0/150.0)
+    if s.compare.zoom>0.9 && s.running {s.compare.angle+=6.283185/360.0}
+    let wide=b.count==4 || (b.count==0 && b.angle>=6.28318)
+    let d=if wide {0.027} else {-0.027}
+    s.compare.quad=std.num.clamp(b.quad+d,0.0,1.0)
+}
+pub fn comparison_view(s:State,p:Lens,mut v:ui.View<Msg>) {
+    let b=s.compare
+    circle_view(s,p,b.zoom,b.angle,ease(b.quad,0.0,1.0),0.0,mut v)
+}
+test "one angle preserves unit area in all quadrants" {
+    for i:u64 in 0..3600 {
+        let a=phase_of(i.to_f32()*0.01)
+        assert (a.x*a.x+a.y*a.y-1.0).abs()<0.000001
+    }
+}
+test "pair expands into quad and reverses to the same projection" {
+    let s=State {d:dataset(),topics:course(),px:71.0,py:18.0,zoom:2.4}
+    compare_circle(mut s)
+    for _ in 0..180 {comparison_step(mut s)}
+    assert s.compare.zoom==1.0 && s.compare.quad==0.0
+    for _ in 0..450 {comparison_step(mut s)}
+    assert s.compare.quad==1.0
+    s.compare.count=2
+    for _ in 0..40 {comparison_step(mut s)}
+    assert s.compare.quad==0.0
+    s.compare.leaving=true
+    for _ in 0..108 {if s.compare.active {comparison_step(mut s)}}
+    assert !s.running && !s.compare.active && s.zoom==2.4 && s.px==71.0 && s.py==18.0
+}
+test "the projected node stays on the camera target" {
+    let p=Lens {w:1280.0,h:720.0,x:605.0,y:326.0,rx:354.0,ry:218.0}
+    let s=State {d:dataset(),topics:course()}
+    let target=pt(944.0,382.0)
+    for j:u64 in 1..14 {
+        let cam=track(p,pos(s,p,CIRCLE),target,j.to_f32())
+        assert ui.canvas.Pt.dist(pos(s,cam,CIRCLE),target)<0.001
+    }
+}
+
+// Sample the very same four quadratic spans as the graph renderer.
+priv fn along(s:State,p:Lens,k:u64,u:f32) -> ui.canvas.Pt {
+    let j=std.num.min(3u64,(u*4.0).to_u64())
+    let t=u*4.0-j.to_f32()
+    let i=k+6+2*j
+    let b=at(s,p,i)
+    let a=if j==0 {pos(s,p,s.d[k].to_u64())} else {ui.canvas.Pt.mid(at(s,p,i-2),b)}
+    let d=if j==3 {pos(s,p,s.d[k+5].to_u64())} else {ui.canvas.Pt.mid(b,at(s,p,i+2))}
+    glide(glide(a,b,t),glide(b,d,t),t)
+}
+priv fn cartography(s:State,cam:Lens,q:Bench,u:f32,mut v:ui.View<Msg>) {
+    let k=q.k
+    let size=ui.Size {w:cam.w,h:cam.h}
+    let alpha=1.0-ease(u,0.04,0.40)
+    if s.mode==1 && alpha>0.0 {
+        v.canvas("limb",size) {mut c,_ =>
+            let center=pt(cam.x,cam.y)
+            let r=cam.rx+21.0*k
+            c.arc(center,r,0.0,6.284,stroke(gray(110,alpha*0.58),0.9*k))
+            for j:u64 in 0..192 {
+                let t=j.to_f32()*6.283185/192.0
+                let b=phase_of(t)
+                let h=r+k*if j%16==0 {17.0} else if j%4==0 {8.0} else {3.0}
+                let col=if j%48==0 {ice(alpha)} else {gray(215,alpha*0.76)}
+                c.line(pt(cam.x+b.x*r,cam.y+b.y*r),pt(cam.x+b.x*h,cam.y+b.y*h),stroke(col,k*if j%48==0 {3.0} else {1.0}))
+            }
+        }
+    }
+    v.canvas("traffic",size) {mut c,_ =>
+        for j:u64 in 0..M {
+            let i=BASE+EDGE*j
+            let on=s.d[i].to_u64()==s.focus || s.d[i+5].to_u64()==s.focus
+            if !on && (j%6!=0 || s.d[i+1]!=s.d[i+4]) {continue}
+            let w=j.to_f32()*0.618+u*if on {2.5} else {1.1}
+            let t=w-w.to_u64().to_f32()
+            let xy=along(s,cam,i,t)
+            if xy.x<0.0 || xy.x>cam.w || xy.y<0.0 || xy.y>cam.h {continue}
+            if on {
+                c.line(along(s,cam,i,std.num.max(0.0,t-0.012)),xy,stroke(ice(0.8),3.0*k))
+            }
+            disc(mut c,xy,k*if on {3.2} else {1.4},gray(252,if on {1.0} else {0.65}))
+        }
+    }
+    v.canvas("titleShade",size) {mut c,_ =>
+        for j:u64 in 0..40 {
+            let h=j.to_f32()
+            rect_fill(mut c,q,-180.0,-140.0,457.0+h*4.1,266.0+h*2.6,gray(12,0.091))
+        }
+    }
+}

@@ -79,9 +79,9 @@ pub fn duel_view(s:State,p:Lens,mut v:ui.View<Msg>) {
     let dim=gray(176,1.0)
     let blue=ice(1.0)
     let size=ui.Size {w:p.w,h:p.h}
-    note(mut v,q,700,53.0,30.0,"MATH ATLAS     /     Cl(3,0)     /     4,096 TRAJECTORIES",13.0,dim,true)
-    note(mut v,q,701,51.0,50.0,"A spinning body on a spring",34.0,white,false)
-    note(mut v,q,702,53.0,98.0,"x′ = p      p′ = −x      a′ = R a R̃",22.0,blue,false)
+    note(mut v,q,700,53.0,30.0,"MATH ATLAS     /     Cl(3,0)     /     ROLLOUT",13.0,dim,true)
+    title_at(mut v,q,701,51.0,49.0,"4,096 trajectories",39.0,white)
+    formula(mut v,q,702,53.0,96.0,"𝑥′ = 𝑝     𝑝′ = −𝑥       𝑎′ = 𝑅 𝑎 𝑅⁻¹",31.0,blue)
     let status=if d.failed {"MODEL UNAVAILABLE"} else if !d.ready {"TRAINING"} else if d.anchored {"SYNC  /  1 s"} else {"FREE ROLLOUT"}
     note(mut v,q,703,958.0,39.0,status,14.0,blue,true)
     note(mut v,q,704,958.0,72.0,"t = ${number(d.ticks.to_f64()/480.0)} s",19.0,white,true)
@@ -126,12 +126,15 @@ pub fn duel_view(s:State,p:Lens,mut v:ui.View<Msg>) {
     }
     let train=d.trainer
     let loss=if train.epoch==0 {"—"} else {"${train.loss.to_f32()}"}
+    note(mut v,q,723,599.0,333.0,"PREDICT",14.0,dim,true)
     note(mut v,q,715,55.0,553.0,"BLOOD TRAINING    ${train.epoch} / 240",14.0,dim,true)
     note(mut v,q,716,55.0,581.0,"MSE    $loss",16.0,white,true)
     note(mut v,q,717,659.0,553.0,"RMS ERROR   × 10⁻⁶",14.0,dim,true)
     note(mut v,q,718,659.0,581.0,number(d.err*1000000.0),20.0,blue,true)
     v.canvas("history",size) {mut c,_ =>
-        c.line(pos2(q,640.0,174.0),pos2(q,640.0,515.0),stroke(gray(64,1.0),k))
+        c.line(pos2(q,640.0,207.0),pos2(q,640.0,303.0),stroke(gray(64,1.0),k))
+        bridge_line(mut c,q,579.0,365.0,700.0,365.0,d.ticks.to_f32()/480.0,1.0)
+        c.line(pos2(q,640.0,401.0),pos2(q,640.0,515.0),stroke(gray(64,1.0),k))
         c.line(pos2(q,55.0,623.0),pos2(q,591.0,623.0),stroke(gray(64,1.0),3.0*k))
         c.line(pos2(q,55.0,623.0),pos2(q,55.0+536.0*train.epoch.to_f32()/240.0,623.0),stroke(blue,3.0*k))
         let prev=pos2(q,911.0,622.0)

@@ -1,0 +1,22 @@
+namespace atlas
+
+// STIX Two Math supplies true italic variables, operators and Greek glyphs.
+pub fn math_type(mut sh:ui.Window) needs {ui.WindowHost} {
+    if !sh.font(ui.FACE_USER,"STIX Two Math",0u8) {
+        let _=sh.font(ui.FACE_USER,"/System/Library/Fonts/Supplemental/STIXTwoMath.otf",0u8)
+    }
+}
+priv fn typeset(mut v:ui.View<Msg>,q:Bench,id:u64,x:f32,y:f32,text:str,em:f32,col:ui.Color,face:u8) {
+    let p=pos2(q,x,y)
+    if p.x<0.0 || p.y<0.0 {return}
+    let style=v.style(ui.Style {color:.Some(col),font:ui.Font.sized(em*q.k,face)})
+    v.col_ix(id,ui.Box {pad:ui.Insets {left:p.x,top:p.y}}) {mut v =>
+        v.text("ink",text,style)
+    }
+}
+priv fn formula(mut v:ui.View<Msg>,q:Bench,id:u64,x:f32,y:f32,text:str,em:f32,col:ui.Color) {
+    typeset(mut v,q,id,x,y,text,em,col,ui.FACE_USER)
+}
+priv fn title_at(mut v:ui.View<Msg>,q:Bench,id:u64,x:f32,y:f32,text:str,em:f32,col:ui.Color) {
+    typeset(mut v,q,id,x,y,text,em,col,ui.FACE_SEMIBOLD)
+}

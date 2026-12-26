@@ -133,26 +133,28 @@ priv fn sparks(mut c:ui.canvas.Ctx,q:Bench,m:Seam,u:f64,light:f32) {
     c.arc(center,3.4*q.k,0.0,6.284,stroke(gray(255,light),6.8*q.k))
 }
 pub fn weld_view(s:State,p:Lens,mut v:ui.View<Msg>) {
+    weld_stage(s,p,backplate(p),mut v)
+}
+pub fn weld_stage(s:State,p:Lens,q:Bench,mut v:ui.View<Msg>) {
     let m=s.seam
     let phase=m.phase.to_f32()
     let scan=ease(phase,0.0,0.14)
     let travel=std.num.clamp((m.phase-0.405)/0.485,0.0,1.0)
     let lift=3.0+9.0*(1.0-ease(phase,0.346,0.401)+ease(phase,0.89,0.954)).to_f64()
     let fire=ease(phase,0.398,0.41)*(1.0-ease(phase,0.887,0.904))
-    let k=std.num.min(p.w/1280.0,p.h/720.0)
-    let q=Bench {k,x:p.w*0.5-640.0*k,y:p.h*0.5-360.0*k}
+    let k=q.k
     let size=ui.Size {w:p.w,h:p.h}
     let white=gray(248,1.0)
     let dim=gray(175,1.0)
     let blue=ice(1.0)
-    let title=if phase<0.14 {"Scan the seam"} else if phase<0.34 {"Fit a path through the samples"} else if phase<0.89 {"Follow the curved joint"} else {"Inspect the finished pass"}
-    let eq=if phase<0.14 {"s(u) = (x, y, 0)"} else if phase<0.34 {"L = mean (ŷ − y)²"} else {"a′ = R a R̃"}
-    let caption=if phase<0.14 {"The scan measures the joint at 64 points. The gaps between them are unknown to the model."}
-        else if phase<0.34 {"Blood adjusts 16 heights. The cyan line is the model’s prediction after each training update."}
-        else if phase<0.405 {"Core ML predicts 4,096 positions between the samples. The torch takes its heading from the path."}
-        else if phase<0.68 {"The arrow follows the local tangent. A rotor turns the torch as the joint curves."}
-        else if phase<0.89 {"The simulated bead follows the predicted track. The bright spot marks the current position."}
-        else {"The error measures the path against the synthetic joint. Weld strength is outside this model."}
+    let title=if phase<0.14 {"Scan the seam"} else if phase<0.34 {"Learn the seam"} else if phase<0.89 {"Follow the curved joint"} else {"Inspect the finished pass"}
+    let eq=if phase<0.14 {"𝑠(𝑢) = (𝑥, 𝑦, 0)"} else if phase<0.34 {"ℒ = mean (ŷ − 𝑦)²"} else {"𝑎′ = 𝑅 𝑎 𝑅⁻¹"}
+    let caption=if phase<0.14 {"64 samples across a synthetic joint."}
+        else if phase<0.34 {"Blood fits a curve to the 64 samples."}
+        else if phase<0.405 {"Core ML fills in 4,096 points."}
+        else if phase<0.68 {"A rotor turns the torch along the tangent."}
+        else if phase<0.89 {"The simulated bead follows the predicted track."}
+        else {"Path error measures geometry alone."}
     v.canvas("plate",size) {mut c,_ =>bed(mut c,q)}
     v.canvas("gap",size) {mut c,_ =>
         let prev=surface(q,-179.0,groove(0.0),0.0)
@@ -227,9 +229,11 @@ pub fn weld_view(s:State,p:Lens,mut v:ui.View<Msg>) {
             }
         }
     }
+    // Keep the labels at reading size. Only the model recedes into the map.
+    if s.film && q.k<backplate(p).k*0.9999 {return}
     note(mut v,q,621,53.0,28.0,"MATH ATLAS    /    WELDING    /    SYNTHETIC SEAM",13.0,dim,true)
-    note(mut v,q,622,51.0,51.0,title,36.0,white,false)
-    note(mut v,q,623,53.0,100.0,eq,22.0,blue,false)
+    title_at(mut v,q,622,51.0,49.0,title,39.0,white)
+    formula(mut v,q,623,53.0,96.0,eq,32.0,blue)
     let counter=if phase<0.14 {"SAMPLES     ${(scan*63.0).to_u64()+1} / 64"} else if phase<0.34 {"UPDATE     ${m.epoch} / 96"} else {"PREDICTED POINTS   ${m.path.len()}"}
     let metric=if m.failed {"MODEL UNAVAILABLE"} else if phase<0.14 {"SPAN    320 mm"} else if m.epoch<96 {"TRAIN MSE    ${number(m.mse)} mm²"} else {"PATH RMS    ${number(m.error)} mm"}
     note(mut v,q,624,925.0,43.0,counter,15.0,dim,true)
