@@ -18,6 +18,7 @@ pub fn mapped(i:u64,t:f32,x:f32,y:f32) -> ui.canvas.Pt {
     }
 }
 pub fn conformal(s:State,p:Lens,mut v:ui.View<Msg>) {
+    let k=if s.film {p.h/720.0} else {1.0}
     let i=s.focus
     let t=s.angle.to_f32()
     let y=p.h*0.495
@@ -53,7 +54,7 @@ pub fn conformal(s:State,p:Lens,mut v:ui.View<Msg>) {
         let delta=if output {sweep} else {0.78539816}
         v.canvas("wheel$side",size) {mut c,_ =>
             for j:u64 in 0..13 {
-                let a=(j.to_f32()-6.0)*r*0.20
+                let a=(j.to_f32()-6.0)*scale*0.20
                 let guide=stroke(gray(167,if j==6 {0.42} else {0.13}),0.8)
                 c.line(pt(x+a,y-r*1.2),pt(x+a,y+r*1.2),guide)
                 c.line(pt(x-r*1.2,y+a),pt(x+r*1.2,y+a),guide)
@@ -80,14 +81,14 @@ pub fn conformal(s:State,p:Lens,mut v:ui.View<Msg>) {
             }
         }
         let value=if output {"${degrees/10}.${degrees%10}°"} else {"45.0°"}
-        label(mut v,803+side,x-22.0,y+r*1.42,value,17.0,ink,true)
+        label(mut v,803+side,x-28.0*k,y+r*1.42,value,20.0*k,ink,true)
     }
     let cx=p.w*0.5
     v.canvas("mapping",size) {mut c,_ =>
         arrow(mut c,pt(cx-r*0.53,y),pt(cx+r*0.53,y),gray(239,1.0),1.7)
     }
-    let width=v.measure_text(op,ui.Font.sized(16.0,ui.FACE_MEDIUM))
-    label(mut v,809,cx-width*0.5,y-40.0,op,16.0,ice(1.0),false)
-    label(mut v,810,30.0,p.h-141.0,s.topics[s.focus][3+s.tick%3],15.0,gray(230,1.0),false)
-    label(mut v,811,30.0,p.h-96.0,"Drag to turn    /    Click for next explanation",11.0,gray(176,1.0),true)
+    let width=v.measure_text(op,ui.Font.sized(18.0*k,ui.FACE_MEDIUM))
+    label(mut v,809,cx-width*0.5,y-40.0*k,op,18.0*k,ice(1.0),false)
+    label(mut v,810,36.0*k,p.h-(if s.film {72.0*k} else {141.0}),s.topics[s.focus][3+s.tick%3],17.0*k,gray(230,1.0),false)
+    if !s.film {label(mut v,811,30.0,p.h-96.0,"Drag to turn    /    Click for next explanation",11.0,gray(176,1.0),true)}
 }

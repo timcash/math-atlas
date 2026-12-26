@@ -1,0 +1,147 @@
+namespace atlas.movie
+
+// Typed Darwin ABI for AVAssetWriter. No scripting or encoder subprocess.
+@repr(transparent) @derive(Copy) pub struct Obj { priv raw:u64 }
+@repr(C) @derive(Copy) pub struct Pts {
+    value:i64
+    scale:i32
+    flags:u32 = 1
+    epoch:i64 = 0
+}
+pub extern service Mac {
+    fn sysctl(name:std.ffi.CStr,@ptr mut val:[i32],@ptr mut len:[u64],new_value:u64,size:u64) -> i32 = "sysctlbyname"
+    fn push() -> u64 = "objc_autoreleasePoolPush"
+    fn pop(token:u64) = "objc_autoreleasePoolPop"
+    @objc_class("NSString") fn string() -> Obj
+    @objc_class("NSURL") fn url() -> Obj
+    @objc_class("NSNumber") fn number() -> Obj
+    @objc_class("NSMutableDictionary") fn dict() -> Obj
+    @objc_class("AVAssetWriter") fn writer() -> Obj
+    @objc_class("AVAssetWriterInput") fn input() -> Obj
+    @objc_class("AVAssetWriterInputPixelBufferAdaptor") fn adaptor() -> Obj
+    @objc("stringWithUTF8String:") fn key(cls:Obj,s:std.ffi.CStr) -> Obj
+    @objc("alloc") fn alloc(cls:Obj) -> Obj
+    @objc("initWithBytes:length:encoding:") fn utf8(o:Obj,@ptr bytes:[u8],length:u64,encoding:u64) -> Obj
+    @objc("release") fn release(o:Obj)
+    @objc("fileURLWithPath:") fn path(cls:Obj,name:Obj) -> Obj
+    @objc("numberWithLongLong:") fn num(cls:Obj,value:i64) -> Obj
+    @objc("numberWithBool:") fn flag(cls:Obj,value:bool) -> Obj
+    @objc("dictionary") fn make(cls:Obj) -> Obj
+    @objc("setObject:forKey:") fn put(o:Obj,v:Obj,key:Obj)
+    @objc("assetWriterWithURL:fileType:error:") fn create(cls:Obj,path:Obj,kind:Obj,error:u64) -> Obj
+    @objc("assetWriterInputWithMediaType:outputSettings:") fn channel(cls:Obj,media:Obj,settings:Obj) -> Obj
+    @objc("assetWriterInputPixelBufferAdaptorWithAssetWriterInput:sourcePixelBufferAttributes:") fn attach(cls:Obj,input:Obj,attrs:Obj) -> Obj
+    @objc("canAddInput:") fn can(w:Obj,input:Obj) -> bool
+    @objc("addInput:") fn add(w:Obj,input:Obj)
+    @objc("startWriting") fn start(w:Obj) -> bool
+    @objc("startSessionAtSourceTime:") fn begin(w:Obj,move t:Pts)
+    @objc("isReadyForMoreMediaData") fn ready(input:Obj) -> bool
+    @objc("pixelBufferPool") fn pool(a:Obj) -> u64
+    @objc("appendPixelBuffer:withPresentationTime:") fn append(a:Obj,b:u64,move t:Pts) -> bool
+    @objc("status") fn status(w:Obj) -> i64
+    @objc("endSessionAtSourceTime:") fn end(w:Obj,move t:Pts)
+    @objc("markAsFinished") fn mark(input:Obj)
+    // AVAssetWriter's blocking finish must run off the main thread.
+    @objc_class("NSOperationQueue") fn queue() -> Obj
+    @objc_class("NSInvocationOperation") fn invocation() -> Obj
+    fn selector(s:std.ffi.CStr) -> u64 = "sel_registerName"
+    @objc("initWithTarget:selector:object:") fn operation(o:Obj,target:Obj,sel:u64,arg:u64) -> Obj
+    @objc("init") fn init(o:Obj) -> Obj
+    @objc("addOperation:") fn enqueue(q:Obj,op:Obj)
+    @objc("waitUntilAllOperationsAreFinished") fn wait(q:Obj)
+    @objc("cancelWriting") fn cancel(w:Obj)
+    fn acquire(allocator:u64,pool:u64,@ptr mut out:[u64]) -> i32 = "CVPixelBufferPoolCreatePixelBuffer"
+    fn lock(b:u64,flags:u64) -> i32 = "CVPixelBufferLockBaseAddress"
+    fn base(b:u64) -> u64 = "CVPixelBufferGetBaseAddress"
+    fn stride(b:u64) -> u64 = "CVPixelBufferGetBytesPerRow"
+    fn unlock(b:u64,flags:u64) -> i32 = "CVPixelBufferUnlockBaseAddress"
+    fn drop_buffer(b:u64) = "CVPixelBufferRelease"
+    // Same ABI as WindowHost.read_pixels. The borrowed destination here belongs
+    // to CoreVideo, stays locked for the read, and must have tightly packed rows.
+    fn read_into(host:u64,dst:u64,capacity:u64) -> u64 = "blood_ui_read_pixels"
+    fn height(b:u64) -> u64 = "CVPixelBufferGetHeight"
+}
+
+priv fn key(k:std.ffi.CStr) -> Obj needs {Mac} {Mac.key(Mac.string(),k)}
+priv fn int(n:u64) -> Obj needs {Mac} {Mac.num(Mac.number(),n.to_i64())}
+priv fn put(obj:Obj,k:std.ffi.CStr,v:Obj) needs {Mac} {Mac.put(obj,v,key(k))}
+
+@derive(Copy)
+pub struct Writer { handle:Obj, input:Obj, adapter:Obj, fps:u64, width:u64, height:u64 }
+pub fn pts(index:u64,fps:u64) -> Pts {Pts {value:index.to_i64(),scale:fps.to_i32()}}
+pub fn start_writer(path:str,width:u64,height:u64,fps:u64,hevc:bool) -> Option<Writer> needs {Mac} {
+    let name=Mac.utf8(Mac.alloc(Mac.string()),path,path.len(),4)
+    defer Mac.release(name)
+    let w=Mac.create(Mac.writer(),Mac.path(Mac.url(),name),key(c"public.mpeg-4"),0)
+    if w.raw==0 {return .None}
+    let settings=Mac.make(Mac.dict())
+    put(settings,c"AVVideoWidthKey",int(width))
+    put(settings,c"AVVideoHeightKey",int(height))
+    put(settings,c"AVVideoCodecKey",if hevc {key(c"hvc1")} else {key(c"avc1")})
+    let spec=Mac.make(Mac.dict())
+    put(spec,c"RequireHardwareAcceleratedVideoEncoder",Mac.flag(Mac.number(),true))
+    put(settings,c"AVVideoEncoderSpecificationKey",spec)
+    let properties=Mac.make(Mac.dict())
+    put(properties,c"AverageBitRate",int(width*height*fps/(if hevc {8} else {6})))
+    put(properties,c"ExpectedFrameRate",int(fps))
+    put(properties,c"AllowFrameReordering",Mac.flag(Mac.number(),false))
+    put(properties,c"PrioritizeEncodingSpeedOverQuality",Mac.flag(Mac.number(),true))
+    put(settings,c"AVVideoCompressionPropertiesKey",properties)
+    let input=Mac.channel(Mac.input(),key(c"vide"),settings)
+    if input.raw==0 || !Mac.can(w,input) {return .None}
+    let attrs=Mac.make(Mac.dict())
+    put(attrs,c"PixelFormatType",int(1111970369)) // kCVPixelFormatType_32BGRA
+    put(attrs,c"Width",int(width))
+    put(attrs,c"Height",int(height))
+    put(attrs,c"IOSurfaceProperties",Mac.make(Mac.dict()))
+    let adapter=Mac.attach(Mac.adaptor(),input,attrs)
+    if adapter.raw==0 {return .None}
+    Mac.add(w,input)
+    if !Mac.start(w) {return .None}
+    Mac.begin(w,pts(0,fps))
+    .Some(Writer {handle:w,input,adapter,fps,width,height})
+}
+
+pub fn submit(w:Writer,frame:u64,sh:ui.Window) -> bool needs {Mac,std.sys.Clock} {
+    let pool=Mac.push()
+    defer Mac.pop(pool)
+    let start=std.sys.Clock.now()
+    while !Mac.ready(w.input) {
+        if Mac.status(w.handle)!=1 || std.sys.Clock.now()-start>5000000000 {return false}
+        std.sys.Clock.sleep(std.time.Duration {ns:300000})
+    }
+    let pixel_pool=Mac.pool(w.adapter)
+    if pixel_pool==0 {return false}
+    let slots:[u64;1]=[0u64]
+    if Mac.acquire(0,pixel_pool,mut slots)!=0 {return false}
+    let b=slots[0]
+    defer Mac.drop_buffer(b)
+    if Mac.lock(b,0)!=0 {return false}
+    let stride=Mac.stride(b)
+    let row=w.width*4
+    let dst=Mac.base(b)
+    let size=row*w.height
+    let valid=dst!=0 && stride==row && Mac.height(b)==w.height &&
+        Mac.read_into(sh.host_handle(),dst,size)==size
+    if Mac.unlock(b,0)!=0 || !valid {return false}
+    Mac.append(w.adapter,b,pts(frame,w.fps))
+}
+
+pub fn finalize(w:Writer,count:u64) -> bool needs {Mac} {
+    Mac.end(w.handle,pts(count,w.fps))
+    Mac.mark(w.input)
+    let q=Mac.init(Mac.alloc(Mac.queue()))
+    defer Mac.release(q)
+    let op=Mac.operation(Mac.alloc(Mac.invocation()),w.handle,Mac.selector(c"finishWriting"),0)
+    defer Mac.release(op)
+    if q.raw==0 || op.raw==0 {return false}
+    Mac.enqueue(q,op)
+    Mac.wait(q)
+    Mac.status(w.handle)==2
+}
+
+pub fn under_pressure() -> bool needs {Mac} {
+    let value:[i32;1]=[0i32]
+    let size:[u64;1]=[4u64]
+    Mac.sysctl(c"kern.memorystatus_vm_pressure_level",mut value,mut size,0,0)==0 && value[0]>1
+}

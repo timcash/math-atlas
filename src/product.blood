@@ -1,0 +1,108 @@
+namespace atlas
+
+// A self-contained film composition. All positions are in a 1280 x 720 design
+// space. The dial, the parallelogram and the two traces share a single rotor.
+pub fn product_shot(f:Film,p:Lens,mut v:ui.View<Msg>) {
+    let k=p.h/720.0
+    let t=f.phase*TAU
+    let u=f.phase.to_f32()
+    let d:[f64;15]=[0.0;15]
+    d[0]=1.0
+    d[2]=t
+    algebra(mut d)
+    let x=d[5].to_f32()
+    let y=d[6].to_f32()
+    let q=Plane {x:k*808.0,y:k*328.0,r:k*189.0,tilt:0.89}
+    let o=plane(q,0.0,0.0)
+    let a=plane(q,1.0,0.0)
+    let b=plane(q,x,y)
+    let tip=plane(q,1.0+x,y)
+    let base=plane(q,x,0.0)
+    let size=ui.Size {w:p.w,h:p.h}
+    let white=gray(246,1.0)
+    let bright=ice(1.0)
+    let dim=gray(159,1.0)
+    v.canvas("field",size) {mut c,_ =>
+        for j:u64 in 0..21 {
+            let m=(j.to_f32()-10.0)*0.20
+            let pen=stroke(gray(160,if j==10 {0.38} else {0.105}),0.85*k)
+            if m>= -1.4 {c.line(plane(q,m,-1.19),plane(q,m,1.21),pen)}
+            if m.abs()<1.20 {c.line(plane(q,-1.4,m),plane(q,2.0,m),pen)}
+        }
+        let prev=a
+        for j:u64 in 1..=144 {
+            let (s,r)=std.f32.sin_cos(j.to_f32()*6.283185/144.0)
+            let next=plane(q,r,s)
+            c.line(prev,next,stroke(gray(196,0.62),1.0*k))
+            if j%2==0 {
+                let l=if j%12==0 {1.073} else {1.027}
+                c.line(plane(q,r*1.012,s*1.012),plane(q,r*l,s*l),stroke(gray(223,0.68),k))
+            }
+            prev=next
+        }
+    }
+    v.canvas("area",size) {mut c,_ =>
+        c.tri_solid(o,a,tip,ice(0.14),0)
+        c.tri_solid(o,tip,b,ice(0.14),0)
+        c.line(a,tip,stroke(ice(0.78),1.55*k))
+        c.line(b,tip,stroke(ice(0.78),1.55*k))
+        for j:u64 in 1..10 {
+            let m=j.to_f32()/10.0
+            c.line(plane(q,m,0.0),plane(q,x+m,y),stroke(ice(0.24),0.85*k))
+        }
+        c.line(base,b,ui.canvas.StrokeStyle {ink:gray(239,0.86),width:1.5*k,dash_period:7.0*k,dash_duty:0.5})
+        c.line(o,base,stroke(ice(0.76),8.0*k))
+        arrow(mut c,o,a,white,2.4*k)
+        arrow(mut c,o,b,white,2.4*k)
+        c.arc(o,2.4*k,0.0,6.284,stroke(white,4.8*k))
+        c.arc(b,6.7*k,0.0,6.284,stroke(bright,1.75*k))
+    }
+    let at_a=plane(q,1.17,0.0)
+    let at_b=plane(q,x*1.17,y*1.17)
+    if x>0.987 {
+        label(mut v,300,at_a.x-13.0*k,at_a.y-13.0*k,"a, b",20.0*k,white,false)
+    } else {
+        label(mut v,301,at_a.x-6.0*k,at_a.y-13.0*k,"a",20.0*k,white,false)
+        label(mut v,302,at_b.x-6.0*k,at_b.y-13.0*k,"b",20.0*k,white,false)
+    }
+    label(mut v,303,53.0*k,46.0*k,"MATH ATLAS     /     GEOMETRIC ALGEBRA",12.0*k,dim,true)
+    label(mut v,304,51.0*k,83.0*k,"Geometric product",41.0*k,white,false)
+    label(mut v,305,53.0*k,149.0*k,"ab = cos θ + I sin θ",32.0*k,bright,false)
+    label(mut v,306,53.0*k,212.0*k,"The product of two unit vectors has",18.0*k,gray(206,1.0),false)
+    label(mut v,307,53.0*k,238.0*k,"a scalar part and a signed area.",18.0*k,gray(206,1.0),false)
+    for row:u64 in 0..2 {
+        let y0=(360.0+row.to_f32()*131.0)*k
+        let val=if row==0 {x} else {y}
+        let text=if row==0 {"Alignment   /   cos θ"} else {"Signed area   /   sin θ"}
+        label(mut v,310+row,53.0*k,y0-60.0*k,text,16.0*k,white,false)
+        label(mut v,312+row,335.0*k,y0-60.0*k,number(val.to_f64()),17.0*k,bright,true)
+        v.canvas("trace$row",size) {mut c,_ =>
+            let x0=54.0*k
+            let span=350.0*k
+            c.line(pt(x0,y0),pt(x0+span,y0),stroke(gray(141,0.49),0.9*k))
+            for i:u64 in 0..5 {
+                let tx=x0+span*i.to_f32()*0.25
+                c.line(pt(tx,y0-30.0*k),pt(tx,y0+30.0*k),stroke(gray(150,0.24),0.8*k))
+            }
+            let prev=pt(x0,y0-(if row==0 {26.0*k} else {0.0}))
+            for i:u64 in 1..=128 {
+                let a0=i.to_f32()/128.0
+                let (sn,cs)=std.f32.sin_cos(a0*6.283185)
+                let next=pt(x0+a0*span,y0-26.0*k*(if row==0 {cs} else {sn}))
+                c.line(prev,next,stroke(if a0<=u {bright} else {gray(160,0.76)},1.65*k))
+                prev=next
+            }
+            let tx=x0+u*span
+            c.line(pt(tx,y0-34.0*k),pt(tx,y0+34.0*k),stroke(ice(0.55),k))
+            c.arc(pt(tx,y0-val*26.0*k),2.35*k,0.0,6.284,stroke(bright,4.7*k))
+        }
+    }
+    v.canvas("baseline",size) {mut c,_ =>
+        c.line(pt(54.0*k,617.0*k),pt(1226.0*k,617.0*k),stroke(gray(76,1.0),k))
+        c.line(pt(54.0*k,617.0*k),pt((54.0+1172.0*u)*k,617.0*k),stroke(gray(243,1.0),1.4*k))
+    }
+    label(mut v,317,53.0*k,645.0*k,"θ = ${(u*360.0+0.5).to_u64()}°",21.0*k,white,true)
+    let result="ab = ${even(d[5],d[6])}"
+    let tw=v.measure_text(result,ui.Font.sized(21.0*k,ui.FACE_MONO))
+    label(mut v,318,1226.0*k-tw,645.0*k,result,21.0*k,bright,true)
+}

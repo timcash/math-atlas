@@ -4,10 +4,10 @@ namespace atlas
 @derive(Copy)
 pub struct Plane {x:f32,y:f32,r:f32,tilt:f32}
 
-priv fn plane(q:Plane,x:f32,y:f32) -> ui.canvas.Pt {
+pub fn plane(q:Plane,x:f32,y:f32) -> ui.canvas.Pt {
     pt(q.x+q.r*(0.959*x+0.284*y),q.y+q.r*q.tilt*(0.284*x-0.959*y))
 }
-priv fn arrow(mut c:ui.canvas.Ctx,a:ui.canvas.Pt,b:ui.canvas.Pt,col:ui.Color,width:f32) {
+pub fn arrow(mut c:ui.canvas.Ctx,a:ui.canvas.Pt,b:ui.canvas.Pt,col:ui.Color,width:f32) {
     let length=std.num.max(0.01,ui.canvas.Pt.dist(a,b))
     let x=(b.x-a.x)/length
     let y=(b.y-a.y)/length
@@ -15,12 +15,12 @@ priv fn arrow(mut c:ui.canvas.Ctx,a:ui.canvas.Pt,b:ui.canvas.Pt,col:ui.Color,wid
     c.line(a,tail,stroke(col,width))
     c.tri_solid(b,pt(tail.x-5.8*y,tail.y+5.8*x),pt(tail.x+5.8*y,tail.y-5.8*x),col,0)
 }
-priv fn number(x:f64) -> str {
+pub fn number(x:f64) -> str {
     let k=(x.abs()*1000.0+0.5).to_u64()
     let sign=if x<0.0 && k>0 {"−"} else {""}
     "$sign${k/1000}.${(k/100)%10}${(k/10)%10}${k%10}"
 }
-priv fn even(a:f64,b:f64) -> str {
+pub fn even(a:f64,b:f64) -> str {
     let sign=if b< -0.0005 {"−"} else {"+"}
     "${number(a)} $sign ${number(b.abs())} I"
 }
@@ -94,7 +94,7 @@ pub fn detail(s:State,p:Lens,mut v:ui.View<Msg>) {
     let width=v.measure_text(readout,ui.Font.sized(19.0,ui.FACE_MONO))
     label(mut v,805,p.w*0.5-width*0.5,p.h-144.0,readout,19.0,ink,true)
     let deg=(s.angle*360.0/TAU+if s.angle<0.0 {-0.5} else {0.5}).to_i64()%360
-    label(mut v,806,30.0,p.h-95.0,"θ = $deg°     /     Drag to turn and tilt    /    0 for 90°",12.0,gray(191,1.0),true)
+    if !s.film {label(mut v,806,30.0,p.h-95.0,"θ = $deg°     /     Drag to turn and tilt    /    0 for 90°",12.0,gray(191,1.0),true)}
     label(mut v,807,p.w-207.0,p.h-95.0,"GEOMETRIC ALGEBRA  0${kind+1}",11.0,gray(179,1.0),true)
 }
 

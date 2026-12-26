@@ -18,6 +18,7 @@ pub struct State {
     px: f32 = 0.0
     py: f32 = 0.0
     detail: bool = false
+    film: bool = false
     playing: bool = false
     angle: f64 = 1.0471975511965976
     tilt:f32 = 0.77

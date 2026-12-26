@@ -1,0 +1,234 @@
+namespace atlas
+
+// A shot is sampled from integer time, independent of playback or rendering speed.
+pub const MAP: u64 = 1000
+pub const PRODUCT: u64 = 1010
+pub struct Film {
+    state: State
+    shot: u64 = PRODUCT
+    phase: f64 = 0.0
+}
+
+pub fn sample(mut film:Film,shot:u64,frame:u64,frames:u64,rate:timeline.Timebase) {
+    let u=rate.frame_to_ns(frame).to_f64()/rate.frame_to_ns(frames).to_f64()
+    film.shot=shot
+    film.phase=u
+    if shot>=MAP && shot<MAP+5 {
+        let mode=shot-MAP
+        if frame==0 {
+            film.state.focus=246
+            layout(mut film.state,mode)
+            if mode==4 {
+                for i in 0..N {
+                    let k=HEADER+POINT*i
+                    film.state.d[k+8]=film.state.d[k+6]+0.065*std.f64.cos(i.to_f64()*2.4)
+                    film.state.d[k+9]=film.state.d[k+7]+0.065*std.f64.sin(i.to_f64()*2.4)
+                    film.state.d[k+10]=0.0
+                    film.state.d[k+11]=0.0
+                }
+            }
+        }
+        if mode==0 {
+            film.state.d[7]=0.08+0.86*(0.5-0.5*std.f64.cos(TAU*u))
+            bundle(mut film.state.d,M,BASE)
+        } else if mode==4 {
+            film.state.d[7]=0.88
+            if frame<105 {step(mut film.state.d,1)}
+        } else {
+            film.state.d[7]=0.88
+            film.state.d[if mode==2 {3u64} else {1u64}]=TAU*u+if mode==3 {0.55} else {0.0}
+            step(mut film.state.d,0)
+        }
+    } else {
+        film.state.focus=if shot==PRODUCT {246} else {shot}
+        film.state.angle=TAU*u
+        if shot==219 || shot==222 {film.state.angle+=TAU/6.0}
+        film.state.tick=frame*3/frames
+    }
+}
+
+impl ui.App<Msg> for Film {
+    fn draw(f: Film, mut v: ui.View<Msg>) {
+        let p=lens(f.state,v.width(),v.height())
+        let bg=v.style(ui.Style {bg:.Some(gray(12,1.0)),clip_children:true})
+        v.stack("film",ui.Box {h:.Fill,style:bg}) {mut v =>
+            if f.shot==PRODUCT {product_shot(f,p,mut v)}
+            else if f.shot>=MAP {
+                graph(f.state,p,mut v)
+                let scale=p.h/720.0
+                let title=match f.state.mode {
+                    0 => "Nested rings"
+                    1 => "Sphere"
+                    2 => "Hypersphere"
+                    3 => "Pyramid"
+                    _ => "Force clusters"
+                }
+                label(mut v,405,36.0*scale,34.0*scale,"MATH ATLAS    /    250 CONCEPTS",11.0*scale,gray(175,1.0),true)
+                label(mut v,406,36.0*scale,55.0*scale,title,34.0*scale,gray(249,1.0),false)
+                label(mut v,407,36.0*scale,p.h-52.0*scale,"ab = a · b + a ∧ b",20.0*scale,ice(1.0),false)
+            } else {
+                detail(f.state,p,mut v)
+                let row=f.state.topics[f.shot]
+                let k=if f.shot>=217 && f.shot<=222 {p.h/720.0} else {1.0}
+                label(mut v,405,36.0*k,29.0*k,row[1],13.0*k,gray(175,1.0),true)
+                label(mut v,406,36.0*k,50.0*k,row[0],34.0*k,gray(249,1.0),false)
+                label(mut v,407,36.0*k,96.0*k,row[2],22.0*k,ice(1.0),false)
+            }
+        }
+    }
+    fn on(mut _f:Film, _msg:Msg, mut _cmds:ui.Cmds<Msg>) {}
+}
+
+namespace atlas.movie
+
+pub struct Job {
+    shots: Vec<u64>
+    height:u64 = 1080
+    fps:u64 = 60
+    seconds:u64 = 7
+    hevc:bool = false
+}
+pub fn plan(args:Vec<str>) -> Option<Job> {
+    if args.len()<2 || args.len()>6 || !args[1].ends_with(".mp4") || args[1].len()<5 {return .None}
+    let job=Job {shots:[]}
+    for token in args[0].split(",") {
+        let shot=match token.trim() {
+            "product" => atlas.PRODUCT
+            "conformal" => 218u64
+            "stretch" => 219u64
+            "rings" => atlas.MAP
+            "sphere" => atlas.MAP+1
+            "4d" => atlas.MAP+2
+            "pyramid" => atlas.MAP+3
+            "force" => atlas.MAP+4
+            _ => {
+                let n=std.text.parse_u64(token.trim()) ?? 0
+                if n==0 || n>atlas.N {return .None}
+                n-1
+            }
+        }
+        job.shots.push(shot)
+    }
+    if job.shots.len()==0 || job.shots.len()>250 {return .None}
+    if args.len()>2 {job.height=std.text.parse_u64(args[2]) ?? 0}
+    if args.len()>3 {job.fps=std.text.parse_u64(args[3]) ?? 0}
+    if args.len()>4 {job.seconds=std.text.parse_u64(args[4]) ?? 0}
+    if args.len()>5 {
+        if args[5]!="hevc" && args[5]!="h264" {return .None}
+        job.hevc=args[5]=="hevc"
+    }
+    if job.height!=720 && job.height!=1080 && job.height!=1440 && job.height!=2160 {return .None}
+    if job.fps!=24 && job.fps!=30 && job.fps!=60 {return .None}
+    if job.seconds<1 || job.seconds>120 {return .None}
+    .Some(move job)
+}
+
+priv fn run(job:Job,path:str) -> bool needs {ui.WindowHost,Mac,std.sys.Stdio,std.sys.Clock} {
+    let outer=Mac.push()
+    defer Mac.pop(outer)
+    let width=job.height*16/9
+    let factor:u64=if job.height>1080 {2} else {1}
+    let w=(width/factor).to_f32()
+    let h=(job.height/factor).to_f32()
+    let scale=if factor==2 {ui.BackingScale.Retina2x} else {ui.BackingScale.Scale1x}
+    let sh=ui.Window.open(w,h,"Atlas Render",.Dark,.Headless {scale})
+    if !sh.is_open() {std.sys.Stdio.eprintln("Metal surface unavailable"); return false}
+    defer sh.close()
+    let sz=sh.pixel_size()
+    if sz.w.to_u64()!=width || sz.h.to_u64()!=job.height {std.sys.Stdio.eprintln("Surface size mismatch"); return false}
+    let sc=ui.Scene.open<atlas.Msg>(512,w,h)
+    let f=atlas.Film {state:atlas.State {d:atlas.dataset(),topics:atlas.course(),film:true}}
+    let .Some(enc)=start_writer(path,width,job.height,job.fps,job.hevc) else {
+        std.sys.Stdio.eprintln("Could not start hardware encoding. Check the output path and codec.")
+        return false
+    }
+    let frames=job.fps*job.seconds
+    let rate=timeline.Timebase.from_fps(if job.fps==24 {timeline.Fps(24u32)} else if job.fps==30 {timeline.Fps(30u32)} else {timeline.Fps(60u32)})
+    let total=frames*job.shots.len()
+    let codec=if job.hevc {"HEVC"} else {"H.264"}
+    std.sys.Stdio.eprintln("Metal   /   ${width}×${job.height}   /   $codec   /   ${job.fps} fps   /   $total frames")
+    let start=std.sys.Clock.now()
+    for slot in 0..job.shots.len() {
+        let shot=job.shots[slot]
+        for i in 0..frames {
+            let pool=Mac.push()
+            defer Mac.pop(pool)
+            let index=slot*frames+i
+            if index%30==0 && under_pressure() {
+                Mac.cancel(enc.handle)
+                std.sys.Stdio.eprintln("Stopped due to system memory pressure")
+                return false
+            }
+            atlas.sample(mut f,shot,i,frames,rate)
+            sc.invalidate()
+            let kind=sc.step_host(f,mut sh)
+            let _=sh.present_offscreen(mut sc,kind,false)
+            if !submit(enc,index,sh) {
+                std.sys.Stdio.eprintln("Encoder or Metal readback failed at frame $index")
+                if Mac.status(enc.handle)==1 {Mac.cancel(enc.handle)}
+                return false
+            }
+        }
+        std.sys.Stdio.eprintln("Shot ${slot+1} / ${job.shots.len()} complete")
+    }
+    if !finalize(enc,total) {std.sys.Stdio.eprintln("Could not finalize the MP4");return false}
+    let ms=std.num.max(1,(std.sys.Clock.now()-start)/1000000)
+    std.sys.Stdio.eprintln("$total frames in ${ms} ms   /   ${total*1000/ms} fps including encoder drain")
+    true
+}
+
+priv fn cli(args:Vec<str>) -> u8 needs {ui.WindowHost,Mac,std.sys.Stdio,std.sys.Clock,std.sys.Process,std.sys.Fs} fails {std.sys.IoError} {
+    let .Some(job)=plan(args) else {
+        std.sys.Stdio.eprintln("atlas-film SHOTS OUTPUT.mp4 [720|1080|1440|2160] [24|30|60] [SECONDS_PER_SHOT] [h264|hevc]")
+        std.sys.Stdio.eprintln("Shots are comma-separated. Use product, conformal, stretch, rings, sphere, 4d, pyramid, force or 1–250.")
+        std.sys.Stdio.eprintln("Example    atlas-film rings,sphere,product lesson.mp4 1080 60 7")
+        if args.len()==0 || args[0]=="--help" {return 0}
+        return 2
+    }
+    let dest=args[1]
+    let temp="$dest.${std.sys.Process.pid()}.partial.mp4"
+    if std.sys.Fs.exists(dest)? || std.sys.Fs.exists(temp)? {std.sys.Stdio.eprintln("Output already exists. Choose a new filename.");return 2}
+    if under_pressure() {std.sys.Stdio.eprintln("Memory pressure is elevated. Try again later.");return 3}
+    let ok=run(job,temp)
+    if !ok {
+        if std.sys.Fs.exists(temp)? {std.sys.Fs.remove(temp)?}
+        return 3
+    }
+    // Atomic publish. A competing export cannot overwrite the first completed movie.
+    std.sys.Fs.link_os(std.path.OsPath.from_str(temp),std.path.OsPath.from_str(dest))?
+    std.sys.Fs.remove(temp)?
+    std.sys.Stdio.eprintln("Saved $dest")
+    0u8
+}
+pub fn main() -> u8 {
+    provide {ui.WindowHost, std.sys.Host,Mac} {
+        try {
+            let args=std.os.args()
+            if args.len()==0 && std.sys.Stdio.is_tty(0) {wizard()?}
+            else {cli(args)?}
+        } catch {std.sys.IoError {kind:_,path} => {std.sys.Stdio.eprintln("File operation failed at $path");1u8}}
+    }
+}
+
+priv fn ask(prompt:str,fallback:str) -> str needs {std.sys.Stdio} fails {std.sys.IoError} {
+    std.sys.Stdio.write_out("$prompt   [$fallback]   ")?
+    let b=std.bytes.Bytes.new()
+    if std.sys.Stdio.read_in(mut b)?==0 {return ""}
+    let s=(b.to_str() ?? "").trim()
+    if s.is_empty() {fallback.clone()} else {move s}
+}
+
+// Opening the binary directly in Terminal requires no shell script or project checkout.
+priv fn wizard() -> u8 needs {ui.WindowHost,Mac,std.sys.Stdio,std.sys.Clock,std.sys.Process,std.sys.Fs,std.sys.Env} fails {std.sys.IoError} {
+    let home=std.sys.Env.var("HOME") ?? "."
+    let dest="$home/Movies/Math-Atlas-${std.sys.Clock.wall().ns/1000000000}.mp4"
+    std.sys.Stdio.write_out("\nMATH ATLAS    /    FILM\n\nChoose one scene or list several in order, separated by commas.\n   rings   sphere   4d   pyramid   force   product   conformal   stretch\n   You can also use lesson numbers from 1 to 250.\n\n")?
+    let scenes=ask("Scenes","product")?
+    let height=ask("Height in pixels   720 / 1080 / 1440 / 2160","1080")?
+    let fps=ask("Frames per second   24 / 30 / 60","60")?
+    let seconds=ask("Seconds per scene","7")?
+    let codec=ask("Codec   h264 / hevc","h264")?
+    let path=ask("Output file",dest)?
+    let args:Vec<str>=[scenes,path,height,fps,seconds,codec]
+    cli(args)?
+}

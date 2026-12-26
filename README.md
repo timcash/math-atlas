@@ -57,3 +57,20 @@ codesign --verify --strict "build/Math Atlas.app"
 - `src/main.blood`, `src/input.blood`, `src/view.blood` and `src/guides.blood` handle the native window, playback, gestures and drawing.
 - `src/conformal.blood` and `src/detail.blood` render the experiments and dependency view.
 - Tests live in `src/atlas_tests.blood` and `src/math.blood`.
+
+## Export video
+
+Run the standalone `atlas-film` binary from Terminal for an interactive prompt or supply a sequence and destination directly. The program refuses to overwrite files. It runs without the interactive app or an encoder subprocess.
+
+```sh
+blood build --release atlas.movie.main -o ../atlas-film
+../atlas-film product ~/Movies/product.mp4
+../atlas-film rings,sphere,4d,pyramid,force ~/Movies/atlas.mp4 1080 60 4
+../atlas-film conformal,stretch,223 ~/Movies/angles.mp4 2160 30 7 hevc
+```
+
+Arguments after the filename are height (720, 1080, 1440 or 2160), FPS (24, 30 or 60), seconds per shot (1–120) and codec (h264 or hevc). Defaults are 1080, 60, 7 and h264. Use a comma-separated list of scene names or 1-based lesson numbers. Output is a silent, 16:9 MP4. Up to 250 shots share one encoder.
+
+The Blood timeline samples exact rational frame times. The CPU evaluates geometry, Metal draws it offscreen, and Blood reads BGRA pixels directly into a locked Core Video buffer. AVFoundation requires a hardware encoder. The renderer waits for writer capacity, drains temporary objects every frame and checks system memory pressure every 30 frames. Monitor disk space on long exports. MP4 output uses a temporary sibling and a hard link for safe publication on APFS.
+
+For a new custom shot, follow `src/product.blood`, assign a shot key and add it to `plan`, `sample` and `Film.draw` in `src/movie.blood`. Keep geometry independent of the interactive clock. The force simulation is sequential. Other shots use direct time sampling.

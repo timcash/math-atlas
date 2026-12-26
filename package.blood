@@ -2,7 +2,56 @@ Package {
     name: "atlas"
     src: "src"
     entry: "atlas.main"
+    ffi: Ffi {
+        macos: Link { frameworks: ["Foundation", "AVFoundation", "CoreVideo", "CoreMedia", "VideoToolbox"] }
+        symbols: [
+            "sysctlbyname",
+            "objc_autoreleasePoolPush",
+            "objc_autoreleasePoolPop",
+            "NSString",
+            "NSURL",
+            "NSNumber",
+            "NSMutableDictionary",
+            "AVAssetWriter",
+            "AVAssetWriterInput",
+            "AVAssetWriterInputPixelBufferAdaptor",
+            "stringWithUTF8String:",
+            "alloc",
+            "initWithBytes:length:encoding:",
+            "release",
+            "fileURLWithPath:",
+            "numberWithLongLong:",
+            "numberWithBool:",
+            "dictionary",
+            "setObject:forKey:",
+            "assetWriterWithURL:fileType:error:",
+            "assetWriterInputWithMediaType:outputSettings:",
+            "assetWriterInputPixelBufferAdaptorWithAssetWriterInput:sourcePixelBufferAttributes:",
+            "canAddInput:",
+            "addInput:",
+            "startWriting",
+            "startSessionAtSourceTime:",
+            "isReadyForMoreMediaData",
+            "pixelBufferPool",
+            "appendPixelBuffer:withPresentationTime:",
+            "status",
+            "endSessionAtSourceTime:",
+            "markAsFinished",
+            "finishWriting",
+            "cancelWriting",
+            "CVPixelBufferPoolCreatePixelBuffer",
+            "CVPixelBufferLockBaseAddress",
+            "CVPixelBufferGetBaseAddress",
+            "CVPixelBufferGetBytesPerRow",
+            "CVPixelBufferUnlockBaseAddress",
+            "CVPixelBufferRelease",
+            "NSInvocationOperation", "NSOperationQueue", "sel_registerName",
+            "initWithTarget:selector:object:", "init", "addOperation:", "waitUntilAllOperationsAreFinished",
+            "blood_ui_read_pixels", "CVPixelBufferGetHeight"
+        ]
+    }
     deps: [
+        Dep { name: "timeline", source: .Blood }
         Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
     ]
 }
