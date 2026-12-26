@@ -1,0 +1,104 @@
+namespace atlas.ga
+// Unit mass on a unit isotropic spring, plus torque-free spherical spin.
+// The reduced state is (x,y,z,px,py,pz,R0,R12,R13,R23), then six pad lanes.
+// The harmonic flow and the left rotor product are exact over a tick.
+pub const RATE:f64=480.0
+pub fn flow(mut x:[f64],n:u64,seconds:f64) {
+    let (s,c)=std.f64.sin_cos(seconds)
+    let (u,v)=std.f64.sin_cos(seconds*0.75)
+    for i:u64 in 0..n {
+        for j:u64 in 0..3 {
+            let k=i+j*n
+            let a=x[k]
+            let b=x[k+3*n]
+            x[k]=c*a+s*b
+            x[k+3*n]=c*b-s*a
+        }
+        let a=x[i+6*n]
+        let b=x[i+7*n]
+        let d=x[i+8*n]
+        let e=x[i+9*n]
+        x[i+6*n]=v*a+u*b
+        x[i+7*n]=v*b-u*a
+        x[i+8*n]=v*d-u*e
+        x[i+9*n]=v*e+u*d
+    }
+}
+pub fn random(mut seed:[u64]) -> f64 {
+    seed[0]=(1664525*seed[0]+1013904223)%4294967296
+    seed[0].to_f64()/2147483648.0-1.0
+}
+pub fn initial(mut x:[f64],n:u64,seed:u64) {
+    let r:[u64;1]=[seed]
+    for i:u64 in 0..n {
+        let norm=0.0f64
+        for j:u64 in 0..10 {
+            let value=random(mut r)
+            x[i+j*n]=value
+            if j>=6 {norm+=value*value}
+        }
+        for j:u64 in 6..10 {x[i+j*n]/=std.f64.sqrt(norm)}
+    }
+}
+// A residual MLP with frozen sign-split ReLU features. The final layer
+// learns finite differences from exact simulator pairs. No test trajectories.
+pub struct Trainer {
+    weights:Vec<f64>=Vec.filled<f64>(512,0.0)
+    seed:[u64;1]=[731u64]
+    epoch:u64=0
+    loss:f64=0.0
+}
+pub const EPOCHS:u64=240
+pub fn train_batch(mut net:Trainer) {
+    let grad:[f64;512]=[0.0;512]
+    let x:[f64;1600]=[0.0;1600]
+    let _=random(mut net.seed)
+    initial(mut x,160,net.seed[0])
+    let next=x
+    flow(mut next,160,1.0/RATE)
+    let loss=0.0f64
+    for i:u64 in 0..160 {
+        let lanes:[u64;10]=[0;10]
+        for j:u64 in 0..10 {lanes[j]=j+if x[j*160+i]<0.0 {16} else {0}}
+        for k:u64 in 0..10 {
+            let err=(x[k*160+i]-next[k*160+i])*RATE
+            for j:u64 in 0..10 {err+=net.weights[k*32+lanes[j]]*x[j*160+i].abs()}
+            loss+=err*err
+            for j:u64 in 0..10 {grad[k*32+lanes[j]]+=err*x[j*160+i].abs()}
+        }
+    }
+    net.loss=loss/1600.0
+    for j:u64 in 0..512 {net.weights[j]-=0.88*grad[j]/160.0}
+    net.epoch+=1
+}
+pub fn advance_pred(mut x:[f32],delta:[f32],n:u64) {
+    for j:u64 in 0..10*n {x[j]+=delta[j]*(1.0f32/480.0f32)}
+}
+pub fn sync_state(mut x:[f32],ref:[f64]) {
+    for j:u64 in 0..x.len() {x[j]=ref[j].to_f32()}
+}
+pub fn seed_batch(mut x:[f64],n:u64,kind:u64) {
+    if kind==4 {initial(mut x,n,91341);return}
+    let r:[u64;1]=[782351u64]
+    for j:u64 in 0..16*n {x[j]=random(mut r)}
+    if kind==3 {
+        for i:u64 in 0..n {
+            let length=0.0f64
+            for k:u64 in 0..8 {
+                let slot=k*n+i
+                if k==0 || k==3 || k==5 || k==6 {length+=x[slot]*x[slot]}
+                else {x[slot]=0.0}
+            }
+            for k:u64 in 0..8 {x[k*n+i]/=std.f64.sqrt(length)}
+        }
+    }
+}
+pub fn reference(kind:u64,mut x:[f64],mut y:[f64],n:u64) {
+    match kind {
+        0=>gp(x,mut y,n)
+        1=>wedge(x,mut y,n)
+        2=>dot(x,mut y,n)
+        3=>sandwich(x,mut y,n)
+        _=>flow(mut x,n,1.0/RATE)
+    }
+}

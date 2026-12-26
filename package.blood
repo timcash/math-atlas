@@ -3,8 +3,9 @@ Package {
     src: "src"
     entry: "atlas.main"
     ffi: Ffi {
-        macos: Link { frameworks: ["Foundation", "AVFoundation", "CoreVideo", "CoreMedia", "VideoToolbox", "CoreML", "IOKit", "CoreFoundation"] }
+        macos: Link { c_sources: ["accel/bridge.m"], c_flags: ["-fobjc-arc"], frameworks: ["Metal", "Foundation", "AVFoundation", "CoreVideo", "CoreMedia", "VideoToolbox", "CoreML", "IOKit", "CoreFoundation"] }
         symbols: [
+            "atlas_*",
             "MLModelConfiguration",
             "MLMultiArray",
             "NSMutableArray",

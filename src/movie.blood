@@ -2,6 +2,7 @@ namespace atlas
 
 // A shot is sampled from integer time, independent of playback or rendering speed.
 pub const MAP: u64 = 1000
+pub const DUEL:u64=1031
 pub const LAB:u64=1020
 pub const PIANO: u64 = 1011
 pub const PRODUCT: u64 = 1010
@@ -15,7 +16,7 @@ pub fn sample(mut film:Film,shot:u64,frame:u64,frames:u64,rate:timeline.Timebase
     let u=rate.frame_to_ns(frame).to_f64()/rate.frame_to_ns(frames).to_f64()
     film.shot=shot
     film.phase=u
-    if shot==REEL {reel_sample(mut film,frame)} else if shot>=LAB && shot<LAB+4 {
+    if shot==DUEL {if frame==0 {begin_duel(mut film.state)}} else if shot==REEL {reel_sample(mut film,frame)} else if shot>=LAB && shot<LAB+4 {
         let i=shot-LAB
         if frame==0 {film.state.lab=lab_setup(i,lab_default(i))}
         lab_sample(mut film.state.lab,u)
@@ -61,7 +62,8 @@ impl ui.App<Msg> for Film {
         let p=lens(f.state,v.width(),v.height())
         let bg=v.style(ui.Style {bg:.Some(gray(12,1.0)),clip_children:true})
         v.stack("film",ui.Box {h:.Fill,style:bg}) {mut v =>
-            if f.shot==REEL {reel_view(f,p,mut v)}
+            if f.shot==DUEL {duel_view(f.state,p,mut v)}
+            else if f.shot==REEL {reel_view(f,p,mut v)}
             else if f.shot>=LAB && f.shot<LAB+4 {lab_view(f.state,p,mut v)}
             else if f.shot==PIANO {piano_view(f.state,p,mut v)}
             else if f.shot==PRODUCT {product_shot(f,p,mut v)}
@@ -105,6 +107,7 @@ pub fn plan(args:Vec<str>) -> Option<Job> {
     let job=Job {shots:[]}
     for token in args[0].split(",") {
         let shot=match token.trim() {
+            "neural" => atlas.DUEL
             "reel" => atlas.REEL
             "rotor" => atlas.LAB
             "impact" => atlas.LAB+1
@@ -141,7 +144,7 @@ pub fn plan(args:Vec<str>) -> Option<Job> {
     .Some(move job)
 }
 
-priv fn run(job:Job,path:str) -> bool needs {ui.WindowHost,Mac,atlas.infer.ML,std.sys.Env,std.sys.Stdio,std.sys.Clock} {
+priv fn run(job:Job,path:str) -> bool needs {ui.WindowHost,Mac,atlas.infer.ML,atlas.ga.Engine,std.sys.Env,std.sys.Stdio,std.sys.Clock} {
     let outer=Mac.push()
     defer Mac.pop(outer)
     let width=job.height*16/9
@@ -194,6 +197,16 @@ priv fn run(job:Job,path:str) -> bool needs {ui.WindowHost,Mac,atlas.infer.ML,st
             }
             let a=std.sys.Clock.now()
             atlas.sample(mut f,shot,i,frames,rate)
+            if shot==atlas.DUEL {
+                let begin=i*60/job.fps
+                let last=(i+1)*60/job.fps
+                for _ in begin..last {atlas.duel_frame(mut f.state.duel)}
+                if f.state.duel.failed {
+                    Mac.cancel(enc.handle)
+                    std.sys.Stdio.eprintln("Neural lab model or weights missing or mismatched")
+                    return false
+                }
+            }
             let b=std.sys.Clock.now()
             sample_ns+=b-a
             sc.invalidate()
@@ -230,10 +243,10 @@ priv fn run(job:Job,path:str) -> bool needs {ui.WindowHost,Mac,atlas.infer.ML,st
     true
 }
 
-priv fn cli(args:Vec<str>) -> u8 needs {ui.WindowHost,Mac,atlas.infer.ML,std.sys.Env,std.sys.Stdio,std.sys.Clock,std.sys.Process,std.sys.Fs} fails {std.sys.IoError} {
+priv fn cli(args:Vec<str>) -> u8 needs {ui.WindowHost,Mac,atlas.infer.ML,atlas.ga.Engine,std.sys.Env,std.sys.Stdio,std.sys.Clock,std.sys.Process,std.sys.Fs} fails {std.sys.IoError} {
     let .Some(job)=plan(args) else {
         std.sys.Stdio.eprintln("atlas-film SHOTS OUTPUT.mp4 [720|1080|1440|2160] [24|30|60] [SECONDS_PER_SHOT] [h264|hevc]")
-        std.sys.Stdio.eprintln("Shots are comma-separated. Use reel, rotor, impact, pendulums, cradle, piano, product, conformal, stretch, rings, sphere, 4d, pyramid, force or 1–250.")
+        std.sys.Stdio.eprintln("Shots are comma-separated. Use neural, reel, rotor, impact, pendulums, cradle, piano, product, conformal, stretch, rings, sphere, 4d, pyramid, force or 1–250.")
         std.sys.Stdio.eprintln("Example    atlas-film rings,sphere,product lesson.mp4 1080 60 7")
         if args.len()==0 || args[0]=="--help" {return 0}
         return 2
@@ -254,7 +267,7 @@ priv fn cli(args:Vec<str>) -> u8 needs {ui.WindowHost,Mac,atlas.infer.ML,std.sys
     0u8
 }
 pub fn main() -> u8 {
-    provide {ui.WindowHost, std.sys.Host,Mac,atlas.infer.ML} {
+    provide {ui.WindowHost, std.sys.Host,Mac,atlas.infer.ML,atlas.ga.Engine} {
         try {
             let args=std.os.args()
             if args.len()==0 && std.sys.Stdio.is_tty(0) {wizard()?}
@@ -272,10 +285,10 @@ priv fn ask(prompt:str,fallback:str) -> str needs {std.sys.Stdio} fails {std.sys
 }
 
 // Opening the binary directly in Terminal requires no shell script or project checkout.
-priv fn wizard() -> u8 needs {ui.WindowHost,Mac,atlas.infer.ML,std.sys.Env,std.sys.Stdio,std.sys.Clock,std.sys.Process,std.sys.Fs} fails {std.sys.IoError} {
+priv fn wizard() -> u8 needs {ui.WindowHost,Mac,atlas.infer.ML,atlas.ga.Engine,std.sys.Env,std.sys.Stdio,std.sys.Clock,std.sys.Process,std.sys.Fs} fails {std.sys.IoError} {
     let home=std.sys.Env.var("HOME") ?? "."
     let dest="$home/Movies/Math-Atlas-${std.sys.Clock.wall().ns/1000000000}.mp4"
-    std.sys.Stdio.write_out("\nMATH ATLAS    /    FILM\n\nChoose one scene or list several in order, separated by commas.\n   reel   rotor   impact   pendulums   cradle\n   piano   rings   sphere   4d   pyramid   force   product   conformal   stretch\n   You can also use lesson numbers from 1 to 250.\n\n")?
+    std.sys.Stdio.write_out("\nMATH ATLAS    /    FILM\n\nChoose one scene or list several in order, separated by commas.\n   neural   reel   rotor   impact   pendulums   cradle\n   piano   rings   sphere   4d   pyramid   force   product   conformal   stretch\n   You can also use lesson numbers from 1 to 250.\n\n")?
     let scenes=ask("Scenes","product")?
     let height=ask("Height in pixels   720 / 1080 / 1440 / 2160","1080")?
     let fps=ask("Frames per second   24 / 30 / 60","60")?

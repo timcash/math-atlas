@@ -1,7 +1,7 @@
 namespace atlas
 
 pub enum Msg {
-    LabOpen, LabSelect(u64), Restart, Tune(f64), Piano, Strike, PauseAction, System, Poll, Send, Clear, Edit(str)
+    Compare, Sync, LabOpen, LabSelect(u64), Restart, Tune(f64), Piano, Strike, PauseAction, System, Poll, Send, Clear, Edit(str)
     Touch(u64,f32,f32,f32,f32,f32)
     Layout(u64)
     Beat(u64)
@@ -12,6 +12,7 @@ pub enum Msg {
 pub struct State {
     previews:Vec<f32>=[]
     flight:u64=0
+    duel:Duel=Duel {}
     lab:Lab=Lab {}
     in_lab:bool=false
     piano:bool=false
@@ -109,6 +110,7 @@ pub fn draw(s: State, mut v:ui.View<Msg>) {
         v.key(.Char {ch:'p'},ui.Mods {},.Piano)
         v.key(.Right,ui.Mods {},.Advance(1))
         v.key(.Left,ui.Mods {},.Advance(249))
+        v.key(.Char {ch:'n'},ui.Mods {},.Compare)
         v.key(.Char {ch:'l'},ui.Mods {},.LabOpen)
         if s.flight>0 {
             v.key(.Space,ui.Mods {},.PauseAction)
@@ -118,6 +120,12 @@ pub fn draw(s: State, mut v:ui.View<Msg>) {
         if s.in_lab {
             v.key(.Space,ui.Mods {},.PauseAction)
             v.key(.Char {ch:'r'},ui.Mods {},.Restart)
+            if s.lab.scene==5 {
+                v.key(.Char {ch:'a'},ui.Mods {},.Sync)
+                duel_view(s,p,mut v)
+                credits(s,p,mut v)
+                return
+            }
             v.key(.Up,ui.Mods {},.Tune(1.0))
             v.key(.Down,ui.Mods {},.Tune(-1.0))
             for i:u64 in 0..4 {v.key(.Char {ch:49+i.to_u32()},ui.Mods {},.LabSelect(i))}
@@ -176,19 +184,21 @@ pub fn layout(mut s:State,m:u64) {
     s.settle=if m==4 {100} else {0}
     reset(mut s)
 }
-pub fn on(mut s:State,move msg:Msg,move cmds:ui.Cmds<Msg>,inbox:std.sync.Channel<str>,replies:std.sync.Channel<str>,stop:std.sync.Atomic<bool>) -> ui.Cmds<Msg> needs {Counters,atlas.movie.Mac} {
+pub fn on(mut s:State,move msg:Msg,move cmds:ui.Cmds<Msg>,inbox:std.sync.Channel<str>,replies:std.sync.Channel<str>,stop:std.sync.Atomic<bool>) -> ui.Cmds<Msg> needs {Counters,atlas.movie.Mac,ga.Engine,std.sys.Clock} {
     let old_focus=s.focus
     let was_playing=s.playing
     let old_detail=s.detail
     let new_beat=false
     match msg {
+        .Compare => start_route(mut s,5)
+        .Sync => s.duel.anchored= !s.duel.anchored
         .LabOpen => {let i=lab_for(s.focus);start_route(mut s,i)}
         .LabSelect(i) => lab_open(mut s,i)
         .Tune(t) => {
             let u=s.lab.setting+t*if s.lab.scene==3 {0.5} else {0.05}
             tune(mut s.lab,u)
         }
-        .Restart => {lab_seek(mut s.lab,0); s.running=true}
+        .Restart => if s.lab.scene==5 {begin_duel(mut s)} else {lab_seek(mut s.lab,0); s.running=true}
         .Piano => start_route(mut s,4)
         .Strike => strike(mut s)
         .PauseAction => {
@@ -237,7 +247,9 @@ pub fn on(mut s:State,move msg:Msg,move cmds:ui.Cmds<Msg>,inbox:std.sync.Channel
         .Clear => if !s.meter.pending {s.meter.lines.clear();s.meter.status="";s.meter.prompt=""}
         .Touch(kind,x,y,w,h,dy) => touch(mut s,kind,x,y,w,h,dy)
         .Layout(m) => layout(mut s,m)
-        .Advance(i) => if s.in_lab {
+        .Advance(i) => if s.in_lab && s.lab.scene==5 {
+            s.duel.lane=(s.duel.lane+if i==1 {1} else {POP-1})%POP
+        } else if s.in_lab {
             let next=(s.lab.scene+if i==1 {1} else {3})%4
             lab_open(mut s,next)
         } else if s.piano {
@@ -269,6 +281,9 @@ pub fn on(mut s:State,move msg:Msg,move cmds:ui.Cmds<Msg>,inbox:std.sync.Channel
             if s.running && s.flight>0 {
                 s.flight+=1
                 if s.flight>=93 {s.flight=0}
+            } else if s.running && s.in_lab && s.lab.scene==5 {
+                duel_frame(mut s.duel)
+                if s.duel.failed {s.running=false}
             } else if s.running && s.in_lab {
                 let f=(s.lab.frame+1)%LAB_FRAMES
                 lab_seek(mut s.lab,f)
@@ -299,7 +314,8 @@ pub fn on(mut s:State,move msg:Msg,move cmds:ui.Cmds<Msg>,inbox:std.sync.Channel
     move cmds
 }
 pub fn main() -> u8 {
-    provide {ui.WindowHost,Counters,atlas.movie.Mac,std.sys.Host,std.tasks.PoolTasks} {
+    provide {ui.WindowHost,Counters,ga.Engine,atlas.movie.Mac,std.sys.Host,std.tasks.PoolTasks} {
+        if std.os.args().contains("--neural-check") {return check_duel()}
         let home=std.sys.Env.var("HOME") ?? ""
         let local="$home/.local/bin/codex"
         let app="/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex"

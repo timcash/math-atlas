@@ -1,6 +1,41 @@
 # Math Atlas
 
-A local Apple silicon app for exploring a directed graph of mathematical concepts. All application code, lessons and tests are in Blood. The Blood UI package provides native macOS windowing, type and Metal rendering. The signed app bundle runs offline on this Mac without a compiler, browser, web server or WebAssembly runtime.
+A local Apple silicon app for exploring a directed graph of mathematical concepts. The lessons, physics, training and UI are written in Blood. A native Objective-C bridge handles the acceleration lab. The Blood UI package provides native macOS windowing, type and Metal rendering. The signed app bundle runs offline on this Mac without a compiler, browser, web server or WebAssembly runtime.
+
+## Neural lab
+
+Open Math Atlas and press **N**. The camera follows the geometric algebra links into a side-by-side demonstration of a 3D spinning mass attached to a spring. Press **A** to turn correction on or off, **← →** to change bodies, **Space** to pause and **R** to retrain. Select one of the four prerequisite names above the drawing to return to its lesson. Press Escape to go back.
+
+Blood runs the 480 Hz reference on the left. The right side uses a warmed Core ML residual network over 4,096 trajectories and an FP32 residual addition. The bright marker is the selected body, the short line is a rotated axis, and the ellipse is the instantaneous orbit implied by position and momentum. The graph below tracks component RMS across the entire population. It compares every eight ticks. With synchronization on, the CPU replaces the predicted batch after every 480 ticks. Wall-clock playback varies with the display and computer load.
+
+[Benchmark report and accuracy tables](bench/REPORT.md) · [Layer plan](bench/plan.csv) · [Rail power](bench/power.csv) · [Runtime ANE events](bench/live-events.csv)
+
+The app uses the learned path. The fixed tensor contractions are available in the accelerator benchmark and rotation drift runner. Blood implements the simulation, learning, UI and measurement loop. An Objective-C bridge wraps Blood memory as MLMultiArray input and preallocated output. The active model is retained. Core ML permits CPU and ANE only. Metal runs as a separate comparison path. Python generates the tensor expressions and model files at build time and Swift reads the layer plan. Neither interpreter nor the Swift profiler runs inside the app.
+
+### Rebuild and reproduce
+
+Use the Blood path under **Develop on macOS**, Xcode, and an isolated build interpreter with coremltools 9.0 and NumPy. Run from this repo. The export script also regenerates the checked-in Blood contractions.
+
+```sh
+uv venv --python 3.12 build/mlenv
+uv pip install --python build/mlenv/bin/python coremltools==9.0 numpy==2.5.5
+PY="$PWD/build/mlenv/bin/python" bash accel/build.sh
+"build/Math Atlas.app/Contents/MacOS/MathAtlas" --neural-check
+build/ga/atlas-film neural ~/Movies/atlas-neural.mp4 1080 60 9
+BLOOD_NO_VERDICT_CACHE=1 blood test
+BLOOD_NO_VERDICT_CACHE=1 blood test --release
+```
+
+The following runs replace the local CSV measurements. Run each separately with other workloads idle. The power sampler uses sudo in noninteractive mode solely for powermetrics. Collecting the layer plan and runtime traces requires Xcode.
+
+```sh
+python3 accel/measure.py
+build/ga/bench drift 2>bench/drift.csv
+bash accel/trace.sh
+bash accel/trace.sh live
+```
+
+The delivered report is a snapshot of this M3 Pro. Device placement and timing can vary on another machine. The standalone exporter looks for step4096.mlmodelc and weights.bin alongside the executable. The signed application contains its own copies.
 
 ## First visit
 
@@ -13,6 +48,7 @@ Press **G**. For unit vectors a and b in a Euclidean plane, the scalar term is c
 | Input | Action |
 | --- | --- |
 | 1, 2, 3, 4, 5 | Nested rings, sphere, projected 3-sphere, pyramid, clustered forces |
+| N | Open the Neural Engine comparison |
 | Drag map | Pan rings or forces, rotate the other projections |
 | Scroll, or click − and + | Zoom the map. Scroll toward a point at maximum zoom to enter it |
 | Drag Bundle | Vary the route from direct chords to shared paths |
@@ -56,7 +92,7 @@ for _ in 0..HZ {simulate(mut w)}
 
 An inverse mass of zero fixes translation. Zero inverse inertia locks rotation. A body can carry several local circle offsets. A Link with positive stiffness is a spring with optional damping. Zero stiffness on a Link means a rigid rod, so the uncoupled demo omits the spring entirely. The solver uses 480 steps per second, projected rod constraints and contact impulses with optional restitution and friction. It targets small scenes. Contact checks are pairwise and discrete, so objects can tunnel at high speeds. The piano retains its separate 2,400 Hz action model and shares the plane algebra.
 
-Define initial conditions and timing in `src/lab.blood`, draw from that state in `src/lab_view.blood` and register prerequisites and their physical meaning in `src/routes.blood`. The same mapping drives the two directions of navigation. The five simulations are endpoints attached to the 250-lesson graph. Their 20 direct links are separate from the 623 lesson edges. The links identify the main mathematical tools, not an exhaustive mechanics syllabus.
+Define initial conditions and timing in `src/lab.blood`, draw from that state in `src/lab_view.blood` and register prerequisites and their physical meaning in `src/routes.blood`. The same mapping drives the two directions of navigation. The six simulations are endpoints attached to the 250-lesson graph. Their 24 direct links are separate from the 623 lesson edges. They identify the main mathematical tools for each example.
 
 ### Reproduce the reel
 
@@ -95,15 +131,7 @@ blood test
 blood run --dev
 ```
 
-Rebuild for source changes. To create a separate local release bundle, run the following commands from the same directory. The signature is local and ad hoc.
-
-```sh
-mkdir -p "build/Math Atlas.app/Contents/MacOS"
-cp Info.plist "build/Math Atlas.app/Contents/"
-blood build --release -o "build/Math Atlas.app/Contents/MacOS/MathAtlas"
-codesign --force -s - "build/Math Atlas.app"
-codesign --verify --strict "build/Math Atlas.app"
-```
+For the Neural lab, follow **Rebuild and reproduce** above. Once the models exist, `bash accel/package.sh` rebuilds and checks the locally signed release bundle. A plain `blood run --dev` works for the other views and does not stage neural weights.
 
 ## Source
 

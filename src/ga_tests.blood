@@ -1,0 +1,65 @@
+namespace atlas.ga
+test "all 64 Euclidean blade pairs match signed permutation, exterior and inner products" {
+    let x:[f64;16]=[0.0;16]
+    let y:[f64;8]=[0.0;8]
+    for a:u64 in 0..8 {
+        for b:u64 in 0..8 {
+            x[a]=1.0
+            x[8+b]=1.0
+            let sign=1.0f64
+            for j:u64 in 0..3 {
+                for k:u64 in 0..j {
+                    if a&(1u64<<j)!=0 && b&(1u64<<k)!=0 {sign= -sign}
+                }
+            }
+            gp(x,mut y,1)
+            for k:u64 in 0..8 {assert y[k]==if k==(a^b) {sign} else {0.0}}
+            wedge(x,mut y,1)
+            assert y[a^b]==if a&b==0 {sign} else {0.0}
+            dot(x,mut y,1)
+            assert y[a^b]==if a!=0 && b!=0 && (a&b==a || a&b==b) {sign} else {0.0}
+            x[a]=0.0
+            x[8+b]=0.0
+        }
+    }
+}
+test "rotor sandwich turns e1 into e2 and leaves the orthogonal axis fixed" {
+    let x:[f64;16]=[0.0;16]
+    let y:[f64;8]=[0.0;8]
+    x[0]=std.f64.sqrt(0.5)
+    x[3]= -x[0]
+    x[9]=1.0
+    x[12]=2.0
+    sandwich(x,mut y,1)
+    assert y[1].abs()<1e-12 && (y[2]-1.0).abs()<1e-12 && (y[4]-2.0).abs()<1e-12
+}
+test "480 Hz rotor and oscillator preserve invariants for one hundred seconds" {
+    let x:[f64;16]=[0.0;16]
+    initial(mut x,1,4242)
+    let ref=x
+    for _ in 0..48000 {flow(mut x,1,1.0/RATE)}
+    flow(mut ref,1,100.0)
+    for j:u64 in 0..10 {assert (x[j]-ref[j]).abs()<1e-10}
+    let norm=0.0f64
+    for j:u64 in 6..10 {norm+=x[j]*x[j]}
+    assert (norm-1.0).abs()<1e-10
+}
+test "trained residual readout generalizes to held-out exact states" {
+    let net=Trainer {}
+    for _ in 0..EPOCHS {train_batch(mut net)}
+    assert net.loss<1e-8
+    let x:[f64;128]=[0.0;128]
+    initial(mut x,8,9834)
+    let next=x
+    flow(mut next,8,1.0/RATE)
+    for i:u64 in 0..8 {
+        for k:u64 in 0..10 {
+            let sum=0.0f64
+            for j:u64 in 0..10 {
+                let u=x[j*8+i]
+                sum+=u.abs()*net.weights[k*32+j+if u<0.0 {16} else {0}]
+            }
+            assert (x[k*8+i]+sum/RATE-next[k*8+i]).abs()<1e-6
+        }
+    }
+}

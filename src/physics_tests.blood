@@ -88,9 +88,9 @@ test "cradle transmits one, two or three moving balls and can rewind" {
     }
 }
 
-test "all twenty simulation edges navigate both ways through live input" {
+test "all twenty-four simulation edges navigate both ways through live input" {
     let s=State {d:dataset(),topics:course()}
-    for i:u64 in 0..5 {
+    for i:u64 in 0..6 {
         let ids=requirements(i)
         for j:u64 in 0..4 {
             let id=ids[j]
@@ -102,7 +102,7 @@ test "all twenty simulation edges navigate both ways through live input" {
             let x=1280.0-245.0-100.0*(slot+1).to_f32()+10.0
             touch(mut s,1,x,628.0,1280.0,720.0,0.0)
             assert s.flight==1
-            assert (i==4 && s.piano) || (i<4 && s.in_lab && s.lab.scene==i)
+            assert (i==4 && s.piano) || (i!=4 && s.in_lab && s.lab.scene==i)
             s.flight=0
             touch(mut s,1,341.0+j.to_f32()*154.0,143.0,1280.0,720.0,0.0)
             assert s.detail && s.focus==id && !s.in_lab && !s.piano && !s.running

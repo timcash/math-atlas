@@ -1,0 +1,161 @@
+namespace atlas
+pub const POP:u64=4096
+pub struct Duel {
+    trainer:ga.Trainer=ga.Trainer {}
+    cpu:Vec<f64>=[]
+    pred:Vec<f32>=[]
+    delta:Vec<f32>=[]
+    ticks:u64=0
+    lane:u64=0
+    anchored:bool=true
+    ready:bool=false
+    failed:bool=false
+    left:f64=0.0
+    right:f64=0.0
+    err:f64=0.0
+    peak:f64=0.0
+    samples:Vec<f32>=Vec.filled<f32>(144,0.0)
+}
+pub fn begin_duel(mut s:State) {
+    s.lab=Lab {scene:5}
+    s.duel=Duel {cpu:Vec.filled<f64>(POP*16,0.0),pred:Vec.filled<f32>(POP*16,0.0),delta:Vec.filled<f32>(POP*16,0.0)}
+    ga.initial(mut s.duel.cpu,POP,91341)
+    ga.sync_state(mut s.duel.pred,s.duel.cpu)
+    s.piano=false
+    s.in_lab=true
+    s.running=true
+    s.playing=false
+    s.drag=0
+}
+// The bundled compiled network is from the same deterministic training run.
+// Reject a mismatched model bundle instead of labelling CPU output as ANE.
+pub fn duel_frame(mut d:Duel) needs {ga.Engine,std.sys.Clock} {
+    if d.failed {return}
+    if !d.ready {
+        if d.trainer.epoch<ga.EPOCHS {
+            for _ in 0..2 {ga.train_batch(mut d.trainer)}
+            return
+        }
+        if ga.Engine.start(4,4096,0)!=1 || ga.Engine.verify(d.trainer.weights)!=1 ||
+            ga.Engine.run(d.pred,mut d.delta)!=1 {d.failed=true;return}
+        d.ready=true
+    }
+    if d.anchored && d.ticks%480==0 {ga.sync_state(mut d.pred,d.cpu)}
+    let start=std.sys.Clock.now()
+    for _ in 0..8 {ga.flow(mut d.cpu,POP,1.0/480.0)}
+    let mid=std.sys.Clock.now()
+    for _ in 0..8 {
+        if ga.Engine.run(d.pred,mut d.delta)!=1 {d.failed=true;return}
+        ga.advance_pred(mut d.pred,d.delta,POP)
+    }
+    let end=std.sys.Clock.now()
+    d.left=(mid-start).to_f64()/8000000.0
+    d.right=(end-mid).to_f64()/8000000.0
+    d.err=ga.rms(d.cpu,d.pred,10*POP)
+    d.peak=std.num.max(d.peak,d.err)
+    d.samples[(d.ticks/8)%144]=d.err.to_f32()
+    d.ticks+=8
+}
+priv fn value(d:Duel,side:u64,j:u64,i:u64) -> f64 {
+    if side==0 {d.cpu[j*POP+i]} else {d.pred[j*POP+i].to_f64()}
+}
+priv fn project3(x:f64,y:f64,z:f64) -> Arm {xy(0.866*x-0.5*z,0.25*x+0.866*y+0.433*z)}
+priv fn pose(d:Duel,side:u64,i:u64,j:u64) -> Arm {
+    project3(value(d,side,j,i),value(d,side,j+1,i),value(d,side,j+2,i))
+}
+// Vector part of R e1 reverse(R) for R = a + b e12 + c e13 + d e23.
+priv fn direction(d:Duel,side:u64) -> Arm {
+    let a=value(d,side,6,d.lane)
+    let b=value(d,side,7,d.lane)
+    let c=value(d,side,8,d.lane)
+    let e=value(d,side,9,d.lane)
+    project3(a*a-b*b-c*c+e*e,-2.0*(a*b+c*e),2.0*(b*e-a*c))
+}
+pub fn duel_view(s:State,p:Lens,mut v:ui.View<Msg>) {
+    let d=s.duel
+    let k=std.num.min(p.w/1280.0,p.h/720.0)
+    let q=Bench {k,x:p.w*0.5-640.0*k,y:p.h*0.5-360.0*k}
+    let white=gray(248,1.0)
+    let dim=gray(176,1.0)
+    let blue=ice(1.0)
+    let size=ui.Size {w:p.w,h:p.h}
+    note(mut v,q,700,53.0,30.0,"MATH ATLAS     /     Cl(3,0)     /     4,096 TRAJECTORIES",13.0,dim,true)
+    note(mut v,q,701,51.0,50.0,"A spinning body on a spring",34.0,white,false)
+    note(mut v,q,702,53.0,98.0,"x′ = p      p′ = −x      a′ = R a R̃",22.0,blue,false)
+    let status=if d.failed {"MODEL UNAVAILABLE"} else if !d.ready {"TRAINING"} else if d.anchored {"SYNC  /  1 s"} else {"FREE ROLLOUT"}
+    note(mut v,q,703,958.0,39.0,status,14.0,blue,true)
+    note(mut v,q,704,958.0,72.0,"t = ${number(d.ticks.to_f64()/480.0)} s",19.0,white,true)
+    for side:u64 in 0..2 {
+        let x=53.0+604.0*side.to_f32()
+        let col=if side==0 {white} else {blue}
+        let name=if side==0 {"CPU     /     FP64"} else {"CORE ML     /     ANE PLAN"}
+        let ms=if side==0 {d.left} else {d.right}
+        note(mut v,q,710+side,x,178.0,name,15.0,col,true)
+        note(mut v,q,712+side,x+385.0,178.0,if d.ready {"${number(ms)} ms / step"} else {"warming up"},14.0,dim,true)
+        let stage=Bench {k:92.0*k,x:q.x+(x+277.0)*k,y:q.y+366.0*k}
+        let a=pose(d,side,d.lane,0)
+        let b=pose(d,side,d.lane,3)
+        let body=screen(stage,a)
+        v.canvas("orbit$side",size) {mut c,_ =>
+            for j:u64 in 0..13 {
+                let f=j.to_f64()*0.25-1.5
+                let g=stroke(gray(92,0.31),0.8*k)
+                c.line(screen(stage,project3(f,0.0,-1.5)),screen(stage,project3(f,0.0,1.5)),g)
+                c.line(screen(stage,project3(-1.5,0.0,f)),screen(stage,project3(1.5,0.0,f)),g)
+            }
+            for i:u64 in 0..58 {
+                let point=screen(stage,pose(d,side,i,0))
+                c.arc(point,1.5*k,0.0,6.284,stroke(gray(176,0.50),2.8*k))
+            }
+            let prev=body
+            for j:u64 in 1..=96 {
+                let (sn,cs)=std.f64.sin_cos(TAU*j.to_f64()/96.0)
+                let point=screen(stage,plus(mul2(a,cs),mul2(b,sn)))
+                c.line(prev,point,stroke(if side==0 {gray(230,0.79)} else {ice(0.8)},1.9*k))
+                prev=point
+            }
+            let pivot=screen(stage,xy(0.0,0.0))
+            c.line(pivot,body,stroke(gray(201,0.67),1.4*k))
+            c.arc(pivot,4.0*k,0.0,6.284,stroke(white,1.7*k))
+            c.arc(body,13.0*k,0.0,6.284,stroke(col,2.0*k))
+            c.arc(body,5.0*k,0.0,6.284,stroke(col,10.0*k))
+            let tip=screen(stage,plus(a,mul2(direction(d,side),0.57)))
+            c.line(body,tip,stroke(col,3.2*k))
+            c.arc(tip,2.6*k,0.0,6.284,stroke(col,5.2*k))
+        }
+    }
+    let train=d.trainer
+    let loss=if train.epoch==0 {"—"} else {"${train.loss.to_f32()}"}
+    note(mut v,q,715,55.0,553.0,"BLOOD TRAINING    ${train.epoch} / 240",14.0,dim,true)
+    note(mut v,q,716,55.0,581.0,"MSE    $loss",16.0,white,true)
+    note(mut v,q,717,659.0,553.0,"RMS ERROR   × 10⁻⁶",14.0,dim,true)
+    note(mut v,q,718,659.0,581.0,number(d.err*1000000.0),20.0,blue,true)
+    v.canvas("history",size) {mut c,_ =>
+        c.line(pos2(q,640.0,174.0),pos2(q,640.0,515.0),stroke(gray(64,1.0),k))
+        c.line(pos2(q,55.0,623.0),pos2(q,591.0,623.0),stroke(gray(64,1.0),3.0*k))
+        c.line(pos2(q,55.0,623.0),pos2(q,55.0+536.0*train.epoch.to_f32()/240.0,623.0),stroke(blue,3.0*k))
+        let prev=pos2(q,911.0,622.0)
+        for j:u64 in 0..144 {
+            let e=d.samples[(d.ticks/8+j)%144]/std.num.max(0.0001,d.peak.to_f32())
+            let next=pos2(q,911.0+j.to_f32()*2.15,622.0-66.0*e)
+            c.line(prev,next,stroke(blue,k*1.7))
+            prev=next
+        }
+    }
+    if !s.film {
+        note(mut v,q,719,55.0,668.0,"← →   Body ${d.lane+1}      Space   Pause / play      A   Toggle sync      R   Retrain      Esc   Back",14.0,dim,true)
+    }
+}
+
+// Exercise the identical bundled model, update loop and controller without
+// opening a window. Includes an anchor and a second independent interval.
+pub fn check_duel() -> u8 needs {ga.Engine,std.sys.Clock,std.sys.Stdio} {
+    let s=State {d:dataset(),topics:course()}
+    start_route(mut s,5)
+    s.flight=0
+    for _ in 0..240 {duel_frame(mut s.duel)}
+    let d=s.duel
+    std.sys.Stdio.eprintln("Live lab: ${d.ticks} ticks, ${d.trainer.epoch} training updates, state RMS ${d.err}, loss ${d.trainer.loss}")
+    if !d.ready || d.failed || d.ticks!=960 || d.err>0.001 || d.err<=0.0 {return 1}
+    0u8
+}

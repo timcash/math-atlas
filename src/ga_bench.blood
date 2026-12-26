@@ -1,0 +1,71 @@
+namespace atlas.ga
+pub fn operation(k:u64) -> str {
+    match k {0=>"gp",1=>"wedge",2=>"dot",3=>"sandwich",_=>"step"}
+}
+pub fn take_step(dev:u64,k:u64,n:u64,mut a:[f64],mut b:[f64],mut x:[f32],mut y:[f32],weights:[f64]) needs {Engine} {
+    if dev==0 {reference(k,mut a,mut b,n)}
+    else if dev==3 {
+        for i:u64 in 0..n {
+            for j:u64 in 0..10 {
+                let sum=0.0f64
+                for d:u64 in 0..10 {
+                    let t=a[d*n+i]
+                    sum+=std.num.max(0.0,t)*weights[j*32+d]+std.num.max(0.0,-t)*weights[j*32+d+16]
+                }
+                b[j*n+i]=sum
+            }
+        }
+        for j:u64 in 0..10*n {a[j]+=b[j]/RATE}
+    } else {
+        assert Engine.run(x,mut y)==1
+        if k==4 {advance_pred(mut x,y,n)}
+    }
+}
+pub fn rms(a:[f64],b:[f32],length:u64) -> f64 {
+    let err=0.0f64
+    for j:u64 in 0..length {
+        let diff=a[j]-b[j].to_f64()
+        err+=diff*diff
+    }
+    std.f64.sqrt(err/length.to_f64())
+}
+pub fn benchmark(short:bool) needs {Engine,std.sys.Clock,std.sys.Stdio} {
+    let net=Trainer {}
+    for _ in 0..EPOCHS {train_batch(mut net)}
+    for k:u64 in 0..5 {
+        for n in [1024u64,2048,4096,8192,16384,32768] {
+            let a=Vec.filled<f64>(16*n,0.0)
+            let b=Vec.filled<f64>(16*n,0.0)
+            let x=Vec.filled<f32>(16*n,0.0)
+            let y=Vec.filled<f32>(16*n,0.0)
+            for dev:u64 in 0..4 {
+                if dev==3 && k!=4 {continue}
+                if dev==1 || dev==2 {assert Engine.start(k.to_i32(),n.to_i32(),if dev==1 {1} else {0})==1}
+                seed_batch(mut a,n,k)
+                sync_state(mut x,a)
+                if dev==1 || dev==2 {
+                    reference(k,mut a,mut b,n)
+                    take_step(dev,k,n,mut a,mut b,mut x,mut y,net.weights)
+                    let err=if k==4 {rms(a,x,10*n)} else {rms(b,y,8*n)}
+                    std.sys.Stdio.eprintln("accuracy,${operation(k)},$n,$dev,$err")
+                    assert err<0.01
+                }
+                for _ in 0..12 {take_step(dev,k,n,mut a,mut b,mut x,mut y,net.weights)}
+                seed_batch(mut a,n,k)
+                sync_state(mut x,a)
+                let stamp=std.sys.Clock.wall().ns
+                let start=std.sys.Clock.now()
+                let calls=0u64
+                loop {
+                    take_step(dev,k,n,mut a,mut b,mut x,mut y,net.weights)
+                    calls+=1
+                    if (short && calls>=10) || std.sys.Clock.now()-start>=900000000 {break}
+                }
+                let elapsed=std.sys.Clock.now()-start
+                let finish=std.sys.Clock.wall().ns
+                let check=a[0]+b[0]+x[0].to_f64()+y[0].to_f64()
+                std.sys.Stdio.eprintln("bench,${operation(k)},$n,$dev,$calls,$elapsed,$stamp,$finish,$check")
+            }
+        }
+    }
+}

@@ -1,0 +1,26 @@
+namespace atlas.ga
+pub extern service Engine {
+    fn verify(w:[f64]) -> i32 = "atlas_verify"
+    fn start(kind:i32,n:i32,gpu:i32) -> i32 = "atlas_init"
+    fn run(x:[f32],mut y:[f32]) -> i32 = "atlas_run"
+}
+pub fn learn(path:str) -> u8 needs {std.sys.Fs,std.sys.Stdio} {
+    let net=Trainer {}
+    let data=std.bytes.Bytes.new()
+    for i:u64 in 0..EPOCHS {
+        train_batch(mut net)
+        if i%20==0 || i==EPOCHS-1 {std.sys.Stdio.eprintln("train,${i+1},${net.loss}")}
+    }
+    for w in net.weights {data.push_u32_le(w.to_f32().to_bits())}
+    if (try std.sys.Fs.write(path,std.bytes.Bytes.into_vec(move data))) is .Err(_) {return 3}
+    0u8
+}
+pub fn main() -> u8 {
+    provide {Engine,std.sys.Host} {
+        let args=std.os.args()
+        if args.len()==1 && args[0]=="drift" {drift(false);drift(true);rotation_drift(0);rotation_drift(3);return 0}
+        if args.len()==1 {benchmark(args[0]=="smoke");return 0}
+        if args.len()==2 && args[0]=="train" {return learn(args[1])}
+        0u8
+    }
+}
